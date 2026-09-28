@@ -11,13 +11,11 @@
 | Area | Choice |
 | --- | --- |
 | Frontend | React, TypeScript, Vite |
-| State management | TODO
 | API | GraphQL (custom backend, Node + TypeScript)
 | GraphQL client | Apollo Client
-| Database | TODO |
-| Testing | Vitest (components), TODO (e2e tool), TODO (API testing) |
+| Testing | Vitest (components), e2e tool, API testing |
 | Linting / formatting | ESLint, Prettier |
-| UI libraries | TODO |
+| UI libraries | Leaflet with react-leaflet. |
 
 ## Commands
 
@@ -72,7 +70,7 @@ TODO
 - TypeScript strict mode. Avoid `any`.
 - Follow ESLint and Prettier. Run lint and format before committing.
 - Functional React components with hooks.
-- Naming: TODO (`PascalCase` components, `camelCase` functions and variables, `kebab-case` for non-component files)
+- Naming: `PascalCase` components, `camelCase` functions and variables, `kebab-case` for non-component files
 - Comments should explain why, not what. Write them so external readers can follow the code.
 
 ## Accessibility
