@@ -1,9 +1,10 @@
 import SearchBar from './components/SearchBar'
+import SightingList from './components/SightingList'
 import { useSightingSearch } from './hooks/use-sighting-search'
 import './App.css'
 
 function App() {
-  const { query, setQuery, sort, setSort } = useSightingSearch()
+  const { query, setQuery, sort, setSort, results } = useSightingSearch()
 
   return (
     <main className="app">
@@ -13,6 +14,7 @@ function App() {
         sort={sort}
         onSortChange={setSort}
       />
+      <SightingList sightings={results} />
     </main>
   )
 }
