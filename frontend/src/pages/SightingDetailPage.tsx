@@ -1,0 +1,99 @@
+import { useEffect } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
+import SightingMap from '../components/SightingMap'
+import { useSighting } from '../hooks/use-sighting'
+import {
+  formatDate,
+  formatDuration,
+  formatLocation,
+} from '../utils/format-sighting'
+import './SightingDetailPage.css'
+
+/**
+ * The list passes its search string in navigation state so "Back to
+ * results" restores the same search. Opened directly (e.g. a shared link),
+ * there is no state and the link goes to the unfiltered list.
+ */
+function getFromSearch(state: unknown): string {
+  if (
+    typeof state === 'object' &&
+    state !== null &&
+    'fromSearch' in state &&
+    typeof state.fromSearch === 'string'
+  ) {
+    return state.fromSearch
+  }
+  return ''
+}
+
+function SightingDetailPage() {
+  const { id } = useParams()
+  const sighting = useSighting(id)
+  const location = useLocation()
+  const backTo = { pathname: '/', search: getFromSearch(location.state) }
+  const title = sighting ? formatLocation(sighting) : 'Sighting not found'
+
+  // Route changes keep the list's scroll position, which would open the
+  // detail page scrolled past its heading.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [id])
+
+  useEffect(() => {
+    const previousTitle = document.title
+    document.title = `${title} · UFOund it`
+    return () => {
+      document.title = previousTitle
+    }
+  }, [title])
+
+  const backLink = (
+    <Link className="sighting-detail__back" to={backTo}>
+      <span aria-hidden="true">← </span>Back to results
+    </Link>
+  )
+
+  if (!sighting) {
+    return (
+      <div className="sighting-detail">
+        {backLink}
+        <h1>{title}</h1>
+        <p>There is no sighting with id “{id}”.</p>
+      </div>
+    )
+  }
+
+  return (
+    <article className="sighting-detail">
+      {backLink}
+      <header className="sighting-detail__header">
+        <h1>{title}</h1>
+        <time dateTime={sighting.datetime}>
+          {formatDate(sighting.datetime)}
+        </time>
+      </header>
+
+      <SightingMap
+        sighting={sighting}
+        interactive
+        zoom={11}
+        className="sighting-detail__map"
+      />
+
+      <dl className="sighting-detail__facts">
+        <div>
+          <dt>Shape</dt>
+          <dd>{sighting.shape}</dd>
+        </div>
+        <div>
+          <dt>Duration</dt>
+          <dd>{formatDuration(sighting.durationSeconds)}</dd>
+        </div>
+      </dl>
+
+      <p className="sighting-detail__comments">{sighting.comments}</p>
+    </article>
+  )
+}
+
+export default SightingDetailPage

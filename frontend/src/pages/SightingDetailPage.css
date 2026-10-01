@@ -1,0 +1,69 @@
+.sighting-detail {
+  display: grid;
+  gap: 24px;
+}
+
+.sighting-detail__back {
+  justify-self: start;
+  color: var(--accent);
+  text-underline-offset: 4px;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.sighting-detail h1 {
+  font-size: 40px;
+  margin: 0 0 4px;
+  text-transform: capitalize;
+}
+
+.sighting-detail__map,
+.sighting-detail__map .leaflet-container {
+  height: 420px;
+  border-radius: 8px;
+}
+
+.sighting-detail__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+
+  div {
+    display: flex;
+    gap: 6px;
+  }
+
+  dt {
+    color: var(--text);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-h);
+    text-transform: capitalize;
+  }
+}
+
+.sighting-detail__comments {
+  max-width: 76ch;
+  color: var(--text-h);
+}
+
+@media (max-width: 640px) {
+  .sighting-detail {
+    gap: 16px;
+  }
+
+  .sighting-detail h1 {
+    font-size: 28px;
+  }
+
+  .sighting-detail__map,
+  .sighting-detail__map .leaflet-container {
+    height: 280px;
+  }
+}

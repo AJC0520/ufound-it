@@ -1,20 +1,15 @@
-import SearchBar from './components/SearchBar'
-import SightingList from './components/SightingList'
-import { useSightingSearch } from './hooks/use-sighting-search'
+import { Route, Routes } from 'react-router'
+import SearchPage from './pages/SearchPage'
+import SightingDetailPage from './pages/SightingDetailPage'
 import './App.css'
 
 function App() {
-  const { query, setQuery, sort, setSort, results } = useSightingSearch()
-
   return (
     <main className="app">
-      <SearchBar
-        query={query}
-        onQueryChange={setQuery}
-        sort={sort}
-        onSortChange={setSort}
-      />
-      <SightingList sightings={results} />
+      <Routes>
+        <Route path="/" element={<SearchPage />} />
+        <Route path="/sightings/:id" element={<SightingDetailPage />} />
+      </Routes>
     </main>
   )
 }
