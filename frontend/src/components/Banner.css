@@ -1,0 +1,15 @@
+.banner {
+  padding: 16px 16px 0;
+  text-align: center;
+  margin-top: 16px;
+}
+
+.banner__title {
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+
+.banner__ufo {
+  color: var(--accent);
+  font-weight: 800;
+}
