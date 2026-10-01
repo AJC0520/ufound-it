@@ -35,18 +35,15 @@
   gap: 24px;
   grid-template-columns: 240px minmax(0, 1fr);
   padding: 24px 0;
-}
-
-.sighting-map {
-  min-height: 180px;
-  overflow: hidden;
+  /* Anchors the heading link's overlay and keeps its z-index (needed to
+     sit above Leaflet's panes) from leaking outside the item. */
   position: relative;
+  isolation: isolate;
 }
 
-.sighting-map .leaflet-container {
-  height: 100%;
+.sighting-list__item .sighting-map,
+.sighting-list__item .sighting-map .leaflet-container {
   min-height: 180px;
-  width: 100%;
 }
 
 .sighting-list__content {
@@ -62,6 +59,31 @@
 
 .sighting-list__topline h2 {
   text-transform: capitalize;
+}
+
+.sighting-list__topline a {
+  color: inherit;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+
+  /* Stretches the link over the whole item so clicking the map or text
+     opens the sighting, while it stays a single link for keyboard and
+     screen reader users. Leaflet's controls use z-index 1000. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1001;
+  }
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .sighting-list__topline time {
@@ -119,8 +141,8 @@
     grid-template-columns: 140px minmax(0, 1fr);
   }
 
-  .sighting-map,
-  .sighting-map .leaflet-container {
+  .sighting-list__item .sighting-map,
+  .sighting-list__item .sighting-map .leaflet-container {
     min-height: 140px;
   }
 }
@@ -130,8 +152,8 @@
     grid-template-columns: 1fr;
   }
 
-  .sighting-map,
-  .sighting-map .leaflet-container {
+  .sighting-list__item .sighting-map,
+  .sighting-list__item .sighting-map .leaflet-container {
     min-height: 180px;
   }
 }

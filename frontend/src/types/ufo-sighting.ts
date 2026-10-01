@@ -22,5 +22,18 @@ export interface UfoSighting {
   longitude: number
 }
 
-export type SightingSortOption =
-  'date-desc' | 'date-asc' | 'city-asc' | 'shape-asc'
+// Kept as a runtime list so values read from the URL can be validated.
+export const sightingSortOptions = [
+  'date-desc',
+  'date-asc',
+  'city-asc',
+  'shape-asc',
+] as const
+
+export type SightingSortOption = (typeof sightingSortOptions)[number]
+
+export function isSightingSortOption(
+  value: string | null,
+): value is SightingSortOption {
+  return sightingSortOptions.some((option) => option === value)
+}

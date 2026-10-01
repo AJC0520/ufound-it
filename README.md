@@ -22,3 +22,36 @@ Before a pull request can be merged:
 3. **Pushing new commits dismisses the approval**, so if you change something
    after being approved, ask for another review. This is deliberate: what was
    approved is what gets merged.
+
+## Project Description
+The project is about observed UFO sightings.
+Our group found an interesting dataset about observed UFO sightings which is about 80k observations.
+This infromation is used to create an application which allows to perform search, and view the infromation about any UFO sighting.
+Described further in planned functionality.
+
+## Planned Functionality 
+The planned functionality is following:
+
+Landing page with one 'Daily' chosen UFO sighting.
+The page does display information about the UFO sighting with a map of the location of observation.
+Performed search to find UFO sightings.
+The user can create a UFO sighting.
+For future:
+Maybe create an option for comments or up-votes on a UFO sighting.
+
+
+## Stored User-Generated Data
+Created UFO sightings.
+TODO
+
+
+## Outline Technology Choices
+TODO
+
+
+## AI Usage
+TODO
+
+
+
+
