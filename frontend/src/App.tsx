@@ -13,7 +13,6 @@ function App() {
         <Route path="/sightings/:id" element={<SightingDetailPage />} />
       </Routes>
     </main>
-    <>
       <Banner />
       <main className="app">
         <SearchBar
