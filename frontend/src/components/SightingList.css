@@ -35,6 +35,10 @@
   gap: 24px;
   grid-template-columns: 240px minmax(0, 1fr);
   padding: 24px 0;
+  /* Anchors the heading link's overlay and keeps its z-index (needed to
+     sit above Leaflet's panes) from leaking outside the item. */
+  position: relative;
+  isolation: isolate;
 }
 
 .sighting-list__item .sighting-map,
@@ -61,6 +65,16 @@
   color: inherit;
   text-decoration-color: var(--border);
   text-underline-offset: 4px;
+
+  /* Stretches the link over the whole item so clicking the map or text
+     opens the sighting, while it stays a single link for keyboard and
+     screen reader users. Leaflet's controls use z-index 1000. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1001;
+  }
 
   &:hover {
     text-decoration-color: currentColor;
