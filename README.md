@@ -14,7 +14,8 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 
 ## Running the Project
 
-You need [Node.js](https://nodejs.org/) and npm installed. From the
+To get a feel for how the application will look, you can run the project
+locally. You need [Node.js](https://nodejs.org/) and npm installed. From the
 repository root:
 
 ```bash
