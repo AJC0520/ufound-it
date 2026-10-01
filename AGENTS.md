@@ -3,19 +3,21 @@
 
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
-- **Dataset:** CSV file, approx 15mb.
+- **Dataset:** [NUFORC UFO Sightings (Kaggle)](https://www.kaggle.com/datasets/NUFORC/ufo-sightings), CSV, approx 80,000 reports, approx 15mb.
+- **Current state:** The frontend runs on hand-written mock data in `frontend/src/data/`. No backend or database yet.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
 
 | Area | Choice |
 | --- | --- |
-| Frontend | React, TypeScript, Vite |
-| API | GraphQL (custom backend, Node + TypeScript)
-| GraphQL client | Apollo Client
-| Testing | Vitest (components), e2e tool, API testing |
+| Frontend | React, TypeScript, Vite, React Router |
+| API | GraphQL (custom backend, Node + TypeScript, Apollo Server) |
+| GraphQL client | Apollo Client |
+| Database | MySQL (leaning, not final), run directly on the VM |
+| Testing | Vitest + React Testing Library (components), e2e tool and API testing TBD |
 | Linting / formatting | ESLint, Prettier |
-| UI libraries | Leaflet with react-leaflet. |
+| UI libraries | Leaflet with react-leaflet (OpenStreetMap tiles, no API key) |
 
 ## Commands
 
@@ -29,35 +31,37 @@ npm install
 npm run dev
 
 # Start backend
-TODO
+# TODO: backend not created yet
 
-# Build
-TODO
+# Build (type-check + production build of the frontend)
+npm run build
 
 # Lint
-npm lint
+npm run lint
 
 # Format
 npm run format:check
 
-# Run unit/component tests
-TODO
+# Run unit/component tests (Vitest, watch mode)
+npm run test
 
 # Run end-to-end tests
-TODO
+# TODO: e2e tool not chosen yet
 ```
 
 ## Folder structure
 
 ```
-TODO
-# frontend/
-#   src/
-#     components/
-#     pages/
-#     graphql/
-#     store/
-# backend/
+frontend/
+  src/
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap)
+    pages/        Route-level components (SearchPage, SightingDetailPage)
+    hooks/        Custom hooks (debounce, sighting search, single sighting)
+    utils/        Pure helpers (filtering, formatting)
+    types/        Shared TypeScript types
+    data/         Mock sightings (to be replaced by GraphQL)
+    # graphql/    Planned: Apollo queries
+# backend/        Planned: Node + TypeScript GraphQL server
 #   src/
 #     schema/
 #     resolvers/
@@ -86,7 +90,7 @@ TODO
 - Optimize and lazy-load images.
 - Avoid unnecessary network requests (debounce search, paginate or scroll-load results).
 - Sort and filter on the server so the client only loads what it shows.
-- 
+
 ## Git and workflow
 
 - Work on feature branches. Never push directly to `main`.
