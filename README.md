@@ -4,12 +4,29 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 
 ## Contents
 
-1. [Working in this repository](#working-in-this-repository)
-2. [Project Description](#project-description)
-3. [Planned Functionality](#planned-functionality)
-4. [Stored User-Generated Data](#stored-user-generated-data)
-5. [Technology Choices](#technology-choices)
-6. [AI Usage](#ai-usage)
+1. [Running the Project](#running-the-project)
+2. [Working in this repository](#working-in-this-repository)
+3. [Project Description](#project-description)
+4. [Planned Functionality](#planned-functionality)
+5. [Stored User-Generated Data](#stored-user-generated-data)
+6. [Technology Choices](#technology-choices)
+7. [AI Usage](#ai-usage)
+
+## Running the Project
+
+You need [Node.js](https://nodejs.org/) and npm installed. From the
+repository root:
+
+```bash
+npm install
+npm run dev
+```
+
+Then open the address Vite prints in the terminal, usually
+http://localhost:5173. For this first submission there is no backend or
+database to set up, because the app runs on example data stored in the
+frontend. Other useful commands are `npm run build`, `npm run lint` and
+`npm run test`.
 
 ## Working in this repository
 
