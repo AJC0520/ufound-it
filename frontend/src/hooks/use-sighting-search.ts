@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import { mockSightings } from '../data/mock-sightings'
 import {
   isSightingSortOption,
   type SightingSortOption,
 } from '../types/ufo-sighting'
 import { searchSightings } from '../utils/filter-sightings'
 import { useDebouncedValue } from './use-debounced-value'
+import { useSightings } from './use-sightings'
 
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
@@ -17,6 +17,7 @@ const DEFAULT_SORT: SightingSortOption = 'date-desc'
  * detail page and back, a page refresh, and can be shared as a link.
  */
 export function useSightingSearch() {
+  const sightings = useSightings()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const query = searchParams.get('q') ?? ''
@@ -43,8 +44,8 @@ export function useSightingSearch() {
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS)
 
   const results = useMemo(
-    () => searchSightings(mockSightings, debouncedQuery, sort),
-    [debouncedQuery, sort],
+    () => searchSightings(sightings, debouncedQuery, sort),
+    [debouncedQuery, sightings, sort],
   )
 
   return { query, setQuery, sort, setSort, results }

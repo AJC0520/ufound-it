@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import Banner from './components/Banner'
 import SearchPage from './pages/SearchPage'
 import SightingDetailPage from './pages/SightingDetailPage'
+import SubmitSightingPage from './pages/SubmitSightingPage'
 import './App.css'
 
 function App() {
@@ -12,6 +13,7 @@ function App() {
         <Routes>
           <Route path="/" element={<SearchPage />} />
           <Route path="/sightings/:id" element={<SightingDetailPage />} />
+          <Route path="/submit" element={<SubmitSightingPage />} />
         </Routes>
       </main>
     </>

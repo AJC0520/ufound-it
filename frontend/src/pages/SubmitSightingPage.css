@@ -1,0 +1,120 @@
+.submit-sighting {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.submit-sighting__back {
+  color: var(--accent);
+  text-underline-offset: 4px;
+}
+
+.submit-sighting h1 {
+  margin-bottom: 16px;
+}
+
+.submit-sighting__intro {
+  margin-bottom: 28px;
+}
+
+.submit-sighting__location {
+  display: grid;
+  gap: 12px;
+}
+
+.submit-sighting__location h2 {
+  margin-bottom: 4px;
+}
+
+.submit-sighting__form {
+  display: grid;
+  gap: 20px;
+}
+
+.submit-sighting__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.submit-sighting__field {
+  display: grid;
+  gap: 6px;
+}
+
+.submit-sighting__field label {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.submit-sighting__field input,
+.submit-sighting__field select,
+.submit-sighting__field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  color: var(--text-h);
+  background: var(--bg);
+  font: inherit;
+}
+
+.submit-sighting__field textarea {
+  resize: vertical;
+}
+
+.submit-sighting__field input:focus-visible,
+.submit-sighting__field select:focus-visible,
+.submit-sighting__field textarea:focus-visible,
+.submit-sighting button:focus-visible,
+.submit-sighting__button:focus-visible,
+.submit-sighting__back:focus-visible {
+  outline: 3px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.submit-sighting__field [aria-invalid='true'] {
+  border-color: #b42318;
+}
+
+.submit-sighting__error,
+.submit-sighting__summary {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.9em;
+}
+
+.submit-sighting__summary {
+  font-weight: 600;
+}
+
+.submit-sighting__button,
+.submit-sighting button {
+  justify-self: start;
+  border: 0;
+  border-radius: 4px;
+  padding: 11px 18px;
+  color: #fff;
+  background: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.submit-sighting__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.submit-sighting__actions button {
+  color: var(--text-h);
+  background: var(--border);
+}
+
+@media (max-width: 640px) {
+  .submit-sighting__row {
+    grid-template-columns: 1fr;
+  }
+}
