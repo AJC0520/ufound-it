@@ -37,9 +37,15 @@ const sightings: UfoSighting[] = [
 
 describe('sighting filtering and sorting', () => {
   it('matches city, shape, and comments case-insensitively', () => {
-    expect(filterSightings(sightings, 'OSLO').map(({ id }) => id)).toEqual(['b'])
-    expect(filterSightings(sightings, 'TRIANGLE').map(({ id }) => id)).toEqual(['a'])
-    expect(filterSightings(sightings, 'silent glow').map(({ id }) => id)).toEqual(['b'])
+    expect(filterSightings(sightings, 'OSLO').map(({ id }) => id)).toEqual([
+      'b',
+    ])
+    expect(filterSightings(sightings, 'TRIANGLE').map(({ id }) => id)).toEqual([
+      'a',
+    ])
+    expect(
+      filterSightings(sightings, 'silent glow').map(({ id }) => id),
+    ).toEqual(['b'])
   })
 
   it('treats a whitespace-only query as empty', () => {
@@ -51,15 +57,18 @@ describe('sighting filtering and sorting', () => {
     ['date-asc', ['a', 'b']],
     ['city-asc', ['a', 'b']],
     ['shape-asc', ['b', 'a']],
-  ] as [SightingSortOption, string[]][])('sorts by %s without mutating input', (sort, ids) => {
-    const original = [...sightings]
-    expect(sortSightings(sightings, sort).map(({ id }) => id)).toEqual(ids)
-    expect(sightings).toEqual(original)
-  })
+  ] as [SightingSortOption, string[]][])(
+    'sorts by %s without mutating input',
+    (sort, ids) => {
+      const original = [...sightings]
+      expect(sortSightings(sightings, sort).map(({ id }) => id)).toEqual(ids)
+      expect(sightings).toEqual(original)
+    },
+  )
 
   it('filters before sorting in the combined search helper', () => {
-    expect(searchSightings(sightings, 'lights', 'city-asc').map(({ id }) => id)).toEqual([
-      'a',
-    ])
+    expect(
+      searchSightings(sightings, 'lights', 'city-asc').map(({ id }) => id),
+    ).toEqual(['a'])
   })
 })
