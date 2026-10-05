@@ -4,9 +4,26 @@
   margin-top: 16px;
 }
 
+.banner__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1062px;
+  margin: 0 auto;
+}
+
 .banner__title {
+  color: var(--text-h);
+  font-size: 1.5rem;
+  text-decoration: none;
   margin: 0;
   letter-spacing: -0.04em;
+}
+
+.banner__submit {
+  color: var(--accent);
+  text-underline-offset: 4px;
 }
 
 .banner__ufo {
