@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import type { UfoSighting } from '../types/ufo-sighting'
+import {
+  formatDate,
+  formatDuration,
+  formatLocation,
+} from '../utils/format-sighting'
+
+const sighting: UfoSighting = {
+  id: '1',
+  datetime: '2000-01-02T12:00:00',
+  city: 'Oslo',
+  state: 'os',
+  country: 'no',
+  shape: 'light',
+  durationSeconds: 60,
+  comments: 'A light in the sky',
+  datePosted: '2000-01-03',
+  latitude: 59.9,
+  longitude: 10.7,
+}
+
+describe('sighting formatters', () => {
+  it('formats duration in seconds, whole minutes, and mixed units', () => {
+    expect(formatDuration(42)).toBe('42 sec')
+    expect(formatDuration(120)).toBe('2 min')
+    expect(formatDuration(125)).toBe('2 min 5 sec')
+  })
+
+  it('formats a location with available region codes in uppercase', () => {
+    expect(formatLocation(sighting)).toBe('Oslo, OS, NO')
+    expect(formatLocation({ ...sighting, state: '' })).toBe('Oslo, NO')
+    expect(formatLocation({ ...sighting, state: '', country: '' })).toBe('Oslo')
+  })
+
+  it('formats dates using the English medium date style', () => {
+    expect(formatDate('2000-01-02T12:00:00')).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(
+        new Date('2000-01-02T12:00:00'),
+      ),
+    )
+  })
+})

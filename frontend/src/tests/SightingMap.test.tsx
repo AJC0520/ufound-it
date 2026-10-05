@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import SightingMap from '../components/SightingMap'
+import { mockSightings } from '../data/mock-sightings'
+
+type MapProps = {
+	children: ReactNode
+	center: [number, number]
+	zoom: number
+	dragging: boolean
+	zoomControl: boolean
+	doubleClickZoom: boolean
+	touchZoom: boolean
+	boxZoom: boolean
+	keyboard: boolean
+}
+
+vi.mock('react-leaflet', () => ({
+	MapContainer: ({ children, center, zoom, dragging, zoomControl, keyboard }: MapProps) => (
+		<div
+			data-testid="map-container"
+			data-center={center.join(',')}
+			data-zoom={zoom}
+			data-dragging={dragging}
+			data-zoom-control={zoomControl}
+			data-keyboard={keyboard}
+		>
+			{children}
+		</div>
+	),
+	TileLayer: ({ url }: { url: string }) => <div data-testid="tile-layer" data-url={url} />,
+	Marker: ({ position, children }: { position: [number, number]; children: ReactNode }) => (
+		<div data-testid="map-marker" data-position={position.join(',')}>
+			{children}
+		</div>
+	),
+	Popup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}))
+
+describe('SightingMap', () => {
+	it('shows the sighting location on a non-interactive thumbnail by default', () => {
+		const sighting = mockSightings[0]
+		render(<SightingMap sighting={sighting} />)
+
+		expect(screen.getByLabelText('Map showing San Marcos')).toBeInTheDocument()
+		expect(screen.getByTestId('map-container')).toHaveAttribute(
+			'data-center',
+			`${sighting.latitude},${sighting.longitude}`,
+		)
+		expect(screen.getByTestId('map-container')).toHaveAttribute('data-zoom', '10')
+		expect(screen.getByTestId('map-container')).toHaveAttribute('data-dragging', 'false')
+		expect(screen.getByTestId('map-container')).toHaveAttribute(
+			'data-zoom-control',
+			'false',
+		)
+		expect(screen.getByTestId('map-marker')).toHaveAttribute(
+			'data-position',
+			`${sighting.latitude},${sighting.longitude}`,
+		)
+		expect(screen.getByText('San Marcos, TX, US')).toBeInTheDocument()
+	})
+
+	it('enables map controls when interactive', () => {
+		render(<SightingMap sighting={mockSightings[0]} interactive zoom={11} />)
+
+		expect(screen.getByTestId('map-container')).toHaveAttribute('data-zoom', '11')
+		expect(screen.getByTestId('map-container')).toHaveAttribute('data-dragging', 'true')
+		expect(screen.getByTestId('map-container')).toHaveAttribute(
+			'data-zoom-control',
+			'true',
+		)
+		expect(screen.getByTestId('map-container')).toHaveAttribute('data-keyboard', 'true')
+	})
+})
