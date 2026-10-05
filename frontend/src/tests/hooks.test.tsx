@@ -25,8 +25,15 @@ describe('sighting hooks', () => {
   })
 
   it('looks up an existing sighting and returns undefined for an unknown id', () => {
-    expect(useSighting(mockSightings[0].id)).toBe(mockSightings[0])
-    expect(useSighting('not-a-sighting')).toBeUndefined()
-    expect(useSighting(undefined)).toBeUndefined()
+    const { result, rerender } = renderHook(({ id }) => useSighting(id), {
+      initialProps: { id: mockSightings[0].id as string | undefined },
+    })
+    expect(result.current).toEqual(mockSightings[0])
+
+    rerender({ id: 'not-a-sighting' })
+    expect(result.current).toBeUndefined()
+
+    rerender({ id: undefined })
+    expect(result.current).toBeUndefined()
   })
 })
