@@ -4,7 +4,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC UFO Sightings (Kaggle)](https://www.kaggle.com/datasets/NUFORC/ufo-sightings), CSV, approx 80,000 reports, approx 15mb.
-- **Current state:** The frontend runs on hand-written mock data in `frontend/src/data/`. No backend or database yet.
+- **Current state:** The frontend runs on hand-written mock data in `frontend/src/data/`. The backend is an Apollo Server with only a placeholder `health` query and is not yet connected to the frontend. No database yet.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -30,11 +30,15 @@ npm install
 # Start frontend dev server
 npm run dev
 
-# Start backend
-# TODO: backend not created yet
+# Start backend dev server (GraphQL on http://localhost:3001, restarts on save)
+# Use PORT=3002 npm run dev:backend if port 3001 is taken
+npm run dev:backend
 
-# Build (type-check + production build of the frontend)
+# Build (type-check + production build of frontend and backend)
 npm run build
+
+# Run the built backend (as on the VM)
+npm run start -w backend
 
 # Lint
 npm run lint
@@ -61,11 +65,12 @@ frontend/
     types/        Shared TypeScript types
     data/         Mock sightings (to be replaced by GraphQL)
     # graphql/    Planned: Apollo queries
-# backend/        Planned: Node + TypeScript GraphQL server
-#   src/
-#     schema/
-#     resolvers/
-#     db/
+backend/          Node + TypeScript GraphQL server (Apollo Server 5)
+  src/
+    index.ts      Starts the server on PORT (default 3001)
+    schema.ts     GraphQL type definitions and resolvers
+    # db/         Planned: MySQL connection and queries
+  dist/           Build output from `npm run build` (git-ignored)
 # docs/
 ```
 
