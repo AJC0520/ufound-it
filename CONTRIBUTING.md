@@ -29,16 +29,17 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 - Write issues concrete enough to be resolved with a single PR. Split large tasks into several issues rather than making one giant one.
 
 ## Commits
+
 **Format**
- 
+
 ```
 <Type>: <Short, capitalized subject line (≤50 chars)>
- 
+
 [Optional body explaining what and why, wrapped at 72 chars]
 ```
- 
+
 **Rules**
- 
+
 - Separate subject from body with a blank line
 - Limit the subject line to 50 characters
 - Capitalize the subject line
@@ -48,9 +49,8 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 - Use the body to explain what and why, not how
 - Reference the issue the commit belongs to, e.g. `#12`, and use `Closes #12` in the final commit or the PR description to auto-close it on merge
 
-  
 **Types**
- 
+
 - `Feat`: new feature
 - `Fix`: bug fix
 - `Docs`: documentation
@@ -59,11 +59,11 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 - `Test`: adding or fixing tests
 - `Chore`: build or maintenance tasks
 - `Wip`: work in progress
-**Example**
- 
+  **Example**
+
 ```
 Feat: add favorite button to resource card
- 
+
 Adds a star icon on each resource card that toggles a favorite
 state stored in localStorage, so favorites persist across
 browser restarts as required by the assignment.

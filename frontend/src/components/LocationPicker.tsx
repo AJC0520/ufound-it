@@ -21,7 +21,9 @@ interface LocationPickerProps {
   onPositionChange: (position: [number, number]) => void
 }
 
-function MapClickHandler({ onPositionChange }: Pick<LocationPickerProps, 'onPositionChange'>) {
+function MapClickHandler({
+  onPositionChange,
+}: Pick<LocationPickerProps, 'onPositionChange'>) {
   useMapEvents({
     click: (event) => onPositionChange([event.latlng.lat, event.latlng.lng]),
   })
@@ -30,7 +32,10 @@ function MapClickHandler({ onPositionChange }: Pick<LocationPickerProps, 'onPosi
 
 function LocationPicker({ position, onPositionChange }: LocationPickerProps) {
   return (
-    <div className="location-picker" aria-label="Choose sighting location on map">
+    <div
+      className="location-picker"
+      aria-label="Choose sighting location on map"
+    >
       <MapContainer
         center={[20, 0]}
         zoom={2}

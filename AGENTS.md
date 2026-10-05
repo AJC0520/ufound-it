@@ -1,4 +1,5 @@
 # AGENTS.md
+
 ## Project overview
 
 - **Name:** UFOund it
@@ -9,15 +10,15 @@
 
 ## Tech stack
 
-| Area | Choice |
-| --- | --- |
-| Frontend | React, TypeScript, Vite, React Router |
-| API | GraphQL (custom backend, Node + TypeScript, Apollo Server) |
-| GraphQL client | Apollo Client |
-| Database | MySQL (leaning, not final), run directly on the VM |
-| Testing | Vitest + React Testing Library (components), e2e tool and API testing TBD |
-| Linting / formatting | ESLint, Prettier |
-| UI libraries | Leaflet with react-leaflet (OpenStreetMap tiles, no API key) |
+| Area                 | Choice                                                                    |
+| -------------------- | ------------------------------------------------------------------------- |
+| Frontend             | React, TypeScript, Vite, React Router                                     |
+| API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                |
+| GraphQL client       | Apollo Client                                                             |
+| Database             | MySQL (leaning, not final), run directly on the VM                        |
+| Testing              | Vitest + React Testing Library (components), e2e tool and API testing TBD |
+| Linting / formatting | ESLint, Prettier                                                          |
+| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)              |
 
 ## Commands
 
@@ -101,15 +102,18 @@ frontend/
 ## Boundaries
 
 Always:
+
 - Run lint and tests before proposing a change is done.
 - Ask before making large or cross-cutting changes.
 
 Ask first:
+
 - Adding or upgrading dependencies.
 - Changing the database schema or GraphQL schema.
 - Changing project structure or tooling.
 
 Never:
+
 - Commit secrets, credentials or `.env` files.
 - Use Docker for the database or backend (course requirement).
 - Edit generated files or lock files by hand.
