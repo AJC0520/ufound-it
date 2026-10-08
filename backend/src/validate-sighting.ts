@@ -76,15 +76,15 @@ export function validateCreateSighting(
     errors.push({ field: 'datetime', message: datetime.error })
   }
 
-  const city = requireText('city', MAX_PLACE_LENGTH)
-  const country = requireText('country', MAX_PLACE_LENGTH)
-  // Shapes in the dataset are lowercase. Matching that keeps one row per
-  // shape in the SHAPES table.
+  // The import script stores places and shapes in lowercase. Doing the
+  // same keeps submitted rows consistent with the dataset in the API.
+  const city = requireText('city', MAX_PLACE_LENGTH).toLowerCase()
+  const country = requireText('country', MAX_PLACE_LENGTH).toLowerCase()
   const shape = requireText('shape', MAX_SHAPE_LENGTH).toLowerCase()
   const comments = requireText('comments', MAX_COMMENTS_LENGTH)
 
   // An empty state is treated as "no state", the same as in the imported data.
-  const state = input.state?.trim() || null
+  const state = input.state?.trim().toLowerCase() || null
   if (state !== null && state.length > MAX_PLACE_LENGTH) {
     errors.push({
       field: 'state',

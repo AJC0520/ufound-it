@@ -1,5 +1,10 @@
 import { GraphQLError } from 'graphql'
-import { insertSighting } from './db/sightings.ts'
+import {
+  findSightingById,
+  findSightings,
+  insertSighting,
+  type SightingsArgs,
+} from './db/sightings.ts'
 import {
   validateCreateSighting,
   type CreateSightingInput,
@@ -108,6 +113,9 @@ export const typeDefs = `#graphql
 export const resolvers = {
   Query: {
     health: () => 'ok',
+    sighting: (_parent: unknown, args: { id: string }) =>
+      findSightingById(args.id),
+    sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
   },
   Mutation: {
     createSighting: (

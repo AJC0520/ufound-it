@@ -12,7 +12,7 @@ const valid: CreateSightingInput = {
   datetime: '2024-03-10T21:15',
   city: ' Trondheim ',
   state: '',
-  country: 'no',
+  country: 'NO',
   shape: 'Light',
   durationSeconds: 120,
   comments: 'Bright light hovering over the fjord.',
@@ -32,7 +32,7 @@ describe('validateCreateSighting', () => {
       ok: true,
       value: {
         datetime: '2024-03-10T21:15:00',
-        city: 'Trondheim',
+        city: 'trondheim',
         state: null,
         country: 'no',
         shape: 'light',

@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import BackendStatus from './components/BackendStatus'
 import Banner from './components/Banner'
 import SearchPage from './pages/SearchPage'
 import SightingDetailPage from './pages/SightingDetailPage'
@@ -16,6 +17,9 @@ function App() {
           <Route path="/submit" element={<SubmitSightingPage />} />
         </Routes>
       </main>
+      <footer>
+        <BackendStatus />
+      </footer>
     </>
   )
 }

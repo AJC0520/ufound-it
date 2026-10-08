@@ -1,6 +1,13 @@
+import { CombinedGraphQLErrors } from '@apollo/client'
+import { useMutation } from '@apollo/client/react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { addSighting } from '../data/sighting-store'
+import {
+  CREATE_SIGHTING_MUTATION,
+  type CreatedSighting,
+  type SightingFieldError,
+} from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
 import './SubmitSightingPage.css'
 
@@ -40,8 +47,8 @@ function validate(values: FormValues): FormErrors {
   if (!values.city.trim()) errors.city = 'Enter the city.'
   if (!values.country.trim()) errors.country = 'Enter the country code.'
   if (!values.shape) errors.shape = 'Choose the closest shape.'
-  if (!values.durationSeconds || !Number.isFinite(duration) || duration < 0) {
-    errors.durationSeconds = 'Enter a duration of zero seconds or more.'
+  if (!values.durationSeconds || !Number.isInteger(duration) || duration < 1) {
+    errors.durationSeconds = 'Enter a whole number of seconds, at least 1.'
   }
   if (!values.comments.trim()) errors.comments = 'Describe what you saw.'
   if (
@@ -63,10 +70,51 @@ function validate(values: FormValues): FormErrors {
   return errors
 }
 
+/**
+ * Turns the server's BAD_USER_INPUT `fieldErrors` into form errors, so the
+ * rules only the server checks (dates in the future, text length) show up
+ * next to the right field. Returns null for any other kind of error.
+ */
+function serverFieldErrors(error: unknown): FormErrors | null {
+  if (!CombinedGraphQLErrors.is(error)) return null
+  const invalid = error.errors.find(
+    (graphQLError) => graphQLError.extensions?.code === 'BAD_USER_INPUT',
+  )
+  const fieldErrors = invalid?.extensions?.fieldErrors as
+    SightingFieldError[] | undefined
+  if (!fieldErrors) return null
+
+  const errors: FormErrors = {}
+  for (const { field, message } of fieldErrors) {
+    errors[field] = message
+  }
+  return errors
+}
+
+// The API allows nulls for imported rows, but a submitted sighting always
+// has every field except state, so the fallbacks are only for type safety.
+function toUfoSighting(created: CreatedSighting) {
+  return {
+    id: created.id,
+    datetime: created.datetime ?? '',
+    city: created.city ?? '',
+    state: created.state ?? '',
+    country: created.country ?? '',
+    shape: created.shape ?? '',
+    durationSeconds: created.durationSeconds ?? 0,
+    comments: created.comments ?? '',
+    datePosted: created.datePosted ?? '',
+    latitude: created.latitude ?? 0,
+    longitude: created.longitude ?? 0,
+  }
+}
+
 function SubmitSightingPage() {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState<FormErrors>({})
   const [submittedId, setSubmittedId] = useState<string>()
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
@@ -78,24 +126,42 @@ function SubmitSightingPage() {
     updateValue('longitude', longitude.toFixed(6))
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    const sighting = addSighting({
-      datetime: new Date(values.datetime).toISOString(),
-      city: values.city.trim(),
-      state: values.state.trim(),
-      country: values.country.trim().toLowerCase(),
-      shape: values.shape,
-      durationSeconds: Number(values.durationSeconds),
-      comments: values.comments.trim(),
-      latitude: Number(values.latitude),
-      longitude: Number(values.longitude),
-    })
-    setSubmittedId(sighting.id)
+    try {
+      const { data } = await createSighting({
+        variables: {
+          input: {
+            // datetime-local gives local time without timezone, which is
+            // the format the API stores.
+            datetime: values.datetime,
+            city: values.city.trim(),
+            state: values.state.trim() || null,
+            country: values.country.trim(),
+            shape: values.shape,
+            durationSeconds: Number(values.durationSeconds),
+            comments: values.comments.trim(),
+            latitude: Number(values.latitude),
+            longitude: Number(values.longitude),
+          },
+        },
+      })
+      if (!data) throw new Error('createSighting returned no data')
+      addSighting(toUfoSighting(data.createSighting))
+      setSubmittedId(data.createSighting.id)
+    } catch (error) {
+      const fieldErrors = serverFieldErrors(error)
+      if (fieldErrors) {
+        setErrors(fieldErrors)
+      } else {
+        setSaveFailed(true)
+      }
+    }
   }
 
   if (submittedId) {
@@ -169,6 +235,7 @@ function SubmitSightingPage() {
           <input
             id="sighting-city"
             type="text"
+            maxLength={255}
             value={values.city}
             onChange={(event) => updateValue('city', event.target.value)}
             aria-invalid={Boolean(errors.city)}
@@ -187,6 +254,7 @@ function SubmitSightingPage() {
             <input
               id="sighting-state"
               type="text"
+              maxLength={255}
               value={values.state}
               onChange={(event) => updateValue('state', event.target.value)}
             />
@@ -260,8 +328,8 @@ function SubmitSightingPage() {
             <input
               id="sighting-duration"
               type="number"
-              min="0"
-              step="any"
+              min="1"
+              step="1"
               value={values.durationSeconds}
               onChange={(event) =>
                 updateValue('durationSeconds', event.target.value)
@@ -361,6 +429,7 @@ function SubmitSightingPage() {
           <textarea
             id="sighting-comments"
             rows={6}
+            maxLength={2000}
             value={values.comments}
             onChange={(event) => updateValue('comments', event.target.value)}
             aria-invalid={Boolean(errors.comments)}
@@ -380,8 +449,18 @@ function SubmitSightingPage() {
             Please correct the highlighted fields.
           </p>
         )}
-        <button className="submit-sighting__button" type="submit">
-          Submit sighting
+        {saveFailed && (
+          <p className="submit-sighting__summary" role="alert">
+            Your sighting could not be saved. Check your connection and try
+            again.
+          </p>
+        )}
+        <button
+          className="submit-sighting__button"
+          type="submit"
+          disabled={loading}
+        >
+          {loading ? 'Submitting…' : 'Submit sighting'}
         </button>
       </form>
     </section>

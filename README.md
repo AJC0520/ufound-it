@@ -111,14 +111,18 @@ browser.
 
 ## GraphQL API Design
 
-The schema is in `backend/src/schema.ts`. It is a proposal: the resolvers and
-database connection are not written yet, so only `health` returns data.
+The schema is in `backend/src/schema.ts`.
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount` and `pageInfo`. Search matches city, shape and comments.
   Filters are shape, country, state and a date range. Sort is date (newest or
   oldest), city or shape. All of it runs in the database.
+- `createSighting(input)` stores a user-submitted sighting and returns it with
+  `userSubmitted: true`. The server checks required fields, text length,
+  coordinate ranges and that the date is real and not in the future. Invalid
+  input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
+  can show each message next to its field.
 
 **Pagination: cursor based "load more".** With about 80,000 rows, `LIMIT/OFFSET`
 gets slower the further you page, while a cursor continues from where the last
@@ -155,6 +159,20 @@ We will test components with Vitest and React Testing Library, and add end to
 end tests and API tests as the application grows. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
+
+## Running the backend against the VM database
+
+The backend reads its database settings from `backend/.env`, which is not
+committed. To run it locally against the database on the course VM:
+
+1. Open an SSH tunnel and keep the terminal open. `ssh -L 3306:localhost:3306 <user>@your-vm.example.com`
+   (needs NTNU network or VPN).
+2. Copy `backend/.env.example` to `backend/.env` and fill in `DB_PASSWORD` and
+   `DB_NAME`
+3. Run `npm run dev:backend`.
+
+On the VM the same `.env` file is used with `DB_HOST=localhost`, and the
+backend is started with `npm run start -w backend`.
 
 ## AI Usage
 
