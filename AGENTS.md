@@ -5,7 +5,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC UFO Sightings (Kaggle)](https://www.kaggle.com/datasets/NUFORC/ufo-sightings), CSV, approx 80,000 reports, approx 15mb.
-- **Current state:** The frontend runs on hand-written mock data in `frontend/src/data/`. The backend is an Apollo Server with only a placeholder `health` query and is not yet connected to the frontend. No database yet.
+- **Current state:** The frontend runs on hand-written mock data in `frontend/src/data/`. The backend is an Apollo Server with only a placeholder `health` query. The frontend reaches it through Apollo Client, but only for a temporary backend status check in the footer. No database yet.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -28,12 +28,17 @@ Run from the repository root unless noted.
 # Install dependencies
 npm install
 
-# Start frontend dev server
+# Start frontend dev server (proxies /project2/graphql to the backend)
 npm run dev
 
 # Start backend dev server (GraphQL on http://localhost:3001, restarts on save)
-# Use PORT=3002 npm run dev:backend if port 3001 is taken
 npm run dev:backend
+
+# If port 3001 is taken, move both to another port. The frontend's
+# BACKEND_PORT must match the backend's PORT, or the footer shows
+# "Backend: unavailable".
+PORT=3002 npm run dev:backend
+BACKEND_PORT=3002 npm run dev
 
 # Build (type-check + production build of frontend and backend)
 npm run build
@@ -59,13 +64,13 @@ npm run test
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap)
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, BackendStatus)
     pages/        Route-level components (SearchPage, SightingDetailPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (filtering, formatting)
     types/        Shared TypeScript types
     data/         Mock sightings (to be replaced by GraphQL)
-    # graphql/    Planned: Apollo queries
+    graphql/      Apollo Client setup (client.ts) and GraphQL queries (queries.ts)
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)
@@ -127,6 +132,7 @@ Never:
 
 - **VM address:** TODO (`http://your-vm.example.com/project2`)
 - **Backend port:** 3001
+- **GraphQL endpoint:** The frontend calls `/project2/graphql` on its own origin. Apache must proxy it to `http://localhost:3001/graphql`, like the Vite dev proxy does locally. `VITE_GRAPHQL_URL` overrides the URL at build time if needed.
 - **How to deploy:** TODO
 
 ## AI usage documentation
