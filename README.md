@@ -156,6 +156,20 @@ end tests and API tests as the application grows. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 
+## Running the backend against the VM database
+
+The backend reads its database settings from `backend/.env`, which is not
+committed. To run it locally against the database on the course VM:
+
+1. Open an SSH tunnel and keep the terminal open. `ssh -L 3306:localhost:3306 <user>@your-vm.example.com`
+   (needs NTNU network or VPN).
+2. Copy `backend/.env.example` to `backend/.env` and fill in `DB_PASSWORD` and
+   `DB_NAME`
+3. Run `npm run dev:backend`.
+
+On the VM the same `.env` file is used with `DB_HOST=localhost`, and the
+backend is started with `npm run start -w backend`.
+
 ## AI Usage
 
 We use AI coding assistants, mainly Claude Code, to generate code, fix bugs and

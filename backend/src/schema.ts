@@ -1,3 +1,9 @@
+import {
+  findSightingById,
+  findSightings,
+  type SightingsArgs,
+} from './db/sightings.ts'
+
 export const typeDefs = `#graphql
   "A single UFO sighting report."
   type Sighting {
@@ -72,5 +78,8 @@ export const typeDefs = `#graphql
 export const resolvers = {
   Query: {
     health: () => 'ok',
+    sighting: (_parent: unknown, args: { id: string }) =>
+      findSightingById(args.id),
+    sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
   },
 }
