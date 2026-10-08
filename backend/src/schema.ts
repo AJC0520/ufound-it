@@ -2,7 +2,7 @@ export const typeDefs = `#graphql
   "A single UFO sighting report."
   type Sighting {
     id: ID!
-    "ISO 8601, treated as UTC."
+    "Local time where it was seen, no timezone, e.g. 2005-01-01T00:30:00."
     datetime: String
     city: String
     state: String
