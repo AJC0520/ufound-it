@@ -34,6 +34,12 @@ npm run dev
 # Start backend dev server (GraphQL on http://localhost:3001, restarts on save)
 npm run dev:backend
 
+# If port 3001 is taken, move both to another port. The frontend's
+# BACKEND_PORT must match the backend's PORT, or the footer shows
+# "Backend: unavailable".
+PORT=3002 npm run dev:backend
+BACKEND_PORT=3002 npm run dev
+
 # Build (type-check + production build of frontend and backend)
 npm run build
 

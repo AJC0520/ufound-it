@@ -13,7 +13,13 @@ function BackendStatus() {
   if (error) status = 'unavailable'
   else if (!loading && data?.health === 'ok') status = 'connected'
 
-  return <p className="backend-status">Backend: {status}</p>
+  // role="status" makes screen readers announce the change from
+  // "checking…" to the result, without moving focus.
+  return (
+    <p className="backend-status" role="status">
+      Backend: {status}
+    </p>
+  )
 }
 
 export default BackendStatus

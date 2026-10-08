@@ -26,6 +26,14 @@ describe('BackendStatus', () => {
     expect(screen.getByText('Backend: checking…')).toBeInTheDocument()
   })
 
+  it('is a status region so screen readers announce changes', () => {
+    renderWithMocks([
+      { request: { query: HEALTH_QUERY }, result: { data: { health: 'ok' } } },
+    ])
+
+    expect(screen.getByRole('status')).toHaveTextContent('Backend: checking…')
+  })
+
   it('shows connected when the backend answers ok', async () => {
     renderWithMocks([
       { request: { query: HEALTH_QUERY }, result: { data: { health: 'ok' } } },
