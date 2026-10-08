@@ -1,3 +1,10 @@
+import { GraphQLError } from 'graphql'
+import { insertSighting } from './db/sightings.ts'
+import {
+  validateCreateSighting,
+  type CreateSightingInput,
+} from './validate-sighting.ts'
+
 export const typeDefs = `#graphql
   "A single UFO sighting report."
   type Sighting {
@@ -13,6 +20,8 @@ export const typeDefs = `#graphql
     datePosted: String
     latitude: Float
     longitude: Float
+    "True if a user submitted it through the app, false if it is from the NUFORC dataset."
+    userSubmitted: Boolean!
   }
 
   enum SightingSort {
@@ -51,6 +60,24 @@ export const typeDefs = `#graphql
     totalCount: Int!
   }
 
+  "A new sighting from a user. Validated on the server, see createSighting."
+  input CreateSightingInput {
+    "Local time where it was seen, no timezone, e.g. 2005-01-01T00:30. Not in the future."
+    datetime: String!
+    city: String!
+    state: String
+    country: String!
+    shape: String!
+    "1 to 31536000 (one year)."
+    durationSeconds: Int!
+    "1-2000 characters."
+    comments: String!
+    "-90 to 90."
+    latitude: Float!
+    "-180 to 180."
+    longitude: Float!
+  }
+
   type Query {
     "Returns \\"ok\\" when the server is up."
     health: String!
@@ -67,10 +94,33 @@ export const typeDefs = `#graphql
       after: String
     ): SightingConnection!
   }
+
+  type Mutation {
+    """
+    Stores a user-submitted sighting and returns it. Invalid input fails
+    with code BAD_USER_INPUT and a \`fieldErrors\` list of { field, message }
+    in the error extensions.
+    """
+    createSighting(input: CreateSightingInput!): Sighting!
+  }
 `
 
 export const resolvers = {
   Query: {
     health: () => 'ok',
+  },
+  Mutation: {
+    createSighting: (
+      _parent: unknown,
+      { input }: { input: CreateSightingInput },
+    ) => {
+      const result = validateCreateSighting(input)
+      if (!result.ok) {
+        throw new GraphQLError('The sighting has invalid fields.', {
+          extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
+        })
+      }
+      return insertSighting(result.value)
+    },
   },
 }
