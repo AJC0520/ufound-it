@@ -4,7 +4,7 @@ export const typeDefs = `#graphql
     id: ID!
     "ISO 8601, treated as UTC."
     datetime: String
-    city: String!
+    city: String
     state: String
     country: String
     shape: String
