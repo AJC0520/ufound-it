@@ -8,9 +8,10 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 2. [Working in this repository](#working-in-this-repository)
 3. [Project Description](#project-description)
 4. [Planned Functionality](#planned-functionality)
-5. [Stored User-Generated Data](#stored-user-generated-data)
-6. [Technology Choices](#technology-choices)
-7. [AI Usage](#ai-usage)
+5. [GraphQL API Design](#graphql-api-design)
+6. [Stored User-Generated Data](#stored-user-generated-data)
+7. [Technology Choices](#technology-choices)
+8. [AI Usage](#ai-usage)
 
 ## Running the Project
 
@@ -107,6 +108,22 @@ data, so we can try out how it feels. In the finished version this will be
 replaced by GraphQL queries against the backend, so that sorting and filtering
 always cover the whole dataset and not only what has been loaded in the
 browser.
+
+## GraphQL API Design
+
+The schema is in `backend/src/schema.ts`. It is a proposal: the resolvers and
+database connection are not written yet, so only `health` returns data.
+
+- `sighting(id)` returns one sighting, or null if it does not exist.
+- `sightings(search, filter, sort, first, after)` returns a page of sightings
+  with `totalCount` and `pageInfo`. Search matches city, shape and comments.
+  Filters are shape, country, state and a date range. Sort is date (newest or
+  oldest), city or shape. All of it runs in the database.
+
+**Pagination: cursor based "load more".** With about 80,000 rows, `LIMIT/OFFSET`
+gets slower the further you page, while a cursor continues from where the last
+page ended. It also fits a "load more" button, so the client only downloads
+what it shows, and Apollo Client can merge the pages into one list. The trade-off is that users cannot jump to a specific page.
 
 ## Stored User-Generated Data
 
