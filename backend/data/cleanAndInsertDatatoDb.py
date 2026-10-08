@@ -57,8 +57,8 @@ CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 class Sighting:
     sighting_datetime: str
     city: str
-    state: str
-    country: str
+    state: str | None
+    country: str | None
     shape: str
     duration_seconds: int
     duration_hours_min: int
@@ -162,8 +162,8 @@ def clean_source_row(
         date_posted = ""
 
     city = normalize_label(values[1])
-    state = normalize_label(values[2])
-    country = normalize_label(values[3])
+    state = normalize_label(values[2]) or None
+    country = normalize_label(values[3]) or None
     shape = normalize_label(values[4])
     comments = normalize_text(values[7])
 
@@ -175,7 +175,7 @@ def clean_source_row(
         ("country", country, 255),
         ("shape", shape, 100),
     ):
-        if len(value) > maximum:
+        if len(value or "") > maximum:
             add("error", field, f"Exceeds the database limit of {maximum} characters")
     if len(comments.encode("utf-8")) > 65_535:
         add("error", "comments", "Exceeds the MySQL TEXT limit")
@@ -187,7 +187,7 @@ def clean_source_row(
         ("comments", comments),
     ):
         if not value:
-            add("warning", field, "Missing value; it will be stored as empty or NULL")
+            add("warning", field, "Missing value; it will be stored as NULL")
 
     seconds_text = values[5]
     try:
@@ -358,12 +358,14 @@ def parse_clean_row(row: list[str], source_row: int) -> Sighting:
     )
     date_posted = parse_datetime(values[8], "%Y-%m-%d", f"row {source_row} date_posted")
     city = normalize_label(values[1])
-    state = normalize_label(values[2])
-    country = normalize_label(values[3])
+    state = normalize_label(values[2]) or None
+    country = normalize_label(values[3]) or None
     shape = normalize_label(values[4])
     comments = normalize_text(values[7])
     if not city or len(city) > 255 or len(shape) > 100:
         raise ValueError(f"row {source_row}: invalid city or shape length")
+    if len(state or "") > 255 or len(country or "") > 255:
+        raise ValueError(f"row {source_row}: state or country exceeds 255 characters")
     try:
         seconds = int(values[5])
         minutes = int(values[6])
@@ -430,8 +432,8 @@ def sighting_sql_values(sighting: Sighting) -> str:
     return "(" + ",".join(
         (
             sql_text(sighting.city),
-            sql_text(sighting.state),
-            sql_text(sighting.country),
+            sql_value(sighting.state),
+            sql_value(sighting.country),
             sql_text(sighting.shape) if sighting.shape else "NULL",
             sql_text(sighting.sighting_datetime),
             str(sighting.duration_seconds),
@@ -447,12 +449,13 @@ def sighting_sql_values(sighting: Sighting) -> str:
 def build_import_sql(sightings: list[Sighting]) -> str:
     statements = [
         "CREATE TEMPORARY TABLE TMP_UFO_IMPORT ("
-        "CITY VARCHAR(255) NOT NULL, STATE VARCHAR(255) NOT NULL, "
-        "COUNTRY VARCHAR(255) NOT NULL, SHAPE VARCHAR(100) NULL, "
+        "CITY VARCHAR(255) NOT NULL, STATE VARCHAR(255) NULL, "
+        "COUNTRY VARCHAR(255) NULL, SHAPE VARCHAR(100) NULL, "
         "SIGHTING_DATETIME DATETIME NOT NULL, DURATION_SECONDS INT NOT NULL, "
         "DURATION_HOURS_MIN INT NOT NULL, COMMENTS TEXT NULL, "
         "DATE_POSTED DATETIME NULL, LATITUDE DECIMAL(9,6) NULL, "
-        "LONGITUDE DECIMAL(9,6) NULL) ENGINE=InnoDB;",
+        "LONGITUDE DECIMAL(9,6) NULL) ENGINE=InnoDB "
+        "DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
         "START TRANSACTION;",
     ]
 
@@ -467,16 +470,21 @@ def build_import_sql(sightings: list[Sighting]) -> str:
 
     statements.extend(
         (
-            "INSERT IGNORE INTO LOCATIONS (CITY, STATE, COUNTRY) "
-            "SELECT DISTINCT CITY, STATE, COUNTRY FROM TMP_UFO_IMPORT;",
-            "INSERT IGNORE INTO SHAPES (NAME) "
-            "SELECT DISTINCT SHAPE FROM TMP_UFO_IMPORT WHERE SHAPE IS NOT NULL;",
+            "INSERT INTO LOCATIONS (CITY, STATE, COUNTRY) "
+            "SELECT DISTINCT I.CITY, I.STATE, I.COUNTRY FROM TMP_UFO_IMPORT I "
+            "WHERE NOT EXISTS (SELECT 1 FROM LOCATIONS L "
+            "WHERE L.CITY = I.CITY AND L.STATE <=> I.STATE AND L.COUNTRY <=> I.COUNTRY);",
+            "INSERT INTO SHAPES (NAME) "
+            "SELECT DISTINCT I.SHAPE FROM TMP_UFO_IMPORT I "
+            "WHERE I.SHAPE IS NOT NULL AND NOT EXISTS "
+            "(SELECT 1 FROM SHAPES S WHERE S.NAME = I.SHAPE);",
             "INSERT INTO UFO_SIGHTINGS (SIGHTING_DATETIME, LOCATION_ID, SHAPE_ID, "
             "DURATION_SECONDS, DURATION_HOURS_MIN, COMMENTS, DATE_POSTED, LATITUDE, LONGITUDE) "
             "SELECT I.SIGHTING_DATETIME, L.LOCATION_ID, S.SHAPE_ID, I.DURATION_SECONDS, "
             "I.DURATION_HOURS_MIN, I.COMMENTS, I.DATE_POSTED, I.LATITUDE, I.LONGITUDE "
             "FROM TMP_UFO_IMPORT I "
-            "LEFT JOIN LOCATIONS L ON L.CITY = I.CITY AND L.STATE = I.STATE AND L.COUNTRY = I.COUNTRY "
+            "LEFT JOIN LOCATIONS L ON L.CITY = I.CITY "
+            "AND L.STATE <=> I.STATE AND L.COUNTRY <=> I.COUNTRY "
             "LEFT JOIN SHAPES S ON S.NAME = I.SHAPE;",
             "SELECT ROW_COUNT();",
             "DROP TEMPORARY TABLE TMP_UFO_IMPORT;",
@@ -486,10 +494,12 @@ def build_import_sql(sightings: list[Sighting]) -> str:
     return "\n".join(statements) + "\n"
 
 
-def run_mysql(database: str, sql: str | None = None) -> subprocess.CompletedProcess[str]:
+def run_mysql(
+    database: str, mysql_config: Path, sql: str | None = None
+) -> subprocess.CompletedProcess[str]:
     command = [
-        "sudo",
         "mysql",
+        f"--defaults-extra-file={mysql_config}",
         "--default-character-set=utf8mb4",
         "--batch",
         "--skip-column-names",
@@ -498,14 +508,21 @@ def run_mysql(database: str, sql: str | None = None) -> subprocess.CompletedProc
     return subprocess.run(command, input=sql, text=True, capture_output=True, check=False)
 
 
-def command_insert(clean_path: Path, database: str) -> int:
+def command_insert(clean_path: Path, database: str, mysql_config: Path) -> int:
     if not re.fullmatch(r"[A-Za-z0-9_]+", database):
         raise ValueError("Database name may contain only letters, digits, and underscores")
+    if not mysql_config.is_file():
+        raise RuntimeError(
+            f"MySQL client config not found at {mysql_config}; run "
+            "backend/db-installation/my-sql-download.sh first or pass --mysql-config"
+        )
     sightings = read_clean(clean_path)
     if not sightings:
         raise ValueError("The cleaned file has no valid sightings")
 
-    count_result = run_mysql(database, "SELECT COUNT(*) FROM UFO_SIGHTINGS;\n")
+    count_result = run_mysql(
+        database, mysql_config, "SELECT COUNT(*) FROM UFO_SIGHTINGS;\n"
+    )
     if count_result.returncode != 0:
         raise RuntimeError(count_result.stderr.strip() or "Could not query the target database")
     try:
@@ -517,10 +534,18 @@ def command_insert(clean_path: Path, database: str) -> int:
             f"UFO_SIGHTINGS already contains {existing_count} rows; refusing to duplicate the import"
         )
 
-    result = run_mysql(database, build_import_sql(sightings))
+    result = run_mysql(database, mysql_config, build_import_sql(sightings))
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "MySQL import failed")
-    inserted = result.stdout.strip().splitlines()[-1]
+    try:
+        inserted = int(result.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError) as error:
+        raise RuntimeError(f"Unexpected MySQL import response: {result.stdout!r}") from error
+    if inserted != len(sightings):
+        raise RuntimeError(
+            f"Import row count mismatch: CSV has {len(sightings)} rows, "
+            f"but MySQL inserted {inserted}"
+        )
     print(f"Inserted {inserted} sightings into {database}.")
     print("Only LOCATIONS, SHAPES, and UFO_SIGHTINGS were modified.")
     return 0
@@ -543,6 +568,12 @@ def build_parser() -> argparse.ArgumentParser:
     insert = commands.add_parser("insert", help="import the cleaned CSV into MySQL")
     insert.add_argument("--input", type=Path, default=clean_default)
     insert.add_argument("--database", default="project_2_db")
+    insert.add_argument(
+        "--mysql-config",
+        type=Path,
+        default=Path.home() / ".config" / "project_2" / "mysql.cnf",
+        help="MySQL client option file created by the installation script",
+    )
     return parser
 
 
@@ -553,7 +584,7 @@ def main() -> int:
             return command_verify(args.input)
         if args.command == "clean":
             return command_clean(args.input, args.output_dir)
-        return command_insert(args.input, args.database)
+        return command_insert(args.input, args.database, args.mysql_config)
     except (OSError, ValueError, RuntimeError, csv.Error) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
