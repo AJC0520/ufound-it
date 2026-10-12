@@ -111,14 +111,18 @@ browser.
 
 ## GraphQL API Design
 
-The schema is in `backend/src/schema.ts`. It is a proposal: the resolvers and
-database connection are not written yet, so only `health` returns data.
+The schema is in `backend/src/schema.ts`.
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount` and `pageInfo`. Search matches city, shape and comments.
   Filters are shape, country, state and a date range. Sort is date (newest or
   oldest), city or shape. All of it runs in the database.
+- `createSighting(input)` stores a user-submitted sighting and returns it with
+  `userSubmitted: true`. The server checks required fields, text length,
+  coordinate ranges and that the date is real and not in the future. Invalid
+  input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
+  can show each message next to its field.
 
 **Pagination: cursor based "load more".** With about 80,000 rows, `LIMIT/OFFSET`
 gets slower the further you page, while a cursor continues from where the last

@@ -1,4 +1,5 @@
-import type { RowDataPacket } from 'mysql2/promise'
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
+import type { NewSighting } from '../validate-sighting.ts'
 import { pool } from './pool.ts'
 
 export interface SightingsArgs {
@@ -32,7 +33,8 @@ const SELECT = `
     s.COMMENTS AS comments,
     s.DATE_POSTED AS datePosted,
     s.LATITUDE AS latitude,
-    s.LONGITUDE AS longitude`
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted`
 
 // Looked up here, never built from user input, so it cannot inject SQL.
 // The id breaks ties so pages stay stable when values repeat.
@@ -50,6 +52,8 @@ function toNode(row: RowDataPacket) {
     id: String(row.id),
     datetime: row.datetime?.replace(' ', 'T') ?? null,
     datePosted: row.datePosted?.replace(' ', 'T') ?? null,
+    // BOOLEAN is TINYINT(1) in MySQL, so it arrives as 0 or 1.
+    userSubmitted: Boolean(row.userSubmitted),
   }
 }
 
@@ -133,4 +137,69 @@ export async function findSightingById(id: string) {
     [id],
   )
   return rows[0] ? toNode(rows[0]) : null
+}
+
+/**
+ * Stores a validated user-submitted sighting and returns it as the API
+ * shows it. Runs in one transaction so a failed insert does not leave a
+ * new location or shape behind without a sighting.
+ */
+export async function insertSighting(sighting: NewSighting) {
+  const connection = await pool.getConnection()
+  try {
+    await connection.beginTransaction()
+
+    // Matches the import script: STATE and COUNTRY can be NULL, and the
+    // unique key does not treat NULLs as equal, so look up with <=> first.
+    const [locations] = await connection.query<RowDataPacket[]>(
+      `SELECT LOCATION_ID FROM LOCATIONS
+       WHERE CITY = ? AND STATE <=> ? AND COUNTRY <=> ? LIMIT 1`,
+      [sighting.city, sighting.state, sighting.country],
+    )
+    let locationId: number = locations[0]?.LOCATION_ID
+    if (locationId === undefined) {
+      // LAST_INSERT_ID(col) makes insertId the existing id if another
+      // request created the same location in the meantime.
+      const [created] = await connection.query<ResultSetHeader>(
+        `INSERT INTO LOCATIONS (CITY, STATE, COUNTRY) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE LOCATION_ID = LAST_INSERT_ID(LOCATION_ID)`,
+        [sighting.city, sighting.state, sighting.country],
+      )
+      locationId = created.insertId
+    }
+
+    const [shape] = await connection.query<ResultSetHeader>(
+      `INSERT INTO SHAPES (NAME) VALUES (?)
+       ON DUPLICATE KEY UPDATE SHAPE_ID = LAST_INSERT_ID(SHAPE_ID)`,
+      [sighting.shape],
+    )
+
+    const [inserted] = await connection.query<ResultSetHeader>(
+      `INSERT INTO UFO_SIGHTINGS (SIGHTING_DATETIME, LOCATION_ID, SHAPE_ID,
+         DURATION_SECONDS, COMMENTS, DATE_POSTED, LATITUDE, LONGITUDE,
+         IS_USER_SUBMITTED)
+       VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, TRUE)`,
+      [
+        sighting.datetime,
+        locationId,
+        shape.insertId,
+        sighting.durationSeconds,
+        sighting.comments,
+        sighting.latitude,
+        sighting.longitude,
+      ],
+    )
+
+    const [rows] = await connection.query<RowDataPacket[]>(
+      `${SELECT} ${FROM} WHERE s.UFO_SIGHTING_ID = ?`,
+      [inserted.insertId],
+    )
+    await connection.commit()
+    return toNode(rows[0])
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
 }

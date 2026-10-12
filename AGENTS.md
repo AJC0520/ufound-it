@@ -65,17 +65,18 @@ npm run test
 frontend/
   src/
     components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, BackendStatus)
-    pages/        Route-level components (SearchPage, SightingDetailPage)
+    pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (filtering, formatting)
     types/        Shared TypeScript types
     data/         Mock sightings (to be replaced by GraphQL)
-    graphql/      Apollo Client setup (client.ts) and GraphQL queries (queries.ts)
+    graphql/      Apollo Client setup (client.ts), queries.ts and mutations.ts
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)
     schema.ts     GraphQL type definitions and resolvers
-    # db/         Planned: MySQL connection and queries
+    validate-sighting.ts  Server-side validation for createSighting
+    db/           MySQL connection pool and sighting queries
   dist/           Build output from `npm run build` (git-ignored)
 # docs/
 ```

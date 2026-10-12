@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS UFO_SIGHTINGS (
     LATITUDE DECIMAL(9,6) NULL,
     LONGITUDE DECIMAL(9,6) NULL,
     CREATED_BY_USER_ID INT NULL,
+    -- TRUE for rows created through the createSighting mutation, FALSE for
+    -- rows imported from the NUFORC dataset. Kept separate from
+    -- CREATED_BY_USER_ID because sightings can be submitted without login.
+    IS_USER_SUBMITTED BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (UFO_SIGHTING_ID),
     KEY IDX_SIGHTINGS_DATETIME (SIGHTING_DATETIME),
     KEY IDX_SIGHTINGS_LOCATION (LOCATION_ID),

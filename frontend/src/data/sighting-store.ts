@@ -13,13 +13,12 @@ export function subscribeToSightings(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function addSighting(sighting: Omit<UfoSighting, 'id' | 'datePosted'>) {
-  const newSighting: UfoSighting = {
-    ...sighting,
-    id: crypto.randomUUID(),
-    datePosted: new Date().toISOString().slice(0, 10),
-  }
-  sightings = [newSighting, ...sightings]
+/**
+ * Adds a sighting the backend has already stored. The list and detail
+ * pages still read from this store, so without it a new sighting would
+ * not show up until those pages fetch from GraphQL.
+ */
+export function addSighting(sighting: UfoSighting) {
+  sightings = [sighting, ...sightings]
   listeners.forEach((listener) => listener())
-  return newSighting
 }

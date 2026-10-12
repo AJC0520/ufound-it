@@ -24,5 +24,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* Tests run straight from source with `node --test`, not from dist/ */
+  "exclude": ["src/**/*.test.ts"]
 }
