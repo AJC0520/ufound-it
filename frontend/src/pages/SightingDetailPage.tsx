@@ -27,11 +27,15 @@ function getFromSearch(state: unknown): string {
 }
 
 function SightingDetailPage() {
-  const { id } = useParams()
-  const sighting = useSighting(id)
+  const { id = '' } = useParams()
+  const { sighting, loading, error, retry } = useSighting(id)
   const location = useLocation()
   const backTo = { pathname: '/', search: getFromSearch(location.state) }
-  const title = sighting ? formatLocation(sighting) : 'Sighting not found'
+
+  let title = 'Sighting not found'
+  if (sighting) title = formatLocation(sighting)
+  else if (error) title = 'Could not load sighting'
+  else if (loading) title = 'Loading sighting…'
 
   // Route changes keep the list's scroll position, which would open the
   // detail page scrolled past its heading.
@@ -58,7 +62,16 @@ function SightingDetailPage() {
       <div className="sighting-detail">
         {backLink}
         <h1>{title}</h1>
-        <p>There is no sighting with id “{id}”.</p>
+        {error ? (
+          <div role="alert">
+            <p>Check your connection and try again.</p>
+            <button type="button" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          !loading && <p>There is no sighting with id “{id}”.</p>
+        )}
       </div>
     )
   }

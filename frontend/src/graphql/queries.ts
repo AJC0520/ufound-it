@@ -71,3 +71,30 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
     }
   }
 `
+
+interface SightingQueryData {
+  /** Null if no sighting has the id. */
+  sighting: UfoSighting | null
+}
+
+/** A single sighting by id, for the detail page. */
+export const SIGHTING_QUERY: TypedDocumentNode<
+  SightingQueryData,
+  { id: string }
+> = gql`
+  query Sighting($id: ID!) {
+    sighting(id: $id) {
+      id
+      datetime
+      city
+      state
+      country
+      shape
+      durationSeconds
+      comments
+      datePosted
+      latitude
+      longitude
+    }
+  }
+`
