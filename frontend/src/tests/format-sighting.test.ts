@@ -4,6 +4,7 @@ import {
   formatDate,
   formatDuration,
   formatLocation,
+  formatShape,
 } from '../utils/format-sighting'
 
 const sighting: UfoSighting = {
@@ -31,6 +32,18 @@ describe('sighting formatters', () => {
     expect(formatLocation(sighting)).toBe('Oslo, OS, NO')
     expect(formatLocation({ ...sighting, state: '' })).toBe('Oslo, NO')
     expect(formatLocation({ ...sighting, state: '', country: '' })).toBe('Oslo')
+  })
+
+  it('falls back to readable text when the API returns null', () => {
+    expect(formatDate(null)).toBe('Unknown date')
+    expect(formatDuration(null)).toBe('Unknown')
+    expect(formatShape(null)).toBe('Unknown')
+    expect(formatLocation({ ...sighting, city: null })).toBe(
+      'Unknown location, OS, NO',
+    )
+    expect(
+      formatLocation({ ...sighting, city: null, state: null, country: null }),
+    ).toBe('Unknown location')
   })
 
   it('formats dates using the English medium date style', () => {

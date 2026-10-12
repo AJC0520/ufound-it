@@ -1,25 +1,25 @@
 /**
- * A single UFO sighting report. Fields mirror the columns of the NUFORC
- * sightings CSV so the same shape can be reused once data comes from the
- * GraphQL backend instead of static mock data.
+ * A single UFO sighting report, matching `Sighting` in the GraphQL schema.
+ * Every field but `id` can be null because imported NUFORC rows are
+ * incomplete, e.g. about 1,900 have no shape.
  */
 export interface UfoSighting {
   id: string
-  /** ISO 8601 timestamp of when the sighting happened. */
-  datetime: string
-  city: string
-  /** State or region code, empty when the report has none. */
-  state: string
-  /** Country code, empty when the report has none. */
-  country: string
-  shape: string
-  durationSeconds: number
+  /** Local time where it was seen, no timezone, e.g. 2005-01-01T00:30:00. */
+  datetime: string | null
+  city: string | null
+  /** State or region code. */
+  state: string | null
+  /** Country code. */
+  country: string | null
+  shape: string | null
+  durationSeconds: number | null
   /** Free-text description written by the observer. */
-  comments: string
-  /** ISO 8601 date of when the report was posted. */
-  datePosted: string
-  latitude: number
-  longitude: number
+  comments: string | null
+  /** When the report was posted, same format as `datetime`. */
+  datePosted: string | null
+  latitude: number | null
+  longitude: number | null
 }
 
 // Kept as a runtime list so values read from the URL can be validated.
@@ -36,4 +36,17 @@ export function isSightingSortOption(
   value: string | null,
 ): value is SightingSortOption {
   return sightingSortOptions.some((option) => option === value)
+}
+
+/** The `SightingSort` enum values in the GraphQL schema. */
+export type SightingSortEnum =
+  'DATE_DESC' | 'DATE_ASC' | 'CITY_ASC' | 'SHAPE_ASC'
+
+// The URL keeps the readable lowercase names. A Record makes TypeScript
+// fail if a sort option is added without an API value.
+export const sightingSortEnum: Record<SightingSortOption, SightingSortEnum> = {
+  'date-desc': 'DATE_DESC',
+  'date-asc': 'DATE_ASC',
+  'city-asc': 'CITY_ASC',
+  'shape-asc': 'SHAPE_ASC',
 }

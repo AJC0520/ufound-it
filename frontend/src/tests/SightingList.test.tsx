@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import SightingList from '../components/SightingList'
@@ -7,6 +8,32 @@ import { mockSightings } from '../data/mock-sightings'
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
 }))
+
+type Props = ComponentProps<typeof SightingList>
+
+// Defaults to loaded results, so each test only states what it changes.
+function renderList(props: Partial<Props> = {}) {
+  const sightings = props.sightings ?? [mockSightings[0]]
+  const onRetry = vi.fn()
+  const onLoadMore = vi.fn()
+  render(
+    <MemoryRouter initialEntries={['/?q=Texas']}>
+      <SightingList
+        sightings={sightings}
+        totalCount={sightings.length}
+        loading={false}
+        error={false}
+        onRetry={onRetry}
+        hasNextPage={false}
+        loadingMore={false}
+        loadMoreFailed={false}
+        onLoadMore={onLoadMore}
+        {...props}
+      />
+    </MemoryRouter>,
+  )
+  return { onRetry, onLoadMore }
+}
 
 describe('SightingList', () => {
   it('renders sightings, formatted fields, and detail links', async () => {
@@ -27,16 +54,107 @@ describe('SightingList', () => {
     expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
   })
 
-  it('uses plural result text and explains when no sightings match', () => {
-    render(
-      <MemoryRouter>
-        <SightingList sightings={[]} />
-      </MemoryRouter>,
+  it('shows how many of the total matches are loaded', () => {
+    renderList({ totalCount: 80328 })
+
+    expect(screen.getByText('Showing 1 of 80,328 results')).toBeInTheDocument()
+  })
+
+  it('shows a load more button only when there is another page', () => {
+    const { onLoadMore } = renderList({ hasNextPage: true, totalCount: 40 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(onLoadMore).toHaveBeenCalledOnce()
+  })
+
+  it('hides the load more button on the last page', () => {
+    renderList({ hasNextPage: false })
+
+    expect(
+      screen.queryByRole('button', { name: 'Load more' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the button focusable but marked busy while the next page loads', () => {
+    renderList({ hasNextPage: true, loadingMore: true, totalCount: 40 })
+
+    const button = screen.getByRole('button', { name: 'Loading…' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toBeDisabled()
+    expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('offers to try again when the next page fails', () => {
+    renderList({ hasNextPage: true, loadMoreFailed: true, totalCount: 40 })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load more sightings',
     )
+    expect(
+      screen.getByRole('button', { name: 'Try again' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows fallbacks for fields the API returns as null', () => {
+    renderList({
+      sightings: [
+        {
+          ...mockSightings[0],
+          datetime: null,
+          city: null,
+          state: null,
+          country: null,
+          shape: null,
+          durationSeconds: null,
+          comments: null,
+        },
+      ],
+    })
+
+    expect(
+      screen.getByRole('link', { name: 'Unknown location' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unknown date')).toBeInTheDocument()
+    expect(screen.getAllByText('Unknown')).toHaveLength(2)
+  })
+
+  it('uses plural result text and explains when no sightings match', () => {
+    renderList({ sightings: [] })
 
     expect(screen.getByText('0 results')).toBeInTheDocument()
     expect(
       screen.getByText(/No sightings match your search/),
     ).toBeInTheDocument()
+  })
+
+  it('shows a loading message before the first results arrive', () => {
+    renderList({ sightings: [], loading: true })
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText('Loading sightings…')).toBeInTheDocument()
+    expect(
+      screen.queryByText(/No sightings match your search/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the previous results visible but busy while a new search loads', () => {
+    renderList({ loading: true })
+
+    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true')
+    expect(
+      screen.getByRole('link', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows an error with a retry button instead of the results', () => {
+    const { onRetry } = renderList({ error: true })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load sightings',
+    )
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRetry).toHaveBeenCalledOnce()
   })
 })

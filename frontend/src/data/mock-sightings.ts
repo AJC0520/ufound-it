@@ -1,8 +1,9 @@
 import type { UfoSighting } from '../types/ufo-sighting'
 
 /**
- * Hand-written sample sightings so the search UI has something to show
- * before the backend exists. Remove once sightings are fetched via GraphQL.
+ * Hand-written sample sightings. The search page now reads from GraphQL,
+ * but the detail page still looks sightings up here, and tests use them as
+ * fixtures. Remove from the app once the detail page uses GraphQL.
  */
 export const mockSightings: UfoSighting[] = [
   {

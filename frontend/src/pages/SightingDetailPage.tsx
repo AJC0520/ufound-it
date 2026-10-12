@@ -68,7 +68,7 @@ function SightingDetailPage() {
       {backLink}
       <header className="sighting-detail__header">
         <h1>{title}</h1>
-        <time dateTime={sighting.datetime}>
+        <time dateTime={sighting.datetime ?? undefined}>
           {formatDate(sighting.datetime)}
         </time>
       </header>
