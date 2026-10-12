@@ -3,7 +3,21 @@ import SightingList from '../components/SightingList'
 import { useSightingSearch } from '../hooks/use-sighting-search'
 
 function SearchPage() {
-  const { query, setQuery, sort, setSort, results } = useSightingSearch()
+  const {
+    query,
+    setQuery,
+    sort,
+    setSort,
+    results,
+    totalCount,
+    loading,
+    error,
+    retry,
+    hasNextPage,
+    loadMore,
+    loadingMore,
+    loadMoreFailed,
+  } = useSightingSearch()
 
   return (
     <>
@@ -13,7 +27,17 @@ function SearchPage() {
         sort={sort}
         onSortChange={setSort}
       />
-      <SightingList sightings={results} />
+      <SightingList
+        sightings={results}
+        totalCount={totalCount}
+        loading={loading}
+        error={Boolean(error)}
+        onRetry={retry}
+        hasNextPage={hasNextPage}
+        loadingMore={loadingMore}
+        loadMoreFailed={loadMoreFailed}
+        onLoadMore={loadMore}
+      />
     </>
   )
 }

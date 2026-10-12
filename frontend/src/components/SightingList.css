@@ -26,6 +26,10 @@
   list-style: none;
   margin: 0;
   padding: 0;
+
+  &[aria-busy='true'] {
+    opacity: 0.6;
+  }
 }
 
 .sighting-list__item {
@@ -116,9 +120,36 @@
   max-width: 76ch;
 }
 
-.sighting-results__empty {
+.sighting-results__message {
   border-bottom: 1px solid var(--border);
   padding: 32px 0;
+}
+
+.sighting-results__more {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 0;
+}
+
+.sighting-results__button {
+  margin-top: 16px;
+  border: 0;
+  border-radius: 4px;
+  padding: 11px 18px;
+  color: var(--text-h);
+  background: var(--border);
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid var(--accent-border);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: progress;
+  }
 }
 
 @media (max-width: 640px) {

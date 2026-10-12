@@ -58,7 +58,9 @@ describe('SightingMap', () => {
     const sighting = mockSightings[0]
     render(<SightingMap sighting={sighting} />)
 
-    expect(screen.getByLabelText('Map showing San Marcos')).toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Map showing San Marcos, TX, US'),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('map-container')).toHaveAttribute(
       'data-center',
       `${sighting.latitude},${sighting.longitude}`,
@@ -80,6 +82,17 @@ describe('SightingMap', () => {
       `${sighting.latitude},${sighting.longitude}`,
     )
     expect(screen.getByText('San Marcos, TX, US')).toBeInTheDocument()
+  })
+
+  it('shows a placeholder instead of a map when coordinates are missing', () => {
+    render(
+      <SightingMap
+        sighting={{ ...mockSightings[0], latitude: null, longitude: null }}
+      />,
+    )
+
+    expect(screen.getByText('No map location')).toBeInTheDocument()
+    expect(screen.queryByTestId('map-container')).not.toBeInTheDocument()
   })
 
   it('enables map controls when interactive', () => {

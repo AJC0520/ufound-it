@@ -35,12 +35,23 @@ function SightingMap({
   zoom = 10,
   className,
 }: SightingMapProps) {
+  const classNames = ['sighting-map', className].filter(Boolean).join(' ')
+
+  // Leaflet throws on a null position, so show a placeholder instead.
+  if (sighting.latitude === null || sighting.longitude === null) {
+    return (
+      <div className={`${classNames} sighting-map--empty`}>
+        <p>No map location</p>
+      </div>
+    )
+  }
+
   const position: [number, number] = [sighting.latitude, sighting.longitude]
 
   return (
     <div
-      className={['sighting-map', className].filter(Boolean).join(' ')}
-      aria-label={`Map showing ${sighting.city}`}
+      className={classNames}
+      aria-label={`Map showing ${formatLocation(sighting)}`}
     >
       <MapContainer
         center={position}
