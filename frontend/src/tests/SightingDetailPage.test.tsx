@@ -2,6 +2,7 @@ import {
   MockedProvider,
   type MockedProviderProps,
 } from '@apollo/client/testing/react'
+import { GraphQLError } from 'graphql'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -92,6 +93,20 @@ describe('SightingDetailPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Unknown')).toBeInTheDocument()
     expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
+  })
+
+  it('does not suggest a retry when the server fails', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { errors: [new GraphQLError('Database down')] } },
+    ])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server could not load this sighting',
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
   })
 
   it('handles unknown ids and links back to the unfiltered list', async () => {

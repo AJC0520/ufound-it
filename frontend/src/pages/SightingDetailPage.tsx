@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import SightingMap from '../components/SightingMap'
@@ -65,10 +66,16 @@ function SightingDetailPage() {
         <h1>{title}</h1>
         {error ? (
           <div role="alert">
-            <p>Check your connection and try again.</p>
-            <button type="button" onClick={retry}>
-              Try again
-            </button>
+            {CombinedGraphQLErrors.is(error) ? (
+              <p>The server could not load this sighting. Try again later.</p>
+            ) : (
+              <>
+                <p>Check your connection and try again.</p>
+                <button type="button" onClick={retry}>
+                  Try again
+                </button>
+              </>
+            )}
           </div>
         ) : (
           !loading && <p>There is no sighting with id “{id}”.</p>
