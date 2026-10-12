@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { UfoSighting } from '../types/ufo-sighting'
 import {
@@ -6,8 +7,11 @@ import {
   formatLocation,
   formatShape,
 } from '../utils/format-sighting'
-import SightingMap from './SightingMap'
 import './SightingList.css'
+
+// Leaflet is the largest part of the landing page's JavaScript, so it is
+// fetched after the text of the results is already on screen.
+const SightingMap = lazy(() => import('./SightingMap'))
 
 interface SightingListProps {
   sightings: UfoSighting[]
@@ -78,7 +82,18 @@ function SightingList({
         <ul className="sighting-list" aria-busy={loading}>
           {sightings.map((sighting) => (
             <li className="sighting-list__item" key={sighting.id}>
-              <SightingMap sighting={sighting} />
+              {/* The placeholder has the map's size, so the text doesn't
+                  move when the map arrives. */}
+              <Suspense
+                fallback={
+                  <div
+                    className="sighting-map sighting-list__map-placeholder"
+                    aria-hidden="true"
+                  />
+                }
+              >
+                <SightingMap sighting={sighting} />
+              </Suspense>
               <article className="sighting-list__content">
                 <div className="sighting-list__topline">
                   <h2>

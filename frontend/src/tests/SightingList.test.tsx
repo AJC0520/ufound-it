@@ -36,7 +36,7 @@ function renderList(props: Partial<Props> = {}) {
 }
 
 describe('SightingList', () => {
-  it('renders sightings, formatted fields, and detail links', () => {
+  it('renders sightings, formatted fields, and detail links', async () => {
     renderList()
 
     expect(screen.getByText('1 result')).toBeInTheDocument()
@@ -48,7 +48,8 @@ describe('SightingList', () => {
     expect(
       screen.getByText(/occurred after a Boy Scout meeting/),
     ).toBeInTheDocument()
-    expect(screen.getByTestId('sighting-map')).toBeInTheDocument()
+    // The map is lazy-loaded, so it appears after the first render.
+    expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
   })
 
   it('shows how many of the total matches are loaded', () => {

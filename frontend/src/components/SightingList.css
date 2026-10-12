@@ -50,6 +50,10 @@
   min-height: 180px;
 }
 
+.sighting-list__map-placeholder {
+  background: var(--code-bg);
+}
+
 .sighting-list__content {
   min-width: 0;
 }
