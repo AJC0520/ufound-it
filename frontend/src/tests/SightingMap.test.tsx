@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import SightingMap from '../components/SightingMap'
-import { mockSightings } from '../data/mock-sightings'
+import { mockSightings } from './mock-sightings'
 
 type MapProps = {
   children: ReactNode

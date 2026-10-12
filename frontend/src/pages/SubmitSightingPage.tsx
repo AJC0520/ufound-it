@@ -2,10 +2,8 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import { useMutation } from '@apollo/client/react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { addSighting } from '../data/sighting-store'
 import {
   CREATE_SIGHTING_MUTATION,
-  type CreatedSighting,
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
@@ -91,24 +89,6 @@ function serverFieldErrors(error: unknown): FormErrors | null {
   return errors
 }
 
-// The API allows nulls for imported rows, but a submitted sighting always
-// has every field except state, so the fallbacks are only for type safety.
-function toUfoSighting(created: CreatedSighting) {
-  return {
-    id: created.id,
-    datetime: created.datetime ?? '',
-    city: created.city ?? '',
-    state: created.state ?? '',
-    country: created.country ?? '',
-    shape: created.shape ?? '',
-    durationSeconds: created.durationSeconds ?? 0,
-    comments: created.comments ?? '',
-    datePosted: created.datePosted ?? '',
-    latitude: created.latitude ?? 0,
-    longitude: created.longitude ?? 0,
-  }
-}
-
 function SubmitSightingPage() {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState<FormErrors>({})
@@ -152,7 +132,6 @@ function SubmitSightingPage() {
         },
       })
       if (!data) throw new Error('createSighting returned no data')
-      addSighting(toUfoSighting(data.createSighting))
       setSubmittedId(data.createSighting.id)
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)

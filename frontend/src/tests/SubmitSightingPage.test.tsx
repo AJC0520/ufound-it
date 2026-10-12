@@ -6,7 +6,6 @@ import { GraphQLError } from 'graphql'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { getSightings } from '../data/sighting-store'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 
@@ -86,7 +85,6 @@ describe('SubmitSightingPage', () => {
     expect(
       screen.getByRole('link', { name: 'View your sighting' }),
     ).toHaveAttribute('href', '/sightings/90001')
-    expect(getSightings()[0]).toMatchObject({ id: '90001', state: '' })
   })
 
   it('shows field errors returned by the server next to the field', async () => {
