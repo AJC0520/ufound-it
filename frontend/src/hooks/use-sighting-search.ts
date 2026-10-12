@@ -1,23 +1,25 @@
+import { useQuery } from '@apollo/client/react'
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
+import { SIGHTINGS_QUERY } from '../graphql/queries'
 import {
   isSightingSortOption,
+  sightingSortEnum,
   type SightingSortOption,
 } from '../types/ufo-sighting'
-import { searchSightings } from '../utils/filter-sightings'
 import { useDebouncedValue } from './use-debounced-value'
-import { useSightings } from './use-sightings'
 
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
+const PAGE_SIZE = 20
 
 /**
- * Owns the search query and sort order and derives the matching sightings.
- * Both live in the URL (?q=...&sort=...) so they survive navigating to a
- * detail page and back, a page refresh, and can be shared as a link.
+ * Owns the search query and sort order and fetches the matching sightings
+ * from the backend, which searches and sorts the whole dataset. Both live
+ * in the URL (?q=...&sort=...) so they survive navigating to a detail page
+ * and back, a page refresh, and can be shared as a link.
  */
 export function useSightingSearch() {
-  const sightings = useSightings()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const query = searchParams.get('q') ?? ''
@@ -41,12 +43,31 @@ export function useSightingSearch() {
   const setSort = (nextSort: SightingSortOption) =>
     updateParam('sort', nextSort, DEFAULT_SORT)
 
-  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS)
+  // Trimmed before debouncing so "oslo" and "oslo " share one request and
+  // one cache entry. Sort changes are deliberate clicks, so they apply now.
+  const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS)
+
+  const { data, loading, error } = useQuery(SIGHTINGS_QUERY, {
+    variables: {
+      search: debouncedQuery || undefined,
+      sort: sightingSortEnum[sort],
+      first: PAGE_SIZE,
+    },
+  })
 
   const results = useMemo(
-    () => searchSightings(sightings, debouncedQuery, sort),
-    [debouncedQuery, sightings, sort],
+    () => data?.sightings.edges.map((edge) => edge.node) ?? [],
+    [data],
   )
 
-  return { query, setQuery, sort, setSort, results }
+  return {
+    query,
+    setQuery,
+    sort,
+    setSort,
+    results,
+    totalCount: data?.sightings.totalCount ?? 0,
+    loading,
+    error,
+  }
 }
