@@ -132,6 +132,10 @@ export async function findSightings(args: SightingsArgs) {
 }
 
 export async function findSightingById(id: string) {
+  // MySQL reads '1abc' as 1 when comparing it with a number column, which
+  // would show the wrong sighting instead of "not found".
+  if (!/^\d+$/.test(id)) return null
+
   const [rows] = await pool.query<RowDataPacket[]>(
     `${SELECT} ${FROM} WHERE s.UFO_SIGHTING_ID = ?`,
     [id],

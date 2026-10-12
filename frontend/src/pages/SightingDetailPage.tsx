@@ -6,6 +6,7 @@ import {
   formatDate,
   formatDuration,
   formatLocation,
+  formatShape,
 } from '../utils/format-sighting'
 import './SightingDetailPage.css'
 
@@ -96,7 +97,7 @@ function SightingDetailPage() {
       <dl className="sighting-detail__facts">
         <div>
           <dt>Shape</dt>
-          <dd>{sighting.shape}</dd>
+          <dd>{formatShape(sighting.shape)}</dd>
         </div>
         <div>
           <dt>Duration</dt>
@@ -104,7 +105,9 @@ function SightingDetailPage() {
         </div>
       </dl>
 
-      <p className="sighting-detail__comments">{sighting.comments}</p>
+      {sighting.comments && (
+        <p className="sighting-detail__comments">{sighting.comments}</p>
+      )}
     </article>
   )
 }

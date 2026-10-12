@@ -76,6 +76,24 @@ describe('SightingDetailPage', () => {
     expect(document.title).toBe('San Marcos, TX, US · UFOund it')
   })
 
+  it('shows fallbacks for a missing shape and hides missing comments', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const sighting = {
+      ...found.result.data.sighting,
+      shape: null,
+      comments: null,
+    }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unknown')).toBeInTheDocument()
+    expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
+  })
+
   it('handles unknown ids and links back to the unfiltered list', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     renderDetailPage('/sightings/missing', [
