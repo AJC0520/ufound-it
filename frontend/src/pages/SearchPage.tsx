@@ -13,6 +13,10 @@ function SearchPage() {
     loading,
     error,
     retry,
+    hasNextPage,
+    loadMore,
+    loadingMore,
+    loadMoreFailed,
   } = useSightingSearch()
 
   return (
@@ -29,6 +33,10 @@ function SearchPage() {
         loading={loading}
         error={Boolean(error)}
         onRetry={retry}
+        hasNextPage={hasNextPage}
+        loadingMore={loadingMore}
+        loadMoreFailed={loadMoreFailed}
+        onLoadMore={loadMore}
       />
     </>
   )

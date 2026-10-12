@@ -1,10 +1,11 @@
-import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
+import { ApolloClient, ApolloLink } from '@apollo/client'
 import { ApolloProvider } from '@apollo/client/react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { of, throwError } from 'rxjs'
 import { describe, expect, it, vi } from 'vitest'
 import { mockSightings } from '../data/mock-sightings'
+import { createCache } from '../graphql/client'
 import type { SightingsQueryVariables } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 
@@ -16,40 +17,53 @@ vi.mock('../components/SightingMap', () => ({
  * Renders the page with a fake backend that records the variables of every
  * request, so the tests can check what is sent and how often. The search
  * and sorting themselves happen in the database, so they are not tested
- * here. With `failFirst`, the first request fails like an unreachable
- * backend would.
+ * here.
+ *
+ * Like the real backend, the cursor is the offset of the next row. Pages
+ * hold 5 sightings regardless of `first`, so the 12 mock sightings span
+ * three pages. `failRequest` makes that request (1 = the first) fail like
+ * an unreachable backend.
  */
-function renderSearchPage(initialEntry = '/', { failFirst = false } = {}) {
+const FAKE_PAGE_SIZE = 5
+
+function renderSearchPage(
+  initialEntry = '/',
+  { failRequest }: { failRequest?: number } = {},
+) {
   const requests: SightingsQueryVariables[] = []
   const link = new ApolloLink((operation) => {
-    requests.push(operation.variables)
-    if (failFirst && requests.length === 1) {
+    const variables: SightingsQueryVariables = operation.variables
+    requests.push(variables)
+    if (requests.length === failRequest) {
       return throwError(() => new Error('Network error'))
     }
-    const search = (operation.variables.search ?? '').toLowerCase()
+    const search = (variables.search ?? '').toLowerCase()
     const matches = mockSightings.filter(
       (sighting) => !search || sighting.city?.toLowerCase().includes(search),
     )
+    const offset = Number(variables.after ?? 0)
+    const page = matches.slice(offset, offset + FAKE_PAGE_SIZE)
+    const edges = page.map((node, i) => ({
+      __typename: 'SightingEdge',
+      cursor: String(offset + i + 1),
+      node: { __typename: 'Sighting', ...node },
+    }))
     return of({
       data: {
         sightings: {
           __typename: 'SightingConnection',
-          edges: matches.map((node) => ({
-            __typename: 'SightingEdge',
-            cursor: node.id,
-            node: { __typename: 'Sighting', ...node },
-          })),
+          edges,
           pageInfo: {
             __typename: 'PageInfo',
-            hasNextPage: false,
-            endCursor: null,
+            hasNextPage: offset + page.length < matches.length,
+            endCursor: edges.at(-1)?.cursor ?? null,
           },
           totalCount: matches.length,
         },
       },
     })
   })
-  const client = new ApolloClient({ link, cache: new InMemoryCache() })
+  const client = new ApolloClient({ link, cache: createCache() })
 
   render(
     <ApolloProvider client={client}>
@@ -121,7 +135,7 @@ describe('SearchPage', () => {
   })
 
   it('shows an error when the backend fails and loads again on retry', async () => {
-    const requests = renderSearchPage('/?q=oslo', { failFirst: true })
+    const requests = renderSearchPage('/?q=oslo', { failRequest: 1 })
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load sightings',
@@ -134,5 +148,64 @@ describe('SearchPage', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(requests).toHaveLength(2)
+  })
+
+  it('appends the next page on "load more" until the last page', async () => {
+    const requests = renderSearchPage()
+    expect(
+      await screen.findByText('Showing 5 of 12 results'),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(5)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(
+      await screen.findByText('Showing 10 of 12 results'),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(10)
+    expect(requests[1]).toEqual({ sort: 'DATE_DESC', first: 20, after: '5' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByText('12 results')).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(12)
+    expect(
+      screen.queryByRole('button', { name: 'Load more' }),
+    ).not.toBeInTheDocument()
+    expect(requests).toHaveLength(3)
+  })
+
+  it('keeps loaded pages per search and starts fresh for a new one', async () => {
+    const requests = renderSearchPage()
+    await screen.findByText('Showing 5 of 12 results')
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    await screen.findByText('Showing 10 of 12 results')
+
+    const searchbox = screen.getByRole('searchbox')
+    fireEvent.change(searchbox, { target: { value: 'oslo' } })
+    expect(await screen.findByText('1 result')).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+
+    // Back to the empty search: both loaded pages come from the cache.
+    fireEvent.change(searchbox, { target: { value: '' } })
+    expect(
+      await screen.findByText('Showing 10 of 12 results'),
+    ).toBeInTheDocument()
+    expect(requests).toHaveLength(3)
+  })
+
+  it('keeps loaded results and offers a retry when the next page fails', async () => {
+    renderSearchPage('/', { failRequest: 2 })
+    await screen.findByText('Showing 5 of 12 results')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load more sightings',
+    )
+    expect(screen.getAllByRole('link')).toHaveLength(5)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(
+      await screen.findByText('Showing 10 of 12 results'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

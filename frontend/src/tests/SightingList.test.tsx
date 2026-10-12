@@ -15,6 +15,7 @@ type Props = ComponentProps<typeof SightingList>
 function renderList(props: Partial<Props> = {}) {
   const sightings = props.sightings ?? [mockSightings[0]]
   const onRetry = vi.fn()
+  const onLoadMore = vi.fn()
   render(
     <MemoryRouter initialEntries={['/?q=Texas']}>
       <SightingList
@@ -23,11 +24,15 @@ function renderList(props: Partial<Props> = {}) {
         loading={false}
         error={false}
         onRetry={onRetry}
+        hasNextPage={false}
+        loadingMore={false}
+        loadMoreFailed={false}
+        onLoadMore={onLoadMore}
         {...props}
       />
     </MemoryRouter>,
   )
-  return { onRetry }
+  return { onRetry, onLoadMore }
 }
 
 describe('SightingList', () => {
@@ -46,10 +51,45 @@ describe('SightingList', () => {
     expect(screen.getByTestId('sighting-map')).toBeInTheDocument()
   })
 
-  it('shows the total number of matches, not just the ones loaded', () => {
+  it('shows how many of the total matches are loaded', () => {
     renderList({ totalCount: 80328 })
 
-    expect(screen.getByText('80,328 results')).toBeInTheDocument()
+    expect(screen.getByText('Showing 1 of 80,328 results')).toBeInTheDocument()
+  })
+
+  it('shows a load more button only when there is another page', () => {
+    const { onLoadMore } = renderList({ hasNextPage: true, totalCount: 40 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(onLoadMore).toHaveBeenCalledOnce()
+  })
+
+  it('hides the load more button on the last page', () => {
+    renderList({ hasNextPage: false })
+
+    expect(
+      screen.queryByRole('button', { name: 'Load more' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the button focusable but marked busy while the next page loads', () => {
+    renderList({ hasNextPage: true, loadingMore: true, totalCount: 40 })
+
+    const button = screen.getByRole('button', { name: 'Loading…' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toBeDisabled()
+    expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('offers to try again when the next page fails', () => {
+    renderList({ hasNextPage: true, loadMoreFailed: true, totalCount: 40 })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load more sightings',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Try again' }),
+    ).toBeInTheDocument()
   })
 
   it('shows fallbacks for fields the API returns as null', () => {

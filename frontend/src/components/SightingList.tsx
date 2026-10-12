@@ -16,6 +16,10 @@ interface SightingListProps {
   loading: boolean
   error: boolean
   onRetry: () => void
+  hasNextPage: boolean
+  loadingMore: boolean
+  loadMoreFailed: boolean
+  onLoadMore: () => void
 }
 
 function SightingList({
@@ -24,12 +28,22 @@ function SightingList({
   loading,
   error,
   onRetry,
+  hasNextPage,
+  loadingMore,
+  loadMoreFailed,
+  onLoadMore,
 }: SightingListProps) {
   const location = useLocation()
   // Nothing to show yet, as opposed to refreshing results already shown.
   const initialLoad = loading && sightings.length === 0
 
-  let summary = `${totalCount.toLocaleString('en')} ${totalCount === 1 ? 'result' : 'results'}`
+  const total = `${totalCount.toLocaleString('en')} ${totalCount === 1 ? 'result' : 'results'}`
+  // One live region for both the count and paging progress, so screen
+  // readers hear "Showing 40 of …" after "load more" and nothing twice.
+  let summary =
+    sightings.length < totalCount
+      ? `Showing ${sightings.length.toLocaleString('en')} of ${total}`
+      : total
   if (error) summary = ''
   else if (initialLoad) summary = 'Loading…'
 
@@ -45,7 +59,7 @@ function SightingList({
           <p>Could not load sightings. Check your connection and try again.</p>
           <button
             type="button"
-            className="sighting-results__retry"
+            className="sighting-results__button"
             onClick={onRetry}
           >
             Try again
@@ -96,6 +110,27 @@ function SightingList({
             </li>
           ))}
         </ul>
+      )}
+
+      {!error && hasNextPage && (
+        <div className="sighting-results__more">
+          {loadMoreFailed && <p role="alert">Could not load more sightings.</p>}
+          {/* aria-disabled rather than disabled, so keyboard focus stays on
+              the button while the next page loads. The hook ignores clicks
+              in the meantime. */}
+          <button
+            type="button"
+            className="sighting-results__button"
+            aria-disabled={loadingMore}
+            onClick={onLoadMore}
+          >
+            {loadingMore
+              ? 'Loading…'
+              : loadMoreFailed
+                ? 'Try again'
+                : 'Load more'}
+          </button>
+        </div>
       )}
     </section>
   )

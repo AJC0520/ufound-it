@@ -1,5 +1,6 @@
+import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { SIGHTINGS_QUERY } from '../graphql/queries'
 import {
@@ -47,16 +48,21 @@ export function useSightingSearch() {
   // one cache entry. Sort changes are deliberate clicks, so they apply now.
   const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS)
 
-  const { data, previousData, loading, error, refetch } = useQuery(
-    SIGHTINGS_QUERY,
-    {
-      variables: {
-        search: debouncedQuery || undefined,
-        sort: sightingSortEnum[sort],
-        first: PAGE_SIZE,
-      },
+  const {
+    data,
+    previousData,
+    loading,
+    error,
+    refetch,
+    fetchMore,
+    networkStatus,
+  } = useQuery(SIGHTINGS_QUERY, {
+    variables: {
+      search: debouncedQuery || undefined,
+      sort: sightingSortEnum[sort],
+      first: PAGE_SIZE,
     },
-  )
+  })
 
   // While a new search loads, keep showing the previous results instead of
   // emptying the list, so the page doesn't flicker on every search.
@@ -73,6 +79,25 @@ export function useSightingSearch() {
     refetch().catch(() => {})
   }
 
+  // `loading` is also true while "load more" runs. Telling the two apart
+  // keeps the list from dimming when only a page is being added.
+  const loadingMore = networkStatus === NetworkStatus.fetchMore
+
+  // Paging uses `data`, not `previousData`, so a click while a new search
+  // loads can't fetch page 2 of the old search.
+  const pageInfo = data?.sightings.pageInfo
+
+  // Remembers which page failed to load. Comparing it with the current
+  // end cursor hides the message once the search changes or a retry works.
+  const [failedCursor, setFailedCursor] = useState<string | null>(null)
+
+  const loadMore = () => {
+    const after = pageInfo?.endCursor
+    if (!after || loadingMore) return
+    setFailedCursor(null)
+    fetchMore({ variables: { after } }).catch(() => setFailedCursor(after))
+  }
+
   return {
     query,
     setQuery,
@@ -80,8 +105,13 @@ export function useSightingSearch() {
     setSort,
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
-    loading,
+    loading: loading && !loadingMore,
     error,
     retry,
+    hasNextPage: pageInfo?.hasNextPage ?? false,
+    loadMore,
+    loadingMore,
+    loadMoreFailed:
+      failedCursor !== null && failedCursor === pageInfo?.endCursor,
   }
 }
