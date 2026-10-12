@@ -9,7 +9,7 @@ vi.mock('../components/SightingMap', () => ({
 }))
 
 describe('SightingList', () => {
-  it('renders sightings, formatted fields, and detail links', () => {
+  it('renders sightings, formatted fields, and detail links', async () => {
     render(
       <MemoryRouter initialEntries={['/?q=Texas']}>
         <SightingList sightings={[mockSightings[0]]} />
@@ -23,7 +23,8 @@ describe('SightingList', () => {
     expect(screen.getByText('cylinder')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
     expect(screen.getByText(mockSightings[0].comments)).toBeInTheDocument()
-    expect(screen.getByTestId('sighting-map')).toBeInTheDocument()
+    // The map is lazy-loaded, so it appears after the first render.
+    expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
   })
 
   it('uses plural result text and explains when no sightings match', () => {
