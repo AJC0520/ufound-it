@@ -11,27 +11,57 @@ import './SightingList.css'
 
 interface SightingListProps {
   sightings: UfoSighting[]
+  /** Matches across all pages, not just the sightings shown. */
+  totalCount: number
+  loading: boolean
+  error: boolean
+  onRetry: () => void
 }
 
-function SightingList({ sightings }: SightingListProps) {
+function SightingList({
+  sightings,
+  totalCount,
+  loading,
+  error,
+  onRetry,
+}: SightingListProps) {
   const location = useLocation()
+  // Nothing to show yet, as opposed to refreshing results already shown.
+  const initialLoad = loading && sightings.length === 0
+
+  let summary = `${totalCount.toLocaleString('en')} ${totalCount === 1 ? 'result' : 'results'}`
+  if (error) summary = ''
+  else if (initialLoad) summary = 'Loading…'
 
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
         <h1 id="results-heading">Sightings</h1>
-        <p aria-live="polite">
-          {sightings.length} {sightings.length === 1 ? 'result' : 'results'}
-        </p>
+        <p aria-live="polite">{summary}</p>
       </div>
 
-      {sightings.length === 0 ? (
-        <p className="sighting-results__empty">
+      {error ? (
+        <div className="sighting-results__message" role="alert">
+          <p>Could not load sightings. Check your connection and try again.</p>
+          <button
+            type="button"
+            className="sighting-results__retry"
+            onClick={onRetry}
+          >
+            Try again
+          </button>
+        </div>
+      ) : initialLoad ? (
+        <p className="sighting-results__message">Loading sightings…</p>
+      ) : sightings.length === 0 ? (
+        <p className="sighting-results__message">
           No sightings match your search. Try another city, shape or
           description.
         </p>
       ) : (
-        <ul className="sighting-list">
+        // aria-busy tells screen readers the list is about to change, and
+        // dims it visually while a new search loads.
+        <ul className="sighting-list" aria-busy={loading}>
           {sightings.map((sighting) => (
             <li className="sighting-list__item" key={sighting.id}>
               <SightingMap sighting={sighting} />

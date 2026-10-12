@@ -47,18 +47,31 @@ export function useSightingSearch() {
   // one cache entry. Sort changes are deliberate clicks, so they apply now.
   const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS)
 
-  const { data, loading, error } = useQuery(SIGHTINGS_QUERY, {
-    variables: {
-      search: debouncedQuery || undefined,
-      sort: sightingSortEnum[sort],
-      first: PAGE_SIZE,
+  const { data, previousData, loading, error, refetch } = useQuery(
+    SIGHTINGS_QUERY,
+    {
+      variables: {
+        search: debouncedQuery || undefined,
+        sort: sightingSortEnum[sort],
+        first: PAGE_SIZE,
+      },
     },
-  })
+  )
+
+  // While a new search loads, keep showing the previous results instead of
+  // emptying the list, so the page doesn't flicker on every search.
+  const shownData = data ?? previousData
 
   const results = useMemo(
-    () => data?.sightings.edges.map((edge) => edge.node) ?? [],
-    [data],
+    () => shownData?.sightings.edges.map((edge) => edge.node) ?? [],
+    [shownData],
   )
+
+  // A failed refetch is shown through `error`, so the rejected promise
+  // needs no handling of its own.
+  const retry = () => {
+    refetch().catch(() => {})
+  }
 
   return {
     query,
@@ -66,8 +79,9 @@ export function useSightingSearch() {
     sort,
     setSort,
     results,
-    totalCount: data?.sightings.totalCount ?? 0,
+    totalCount: shownData?.sightings.totalCount ?? 0,
     loading,
     error,
+    retry,
   }
 }

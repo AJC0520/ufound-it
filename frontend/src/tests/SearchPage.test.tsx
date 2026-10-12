@@ -2,7 +2,7 @@ import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
 import { ApolloProvider } from '@apollo/client/react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { of } from 'rxjs'
+import { of, throwError } from 'rxjs'
 import { describe, expect, it, vi } from 'vitest'
 import { mockSightings } from '../data/mock-sightings'
 import type { SightingsQueryVariables } from '../graphql/queries'
@@ -16,12 +16,16 @@ vi.mock('../components/SightingMap', () => ({
  * Renders the page with a fake backend that records the variables of every
  * request, so the tests can check what is sent and how often. The search
  * and sorting themselves happen in the database, so they are not tested
- * here.
+ * here. With `failFirst`, the first request fails like an unreachable
+ * backend would.
  */
-function renderSearchPage(initialEntry = '/') {
+function renderSearchPage(initialEntry = '/', { failFirst = false } = {}) {
   const requests: SightingsQueryVariables[] = []
   const link = new ApolloLink((operation) => {
     requests.push(operation.variables)
+    if (failFirst && requests.length === 1) {
+      return throwError(() => new Error('Network error'))
+    }
     const search = (operation.variables.search ?? '').toLowerCase()
     const matches = mockSightings.filter(
       (sighting) => !search || sighting.city?.toLowerCase().includes(search),
@@ -114,5 +118,21 @@ describe('SearchPage', () => {
 
     await waitFor(() => expect(requests).toHaveLength(2))
     expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 20 })
+  })
+
+  it('shows an error when the backend fails and loads again on retry', async () => {
+    const requests = renderSearchPage('/?q=oslo', { failFirst: true })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load sightings',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('link', { name: 'Oslo, NO' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(requests).toHaveLength(2)
   })
 })
