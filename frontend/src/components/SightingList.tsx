@@ -4,6 +4,7 @@ import {
   formatDate,
   formatDuration,
   formatLocation,
+  formatShape,
 } from '../utils/format-sighting'
 import SightingMap from './SightingMap'
 import './SightingList.css'
@@ -46,21 +47,21 @@ function SightingList({ sightings }: SightingListProps) {
                       {formatLocation(sighting)}
                     </Link>
                   </h2>
-                  <time dateTime={sighting.datetime}>
+                  <time dateTime={sighting.datetime ?? undefined}>
                     {formatDate(sighting.datetime)}
                   </time>
                 </div>
                 <dl className="sighting-list__details">
                   <div>
                     <dt>Shape</dt>
-                    <dd>{sighting.shape}</dd>
+                    <dd>{formatShape(sighting.shape)}</dd>
                   </div>
                   <div>
                     <dt>Duration</dt>
                     <dd>{formatDuration(sighting.durationSeconds)}</dd>
                   </div>
                 </dl>
-                <p>{sighting.comments}</p>
+                {sighting.comments && <p>{sighting.comments}</p>}
               </article>
             </li>
           ))}

@@ -22,8 +22,37 @@ describe('SightingList', () => {
     ).toHaveAttribute('href', '/sightings/1')
     expect(screen.getByText('cylinder')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
-    expect(screen.getByText(mockSightings[0].comments)).toBeInTheDocument()
+    expect(
+      screen.getByText(/occurred after a Boy Scout meeting/),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('sighting-map')).toBeInTheDocument()
+  })
+
+  it('shows fallbacks for fields the API returns as null', () => {
+    render(
+      <MemoryRouter>
+        <SightingList
+          sightings={[
+            {
+              ...mockSightings[0],
+              datetime: null,
+              city: null,
+              state: null,
+              country: null,
+              shape: null,
+              durationSeconds: null,
+              comments: null,
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(
+      screen.getByRole('link', { name: 'Unknown location' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unknown date')).toBeInTheDocument()
+    expect(screen.getAllByText('Unknown')).toHaveLength(2)
   })
 
   it('uses plural result text and explains when no sightings match', () => {

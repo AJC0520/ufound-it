@@ -13,7 +13,7 @@ export function filterSightings(
 
   return sightings.filter((sighting) =>
     [sighting.city, sighting.shape, sighting.comments].some((field) =>
-      field.toLowerCase().includes(normalizedQuery),
+      field?.toLowerCase().includes(normalizedQuery),
     ),
   )
 }
@@ -23,10 +23,10 @@ const comparators: Record<
   (a: UfoSighting, b: UfoSighting) => number
 > = {
   // ISO 8601 strings sort chronologically when compared as strings.
-  'date-desc': (a, b) => b.datetime.localeCompare(a.datetime),
-  'date-asc': (a, b) => a.datetime.localeCompare(b.datetime),
-  'city-asc': (a, b) => a.city.localeCompare(b.city),
-  'shape-asc': (a, b) => a.shape.localeCompare(b.shape),
+  'date-desc': (a, b) => (b.datetime ?? '').localeCompare(a.datetime ?? ''),
+  'date-asc': (a, b) => (a.datetime ?? '').localeCompare(b.datetime ?? ''),
+  'city-asc': (a, b) => (a.city ?? '').localeCompare(b.city ?? ''),
+  'shape-asc': (a, b) => (a.shape ?? '').localeCompare(b.shape ?? ''),
 }
 
 /** Returns a sorted copy so the caller's array is never mutated. */
