@@ -37,11 +37,7 @@ function renderList(props: Partial<Props> = {}) {
 
 describe('SightingList', () => {
   it('renders sightings, formatted fields, and detail links', async () => {
-    render(
-      <MemoryRouter initialEntries={['/?q=Texas']}>
-        <SightingList sightings={[mockSightings[0]]} />
-      </MemoryRouter>,
-    )
+    renderList()
 
     expect(screen.getByText('1 result')).toBeInTheDocument()
     expect(
@@ -49,7 +45,9 @@ describe('SightingList', () => {
     ).toHaveAttribute('href', '/sightings/1')
     expect(screen.getByText('cylinder')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
-    expect(screen.getByText(mockSightings[0].comments)).toBeInTheDocument()
+    expect(
+      screen.getByText(/occurred after a Boy Scout meeting/),
+    ).toBeInTheDocument()
     // The map is lazy-loaded, so it appears after the first render.
     expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
   })
