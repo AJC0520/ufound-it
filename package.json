@@ -11,6 +11,7 @@
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:watch": "npm run test:watch -w frontend",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
