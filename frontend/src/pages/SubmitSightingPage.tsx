@@ -95,6 +95,9 @@ function SubmitSightingPage() {
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  // Fixing a field sets its error to undefined but keeps the key, so check
+  // the values rather than counting keys.
+  const hasErrors = Object.values(errors).some(Boolean)
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
@@ -426,7 +429,7 @@ function SubmitSightingPage() {
             </p>
           )}
         </div>
-        {Object.keys(errors).length > 0 && (
+        {hasErrors && (
           <p className="submit-sighting__summary" role="alert">
             Please correct the highlighted fields.
           </p>
