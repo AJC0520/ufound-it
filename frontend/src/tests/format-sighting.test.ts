@@ -36,6 +36,7 @@ describe('sighting formatters', () => {
 
   it('falls back to readable text when the API returns null', () => {
     expect(formatDate(null)).toBe('Unknown date')
+    expect(formatDate('not a date')).toBe('Unknown date')
     expect(formatDuration(null)).toBe('Unknown')
     expect(formatShape(null)).toBe('Unknown')
     expect(formatLocation({ ...sighting, city: null })).toBe(

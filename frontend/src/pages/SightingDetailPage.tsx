@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import SightingMap from '../components/SightingMap'
@@ -6,6 +7,7 @@ import {
   formatDate,
   formatDuration,
   formatLocation,
+  formatShape,
 } from '../utils/format-sighting'
 import './SightingDetailPage.css'
 
@@ -27,11 +29,15 @@ function getFromSearch(state: unknown): string {
 }
 
 function SightingDetailPage() {
-  const { id } = useParams()
-  const sighting = useSighting(id)
+  const { id = '' } = useParams()
+  const { sighting, loading, error, retry } = useSighting(id)
   const location = useLocation()
   const backTo = { pathname: '/', search: getFromSearch(location.state) }
-  const title = sighting ? formatLocation(sighting) : 'Sighting not found'
+
+  let title = 'Sighting not found'
+  if (sighting) title = formatLocation(sighting)
+  else if (error) title = 'Could not load sighting'
+  else if (loading) title = 'Loading sighting…'
 
   // Route changes keep the list's scroll position, which would open the
   // detail page scrolled past its heading.
@@ -58,7 +64,22 @@ function SightingDetailPage() {
       <div className="sighting-detail">
         {backLink}
         <h1>{title}</h1>
-        <p>There is no sighting with id “{id}”.</p>
+        {error ? (
+          <div role="alert">
+            {CombinedGraphQLErrors.is(error) ? (
+              <p>The server could not load this sighting. Try again later.</p>
+            ) : (
+              <>
+                <p>Check your connection and try again.</p>
+                <button type="button" onClick={retry}>
+                  Try again
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          !loading && <p>There is no sighting with id “{id}”.</p>
+        )}
       </div>
     )
   }
@@ -83,7 +104,7 @@ function SightingDetailPage() {
       <dl className="sighting-detail__facts">
         <div>
           <dt>Shape</dt>
-          <dd>{sighting.shape}</dd>
+          <dd>{formatShape(sighting.shape)}</dd>
         </div>
         <div>
           <dt>Duration</dt>
@@ -91,7 +112,9 @@ function SightingDetailPage() {
         </div>
       </dl>
 
-      <p className="sighting-detail__comments">{sighting.comments}</p>
+      {sighting.comments && (
+        <p className="sighting-detail__comments">{sighting.comments}</p>
+      )}
     </article>
   )
 }

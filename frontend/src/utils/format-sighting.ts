@@ -3,9 +3,11 @@ import type { UfoSighting } from '../types/ufo-sighting'
 export function formatDate(date: string | null) {
   if (!date) return 'Unknown date'
 
-  return new Intl.DateTimeFormat('en', {
-    dateStyle: 'medium',
-  }).format(new Date(date))
+  // Intl throws a RangeError for an invalid date.
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return 'Unknown date'
+
+  return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(parsed)
 }
 
 export function formatDuration(seconds: number | null) {

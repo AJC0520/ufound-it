@@ -2,12 +2,13 @@ import {
   MockedProvider,
   type MockedProviderProps,
 } from '@apollo/client/testing/react'
+import { InMemoryCache } from '@apollo/client'
 import { GraphQLError } from 'graphql'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { getSightings } from '../data/sighting-store'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
+import { SIGHTINGS_QUERY } from '../graphql/queries'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 
 // Leaflet needs a real browser layout, and the map is not under test here.
@@ -42,9 +43,12 @@ const created = {
   longitude: 10.39,
 }
 
-function renderPage(mocks: MockedProviderProps['mocks']) {
+function renderPage(
+  mocks: MockedProviderProps['mocks'],
+  cache?: InMemoryCache,
+) {
   return render(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider mocks={mocks} cache={cache}>
       <MemoryRouter>
         <SubmitSightingPage />
       </MemoryRouter>
@@ -86,7 +90,34 @@ describe('SubmitSightingPage', () => {
     expect(
       screen.getByRole('link', { name: 'View your sighting' }),
     ).toHaveAttribute('href', '/sightings/90001')
-    expect(getSightings()[0]).toMatchObject({ id: '90001', state: '' })
+  })
+
+  it('drops the cached sighting lists so the new one shows up', async () => {
+    const cache = new InMemoryCache()
+    cache.writeQuery({
+      query: SIGHTINGS_QUERY,
+      data: {
+        sightings: {
+          edges: [],
+          pageInfo: { hasNextPage: false, endCursor: null },
+          totalCount: 0,
+        },
+      },
+    })
+    renderPage(
+      [
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ],
+      cache,
+    )
+
+    fillForm()
+
+    await screen.findByRole('heading', { name: 'Sighting submitted' })
+    expect(cache.extract().ROOT_QUERY).not.toHaveProperty('sightings')
   })
 
   it('shows field errors returned by the server next to the field', async () => {
