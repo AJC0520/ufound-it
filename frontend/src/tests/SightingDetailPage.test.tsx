@@ -1,7 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import {
+  MockedProvider,
+  type MockedProviderProps,
+} from '@apollo/client/testing/react'
+import { GraphQLError } from 'graphql'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SIGHTING_QUERY } from '../graphql/queries'
 import SightingDetailPage from '../pages/SightingDetailPage'
+import { mockSightings } from './mock-sightings'
 
 vi.mock('../components/SightingMap', () => ({
   default: ({
@@ -19,13 +26,26 @@ vi.mock('../components/SightingMap', () => ({
   ),
 }))
 
-function renderDetailPage(path: string, state?: unknown) {
+const found = {
+  request: { query: SIGHTING_QUERY, variables: { id: '1' } },
+  result: {
+    data: { sighting: { __typename: 'Sighting', ...mockSightings[0] } },
+  },
+}
+
+function renderDetailPage(
+  path: string,
+  mocks: MockedProviderProps['mocks'],
+  state?: unknown,
+) {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
-      <Routes>
-        <Route path="/sightings/:id" element={<SightingDetailPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <MockedProvider mocks={mocks}>
+      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+        <Routes>
+          <Route path="/sightings/:id" element={<SightingDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </MockedProvider>,
   )
 }
 
@@ -34,12 +54,15 @@ describe('SightingDetailPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders sighting details and preserves the originating search link', () => {
+  it('renders sighting details and preserves the originating search link', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    renderDetailPage('/sightings/1', { fromSearch: '?q=San+Marcos' })
+    renderDetailPage('/sightings/1', [found], { fromSearch: '?q=San+Marcos' })
 
     expect(
-      screen.getByRole('heading', { name: 'San Marcos, TX, US' }),
+      screen.getByRole('heading', { name: 'Loading sighting…' }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
     ).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
     expect(screen.getByText(/This event took place/)).toBeInTheDocument()
@@ -54,12 +77,49 @@ describe('SightingDetailPage', () => {
     expect(document.title).toBe('San Marcos, TX, US · UFOund it')
   })
 
-  it('handles missing sightings and links back to the unfiltered list', () => {
+  it('shows fallbacks for a missing shape and hides missing comments', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    renderDetailPage('/sightings/missing')
+    const sighting = {
+      ...found.result.data.sighting,
+      shape: null,
+      comments: null,
+    }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
 
     expect(
-      screen.getByRole('heading', { name: 'Sighting not found' }),
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unknown')).toBeInTheDocument()
+    expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
+  })
+
+  it('does not suggest a retry when the server fails', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { errors: [new GraphQLError('Database down')] } },
+    ])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The server could not load this sighting',
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('handles unknown ids and links back to the unfiltered list', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/missing', [
+      {
+        request: { query: SIGHTING_QUERY, variables: { id: 'missing' } },
+        result: { data: { sighting: null } },
+      },
+    ])
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sighting not found' }),
     ).toBeInTheDocument()
     expect(
       screen.getByText('There is no sighting with id “missing”.'),
@@ -69,5 +129,26 @@ describe('SightingDetailPage', () => {
     ).toHaveAttribute('href', '/')
     expect(screen.queryByTestId('detail-map')).not.toBeInTheDocument()
     expect(document.title).toBe('Sighting not found · UFOund it')
+  })
+
+  it('shows an error and lets the user retry', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [
+      { ...found, error: new Error('Network down') },
+      found,
+    ])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Check your connection',
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Could not load sighting' }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
   })
 })

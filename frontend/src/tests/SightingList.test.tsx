@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import SightingList from '../components/SightingList'
-import { mockSightings } from '../data/mock-sightings'
+import { mockSightings } from './mock-sightings'
 
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
