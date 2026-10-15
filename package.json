@@ -1,6 +1,9 @@
 {
   "name": "t25-project-2",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "frontend",
     "backend"

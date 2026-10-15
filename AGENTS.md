@@ -12,6 +12,7 @@
 
 | Area                 | Choice                                                                    |
 | -------------------- | ------------------------------------------------------------------------- |
+| Runtime              | Node.js 22 or newer (`engines` in package.json)                           |
 | Frontend             | React, TypeScript, Vite, React Router                                     |
 | API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                |
 | GraphQL client       | Apollo Client                                                             |
