@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   pull_request:
@@ -22,9 +22,8 @@ env:
   SERVICE: ufound-it-backend
 
 jobs:
-  # Deploying is part of this job, not a separate one, because a new job
-  # starts with a fresh checkout and would have to build again. The job
-  # keeps its name since branch protection requires a check named "checks".
+  # The job keeps its name since branch protection requires a check named
+  # "checks". Pull requests only run this job.
   checks:
     runs-on: self-hosted
     steps:
@@ -43,15 +42,33 @@ jobs:
       - run: npm test
       - run: npm run build
 
-      # Only pushes to main deploy. Pull requests stop after the checks.
+  # A separate job so it can belong to the "production" environment, which
+  # makes GitHub list each deploy, which commit is live, and the site URL.
+  # A new job starts from a fresh checkout, so it installs and builds again.
+  deploy:
+    needs: checks
+    if: github.event_name == 'push'
+    runs-on: self-hosted
+    environment:
+      name: production
+      url: http://your-vm.example.com/project2/
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
       - name: Deploy frontend
-        if: github.event_name == 'push'
         run: |
           find "$WEB_DIR" -mindepth 1 -delete
           cp -r frontend/dist/. "$WEB_DIR"/
 
       - name: Deploy backend
-        if: github.event_name == 'push'
         run: |
           # npm ci needs the workspace layout, so both package.json files are
           # copied even though only the backend runs here. backend/.env is
@@ -73,19 +90,33 @@ jobs:
           sudo -n systemctl restart "$SERVICE"
 
       - name: Check the deployed site
-        if: github.event_name == 'push'
         run: |
+          graphql() {
+            curl -fsS http://localhost/project2/graphql \
+              -H 'content-type: application/json' \
+              --data "{\"query\":\"$1\"}"
+          }
+
           # The backend needs a moment to start, so retry before failing.
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if curl -fsS http://localhost/project2/graphql \
-              -H 'content-type: application/json' \
-              --data '{"query":"{ health }"}' | grep -q '"ok"'; then
-              curl -fsS -o /dev/null http://localhost/project2/
-              echo "Deployed and responding."
-              exit 0
+            if graphql '{ health }' | grep -q '"ok"'; then
+              break
+            fi
+            if [ "$attempt" = 10 ]; then
+              echo "The backend did not answer through Apache." >&2
+              sudo -n systemctl status "$SERVICE" --no-pager || true
+              exit 1
             fi
             sleep 2
           done
-          echo "The backend did not answer through Apache." >&2
-          sudo -n systemctl status "$SERVICE" --no-pager || true
-          exit 1
+
+          # health does not touch the database, so a wrong password in .env
+          # or a stopped MySQL only shows up in a real query.
+          result=$(graphql '{ sightings(first: 1) { totalCount } }')
+          if ! echo "$result" | grep -q '"totalCount"'; then
+            echo "The backend is up but cannot read sightings: $result" >&2
+            exit 1
+          fi
+
+          curl -fsS -o /dev/null http://localhost/project2/
+          echo "Deployed and responding."
