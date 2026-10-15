@@ -1,19 +1,28 @@
+import { ApolloProvider } from '@apollo/client/react'
 import {
   MockedProvider,
   type MockedProviderProps,
 } from '@apollo/client/testing/react'
-import { InMemoryCache } from '@apollo/client'
+import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
 import { GraphQLError } from 'graphql'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { delay, of } from 'rxjs'
 import { describe, expect, it, vi } from 'vitest'
+import Banner from '../components/Banner'
+import { createCache } from '../graphql/client'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { SIGHTINGS_QUERY } from '../graphql/queries'
+import SearchPage from '../pages/SearchPage'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
+import { mockSightings } from './mock-sightings'
 
-// Leaflet needs a real browser layout, and the map is not under test here.
+// Leaflet needs a real browser layout, and the maps are not under test here.
 vi.mock('../components/LocationPicker', () => ({
   default: () => <div data-testid="location-picker" />,
+}))
+vi.mock('../components/SightingMap', () => ({
+  default: () => <div data-testid="sighting-map" />,
 }))
 
 const input = {
@@ -57,6 +66,11 @@ function renderPage(
 }
 
 function fillForm() {
+  fillFields()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+}
+
+function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
     ['City *', input.city],
@@ -70,7 +84,62 @@ function fillForm() {
   for (const [label, value] of fields) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+}
+
+/**
+ * A fake backend that behaves like the database: createSighting stores
+ * the sighting, and later `sightings` queries return it first. It records
+ * the name of every request, so tests can count them. `latencyMs` delays
+ * every answer like a real network.
+ */
+function renderWithFakeDatabase(
+  initialEntry = '/submit',
+  { latencyMs = 0 } = {},
+) {
+  const operations: string[] = []
+  const database = [...mockSightings]
+
+  const link = new ApolloLink((operation) => {
+    operations.push(operation.operationName ?? 'unknown')
+
+    if (operation.operationName === 'CreateSighting') {
+      database.unshift(created)
+      return of({ data: { createSighting: created } }).pipe(delay(latencyMs))
+    }
+
+    return of({
+      data: {
+        sightings: {
+          __typename: 'SightingConnection',
+          edges: database.map((node) => ({
+            __typename: 'SightingEdge',
+            cursor: node.id,
+            node: { __typename: 'Sighting', ...node },
+          })),
+          pageInfo: {
+            __typename: 'PageInfo',
+            hasNextPage: false,
+            endCursor: null,
+          },
+          totalCount: database.length,
+        },
+      },
+    }).pipe(delay(latencyMs))
+  })
+  const client = new ApolloClient({ link, cache: createCache() })
+
+  render(
+    <ApolloProvider client={client}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Banner />
+        <Routes>
+          <Route path="/" element={<SearchPage />} />
+          <Route path="/submit" element={<SubmitSightingPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ApolloProvider>,
+  )
+  return operations
 }
 
 describe('SubmitSightingPage', () => {
@@ -167,5 +236,77 @@ describe('SubmitSightingPage', () => {
     expect(
       screen.getByRole('button', { name: 'Submit sighting' }),
     ).toBeEnabled()
+  })
+
+  describe('wanted behavior', () => {
+    it('sends nothing when required fields are missing, and links each error to its field', async () => {
+      const operations = renderWithFakeDatabase()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Please correct the highlighted fields.',
+      )
+      expect(screen.getByLabelText('City *')).toHaveAccessibleDescription(
+        'Enter the city.',
+      )
+      expect(screen.getByLabelText('Date and time *')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(operations).toEqual([])
+    })
+
+    it('removes the error summary once every highlighted field is fixed', () => {
+      renderWithFakeDatabase()
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+      expect(
+        screen.getByText('Please correct the highlighted fields.'),
+      ).toBeInTheDocument()
+
+      fillFields()
+
+      expect(screen.getByLabelText('City *')).toHaveAttribute(
+        'aria-invalid',
+        'false',
+      )
+      expect(
+        screen.queryByText('Please correct the highlighted fields.'),
+      ).not.toBeInTheDocument()
+    })
+
+    it('sends one request when the submit button is clicked twice', async () => {
+      const operations = renderWithFakeDatabase('/submit', { latencyMs: 50 })
+
+      fillFields()
+      const button = screen.getByRole('button', { name: 'Submit sighting' })
+      fireEvent.click(button)
+      fireEvent.click(button)
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+      expect(operations).toEqual(['CreateSighting'])
+    })
+
+    it('shows the submitted sighting in the search list afterwards', async () => {
+      renderWithFakeDatabase('/')
+      // The list has been loaded and is now in Apollo's cache.
+      await screen.findByText('12 results')
+
+      fireEvent.click(screen.getByRole('link', { name: 'Report a sighting' }))
+      fillForm()
+      await screen.findByRole('heading', { name: 'Sighting submitted' })
+
+      fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
+
+      await waitFor(() =>
+        expect(screen.getByText('13 results')).toBeInTheDocument(),
+      )
+      expect(
+        screen.getByRole('link', { name: 'trondheim, NO' }),
+      ).toBeInTheDocument()
+    })
   })
 })

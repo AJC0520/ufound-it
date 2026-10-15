@@ -1,6 +1,9 @@
 {
   "name": "t25-project-2",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "frontend",
     "backend"
@@ -11,6 +14,7 @@
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:watch": "npm run test:watch -w frontend",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

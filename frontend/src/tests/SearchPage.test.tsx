@@ -2,7 +2,7 @@ import { ApolloClient, ApolloLink } from '@apollo/client'
 import { ApolloProvider } from '@apollo/client/react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { of, throwError } from 'rxjs'
+import { delay, of, throwError } from 'rxjs'
 import { describe, expect, it, vi } from 'vitest'
 import { mockSightings } from './mock-sightings'
 import { createCache } from '../graphql/client'
@@ -22,13 +22,17 @@ vi.mock('../components/SightingMap', () => ({
  * Like the real backend, the cursor is the offset of the next row. Pages
  * hold 5 sightings regardless of `first`, so the 12 mock sightings span
  * three pages. `failRequest` makes that request (1 = the first) fail like
- * an unreachable backend.
+ * an unreachable backend. `latencyMs` delays every answer like a real
+ * network, so states that only exist while waiting can be seen.
  */
 const FAKE_PAGE_SIZE = 5
 
 function renderSearchPage(
   initialEntry = '/',
-  { failRequest }: { failRequest?: number } = {},
+  {
+    failRequest,
+    latencyMs = 0,
+  }: { failRequest?: number; latencyMs?: number } = {},
 ) {
   const requests: SightingsQueryVariables[] = []
   const link = new ApolloLink((operation) => {
@@ -61,7 +65,7 @@ function renderSearchPage(
           totalCount: matches.length,
         },
       },
-    })
+    }).pipe(delay(latencyMs))
   })
   const client = new ApolloClient({ link, cache: createCache() })
 
@@ -207,5 +211,57 @@ describe('SearchPage', () => {
       await screen.findByText('Showing 10 of 12 results'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('result states with a slow backend', () => {
+    const LATENCY_MS = 100
+
+    it('shows a loading message until the first results arrive', async () => {
+      renderSearchPage('/', { latencyMs: LATENCY_MS })
+
+      expect(screen.getByText('Loading sightings…')).toBeInTheDocument()
+      // The header is a live region, so screen readers hear it too.
+      expect(screen.getByText('Loading…')).toBeInTheDocument()
+      expect(screen.queryByText(/No sightings match/)).not.toBeInTheDocument()
+
+      expect(
+        await screen.findByText('Showing 5 of 12 results'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Loading sightings…')).not.toBeInTheDocument()
+    })
+
+    it('explains when a search has no matches', async () => {
+      renderSearchPage('/?q=atlantis', { latencyMs: LATENCY_MS })
+
+      expect(
+        await screen.findByText(/No sightings match your search/),
+      ).toBeInTheDocument()
+      expect(screen.getByText('0 results')).toBeInTheDocument()
+      expect(screen.queryByRole('list')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Load more' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('keeps the previous results visible but busy while a new search loads', async () => {
+      renderSearchPage('/', { latencyMs: LATENCY_MS })
+      await screen.findByText('Showing 5 of 12 results')
+
+      fireEvent.change(screen.getByRole('searchbox'), {
+        target: { value: 'oslo' },
+      })
+
+      // After the debounce the new request is in flight: the old list stays
+      // instead of flashing to a loading message.
+      await waitFor(() =>
+        expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true'),
+      )
+      expect(screen.getAllByRole('link')).toHaveLength(5)
+      expect(screen.queryByText('Loading sightings…')).not.toBeInTheDocument()
+
+      expect(await screen.findByText('1 result')).toBeInTheDocument()
+      expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false')
+      expect(screen.getAllByRole('link')).toHaveLength(1)
+    })
   })
 })
