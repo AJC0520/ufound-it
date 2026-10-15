@@ -145,10 +145,10 @@ UFOund it is a web application for exploring reported UFO sightings. You can
 see where people have observed UFOs, what the objects looked like and what the
 observers wrote about them.
 
-The data comes from the
-[UFO Sightings dataset on Kaggle](https://www.kaggle.com/datasets/NUFORC/ufo-sightings),
-which contains about 80,000 reports collected by the National UFO Reporting
-Center (NUFORC). Each report has a date and time, city, state, country, the
+The data is a dataset of about 80,000 reports collected by the National UFO
+Reporting Center ([NUFORC](https://nuforc.org/)). We got it from Kaggle, but
+the dataset page has been removed, so the CSV file we use is kept in this
+repository as `backend/data/ufo_sightings_scrubbed.csv`. Each report has a date and time, city, state, country, the
 shape of the object, how long the sighting lasted, a free text comment from the
 observer, the date it was posted and the latitude and longitude of the
 location.
