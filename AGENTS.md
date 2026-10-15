@@ -32,6 +32,13 @@ npm install
 # Start frontend dev server (proxies /project2/graphql to the backend)
 npm run dev
 
+# Set up the database on the VM (once). Installs MySQL, creates the tables and
+# imports the dataset. Full steps are in README.md.
+bash backend/db-installation/my-sql-download.sh
+python3 backend/data/cleanAndInsertDatatoDb.py verify
+python3 backend/data/cleanAndInsertDatatoDb.py clean
+python3 backend/data/cleanAndInsertDatatoDb.py insert
+
 # Start backend dev server (GraphQL on http://localhost:3001, restarts on save)
 npm run dev:backend
 
@@ -73,7 +80,7 @@ npm run test:watch
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, BackendStatus)
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker, BackendStatus)
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (formatting)
@@ -85,9 +92,15 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
     index.ts      Starts the server on PORT (default 3001)
     schema.ts     GraphQL type definitions and resolvers
     validate-sighting.ts  Server-side validation for createSighting
+    schema.test.ts, schema.db.test.ts  API tests (faked and real database)
     db/           MySQL connection pool and sighting queries
+  db-design/      create-tables.sql, the database schema
+  db-installation/  Script that installs MySQL on the VM
+  data/           NUFORC CSV and the script that cleans and imports it
   dist/           Build output from `npm run build` (git-ignored)
-# docs/
+.github/workflows/  CI/CD (checks, then deploy on merge to main)
+deploy/           Apache, systemd and sudoers files for the VM
+docs/             ci-cd.md: CI, deploy, VM setup and rollback
 ```
 
 ## Code style
@@ -144,6 +157,8 @@ Never:
 - **Backend port:** 3001
 - **GraphQL endpoint:** The frontend calls `/project2/graphql` on its own origin. Apache must proxy it to `http://localhost:3001/graphql`, like the Vite dev proxy does locally. `VITE_GRAPHQL_URL` overrides the URL at build time if needed.
 - **How to deploy:** Automatic. The `deploy` job in CI deploys every push to `main` that passes `checks`, and GitHub tracks it as the `production` environment. The frontend goes to `/var/www/html/project2`, the backend runs from `/srv/ufound-it` as the systemd service `ufound-it-backend`. One-time VM setup is in `docs/ci-cd.md`.
+- **Backend settings on the VM:** `/srv/ufound-it/backend/.env`, readable with `sudo` (variables in `backend/.env.example`). CI never changes it, and it must never be committed.
+- **Bad deploy:** roll back as described in `docs/ci-cd.md`.
 
 ## AI usage documentation
 

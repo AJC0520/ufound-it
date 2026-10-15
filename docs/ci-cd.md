@@ -33,7 +33,7 @@ The workflow has one job, `checks`. It runs on our
 | `npm ci`               | Installs exactly the versions in `package-lock.json`. |
 | `npm run lint`         | ESLint for the frontend and the backend.              |
 | `npm run format:check` | Prettier formatting for the whole repository.         |
-| `npm test`             | Vitest unit and component tests.                      |
+| `npm test`             | Frontend (Vitest) and backend (node --test) tests.    |
 | `npm run build`        | Type-checks and builds the frontend and the backend.  |
 
 ### The self-hosted runner
@@ -57,10 +57,10 @@ workflow uses `actions/setup-node`. Old builds pile up in
 
 ### What it does not do yet
 
-- There are no end-to-end tests or API tests, because we have not chosen the
-  tools yet. The backend has no `test` script, so `npm test` skips it.
-- It does not run against a database. The Python import script in
-  `backend/data` is not tested by CI.
+- There are no end-to-end tests, because we have not chosen the tool yet.
+- It does not run against a database. The API tests that need one
+  (`backend/src/schema.db.test.ts`) skip themselves in CI, and the Python import
+  script in `backend/data` is not tested by CI.
 
 ## Merging
 
