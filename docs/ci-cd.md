@@ -160,8 +160,9 @@ sudoers files if it does not.
 
 ### Rolling back a bad deploy
 
-The site check only tests that the backend starts and can read from the
-database, so a merge can pass it and still break a page. Rolling back puts the
+The site check only tests that the backend answers, can read from the database
+and that the start page loads, so a merge can pass it and still break another
+page. Rolling back puts the
 last good version back on the VM. There are two ways, and you usually do both:
 the first to get the site working within minutes, the second so the next merge
 does not deploy the broken code again.
@@ -171,14 +172,19 @@ does not deploy the broken code again.
 1. Open _Deployments_ on the repository page, or the `production` environment.
    It lists every deploy with its commit. Find the last one before the bad
    merge.
-2. Open the `CI/CD` run on `main` for that commit in the _Actions_ tab (runs
-   before #73 are listed as `CI`) and click _Re-run all jobs_.
+2. Open the `CI/CD` run on `main` for that commit in the _Actions_ tab and
+   click _Re-run all jobs_.
 3. A re-run builds and deploys the commit of the original run, not the latest
    `main`. When the `deploy` job is green, the old version is live again.
 
-This does not change `main`, so the bad commit is still there and the next
-merge deploys it again. Always follow up with step 2. GitHub only re-runs runs
-from the last 30 days; for anything older, use step 2 alone.
+This only works for deploys from run #73 onward. Earlier runs (listed as `CI`)
+have no `deploy` job and no `production` deployment, and runs before #70 did
+not deploy at all, so there is nothing to re-run. For anything older, use step
+2 alone.
+
+Re-running does not change `main`, so the bad commit is still there and the
+next merge deploys it again. Always follow up with step 2. GitHub also only
+re-runs runs from the last 30 days; for anything older, use step 2 alone.
 
 **2. Revert the merge on `main` (permanent).**
 

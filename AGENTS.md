@@ -10,16 +10,16 @@
 
 ## Tech stack
 
-| Area                 | Choice                                                                    |
-| -------------------- | ------------------------------------------------------------------------- |
-| Runtime              | Node.js 22 or newer (`engines` in package.json)                           |
-| Frontend             | React, TypeScript, Vite, React Router                                     |
-| API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                |
-| GraphQL client       | Apollo Client                                                             |
-| Database             | MySQL (leaning, not final), run directly on the VM                        |
-| Testing              | Vitest + React Testing Library (components), e2e tool and API testing TBD |
-| Linting / formatting | ESLint, Prettier                                                          |
-| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)              |
+| Area                 | Choice                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| Runtime              | Node.js 22 or newer (`engines` in package.json)                                       |
+| Frontend             | React, TypeScript, Vite, React Router                                                 |
+| API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                            |
+| GraphQL client       | Apollo Client                                                                         |
+| Database             | MySQL, run directly on the VM                                                         |
+| Testing              | Vitest + React Testing Library (components), API tests with node --test, e2e tool TBD |
+| Linting / formatting | ESLint, Prettier                                                                      |
+| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)                          |
 
 ## Commands
 
