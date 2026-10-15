@@ -12,6 +12,7 @@
 
 | Area                 | Choice                                                                    |
 | -------------------- | ------------------------------------------------------------------------- |
+| Runtime              | Node.js 22 or newer (`engines` in package.json)                           |
 | Frontend             | React, TypeScript, Vite, React Router                                     |
 | API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                |
 | GraphQL client       | Apollo Client                                                             |
@@ -52,8 +53,12 @@ npm run lint
 # Format
 npm run format:check
 
-# Run unit/component tests (Vitest, watch mode)
+# Run all tests once: frontend (Vitest) and backend (node --test), as CI does.
+# No running backend or database is needed; component tests mock Apollo.
 npm run test
+
+# Re-run frontend tests on every file change while developing
+npm run test:watch
 
 # Run end-to-end tests
 # TODO: e2e tool not chosen yet
