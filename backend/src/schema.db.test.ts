@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { after, describe, it } from 'node:test'
+import { ApolloServer } from '@apollo/server'
+import { pool } from './db/pool.ts'
+import { resolvers, typeDefs } from './schema.ts'
+
+// These tests run the real queries against a real
+// database, to check what schema.test.ts cannot: case-insensitive search and
+// sorting and paging across the whole result set. They skip themselves when no database is configured, which
+// keeps `npm run test` working without MySQL (and in CI). To run them:
+//  npx tsx --env-file=.env --test src/schema.db.test.ts
+const hasDatabase = Boolean(process.env.DB_NAME)
+
+type Node = { id: string; datetime: string | null; shape: string | null }
+type Page = {
+  totalCount: number
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
+  edges: { node: Node }[]
+}
+
+const server = new ApolloServer({ typeDefs, resolvers })
+
+async function sightings(variables: Record<string, unknown>): Promise<Page> {
+  const response = await server.executeOperation({
+    query: `
+      query ($search: String, $filter: SightingFilter, $sort: SightingSort,
+             $first: Int, $after: String) {
+        sightings(search: $search, filter: $filter, sort: $sort,
+                  first: $first, after: $after) {
+          totalCount
+          pageInfo { hasNextPage endCursor }
+          edges { node { id datetime shape } }
+        }
+      }`,
+    variables,
+  })
+  assert.equal(response.body.kind, 'single')
+  const { data, errors } = response.body.singleResult
+  assert.equal(errors, undefined)
+  return (data as { sightings: Page }).sightings
+}
+
+const ids = (page: Page) => page.edges.map((edge) => edge.node.id)
+
+// Follows the cursors for a few pages, like the client's "load more".
+async function loadPages(variables: Record<string, unknown>, pages: number) {
+  const loaded: string[] = []
+  let after: string | null = null
+  for (let i = 0; i < pages; i++) {
+    const page: Page = await sightings({ ...variables, after })
+    loaded.push(...ids(page))
+    after = page.pageInfo.endCursor
+  }
+  return loaded
+}
+
+describe('sightings against the real database', { skip: !hasDatabase }, () => {
+  after(() => pool.end())
+
+  it('finds the same sightings whatever the case of the search', async () => {
+    const lower = await sightings({ search: 'light', first: 50 })
+    const upper = await sightings({ search: 'LIGHT', first: 50 })
+    const mixed = await sightings({ search: 'LiGhT', first: 50 })
+
+    assert.ok(lower.totalCount > 0, 'the dataset should contain "light"')
+    assert.equal(upper.totalCount, lower.totalCount)
+    assert.equal(mixed.totalCount, lower.totalCount)
+    assert.deepEqual(ids(upper), ids(lower))
+    assert.deepEqual(ids(mixed), ids(lower))
+  })
+
+  it('returns fewer results when the search is narrower', async () => {
+    const all = await sightings({ first: 1 })
+    const some = await sightings({ search: 'light', first: 1 })
+    const none = await sightings({ search: 'zzzzqqqq-no-such-word', first: 1 })
+
+    assert.ok(some.totalCount < all.totalCount)
+    assert.equal(none.totalCount, 0)
+    assert.deepEqual(none.edges, [])
+  })
+
+  it('only returns sightings that match the filter', async () => {
+    const page = await sightings({ filter: { shape: 'light' }, first: 50 })
+
+    assert.ok(page.edges.length > 0)
+    for (const { node } of page.edges) {
+      assert.equal(node.shape?.toLowerCase(), 'light')
+    }
+  })
+
+  for (const sort of ['DATE_DESC', 'DATE_ASC', 'CITY_ASC', 'SHAPE_ASC']) {
+    it(`gives the same order paging as in one big page (${sort})`, async () => {
+      const onePage = await sightings({ sort, first: 60 })
+      const paged = await loadPages({ sort, first: 20 }, 3)
+
+      assert.deepEqual(paged, ids(onePage))
+      assert.equal(new Set(paged).size, paged.length, 'no duplicates')
+    })
+  }
+
+  it('sorts by date across page boundaries', async () => {
+    const dates: string[] = []
+    let after: string | null = null
+    for (let i = 0; i < 3; i++) {
+      const page: Page = await sightings({
+        sort: 'DATE_ASC',
+        first: 20,
+        after,
+      })
+      dates.push(...page.edges.map((edge) => edge.node.datetime ?? ''))
+      after = page.pageInfo.endCursor
+    }
+
+    // ISO 8601 strings sort the same as the dates they describe.
+    assert.deepEqual(dates, [...dates].sort())
+  })
+
+  it('reports the end of the results', async () => {
+    const total = (await sightings({ search: 'light', first: 1 })).totalCount
+    const last = await sightings({
+      search: 'light',
+      first: 1,
+      after: Buffer.from(String(total - 1)).toString('base64'),
+    })
+
+    assert.equal(last.edges.length, 1)
+    assert.equal(last.pageInfo.hasNextPage, false)
+  })
+})
