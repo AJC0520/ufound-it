@@ -11,7 +11,7 @@ This page explains how our continuous integration (CI) and deployment (CD) work.
 
 ## Continuous integration
 
-The workflow is defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+The workflow is defined in [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml).
 
 ### When it runs
 
@@ -73,16 +73,20 @@ run, and also dismisses existing approvals.
 
 ## Continuous deployment
 
-After the checks pass on a push to `main`, the same job deploys to the VM.
-Pull requests stop after the checks. It is the same job because a new job
-would start from a fresh checkout and have to build again, and the job keeps
-the name `checks` because branch protection requires a check with that name.
+After `checks` passes on a push to `main`, a second job, `deploy`, deploys to
+the VM. Pull requests only run `checks`. The deploy job starts from a fresh
+checkout, so it installs and builds again before deploying.
 
-| Step                    | What it does                                                                                                                                               |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy frontend         | Replaces the contents of `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                   |
-| Deploy backend          | Copies `backend/dist` to `/srv/ufound-it`, installs the backend's production dependencies there, copies the Node binary CI used, and restarts the service. |
-| Check the deployed site | Calls the `health` query through Apache and loads the start page. The run fails if the backend does not answer within about 20 seconds.                    |
+`deploy` belongs to the GitHub environment `production`. GitHub lists every
+deploy under _Deployments_ on the repository page, with the commit that is live
+and a link to the site.
+
+| Step                      | What it does                                                                                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`, `npm run build` | Installs and builds again, because the job starts from a fresh checkout.                                                                                                                           |
+| Deploy frontend           | Replaces the contents of `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                                                           |
+| Deploy backend            | Copies `backend/dist` to `/srv/ufound-it`, installs the backend's production dependencies there, copies the Node binary CI used, and restarts the service.                                         |
+| Check the deployed site   | Calls `health` through Apache, then a real `sightings` query, then loads the start page. `health` does not touch the database, so only the second query catches a database that cannot be reached. |
 
 The backend runs from `/srv/ufound-it` and not from the runner's work folder,
 because the next CI run, including one for a pull request, wipes that folder.
@@ -147,5 +151,9 @@ sudoers files if it does not.
 - **The site check fails.** Read the service status at the end of the log, or
   run `journalctl -u ufound-it-backend -n 50` on the VM. A wrong or missing
   `.env` is the usual cause.
+- **`Access denied for user 'project_2_app'`** means the password in
+  `/srv/ufound-it/backend/.env` does not match the one MySQL has for that user.
+  Fix the file, then run `sudo systemctl restart ufound-it-backend`. The backend
+  only reads `.env` when it starts.
 - **Rolling back.** Revert the merge commit on `main` with a pull request. The
   revert is deployed like any other merge.
