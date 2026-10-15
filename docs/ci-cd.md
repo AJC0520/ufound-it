@@ -1,13 +1,13 @@
 # CI/CD
 
-This page explains how our continuous integration (CI) works.
+This page explains how our continuous integration (CI) and deployment (CD) work.
 
 ## Summary
 
 - **CI is automated.** A GitHub Actions workflow checks every pull request and
   every push to `main`.
-- **CD is not automated yet.** Deploying to the VM is a manual step for now. We might add
-  automated CD later.
+- **CD is automated.** Every push to `main` that passes the checks is deployed
+  to the VM at http://your-vm.example.com/project2/.
 
 ## Continuous integration
 
@@ -71,7 +71,81 @@ If CI fails, open the failed run from the pull request page, read the log of
 the failed step, and fix it on your branch. Pushing a new commit starts a new
 run, and also dismisses existing approvals.
 
-## Continuous delivery
+## Continuous deployment
 
-Nothing is deployed automatically. After a merge to `main`, someone has to
-update the VM by hand for now.
+After the checks pass on a push to `main`, the same job deploys to the VM.
+Pull requests stop after the checks. It is the same job because a new job
+would start from a fresh checkout and have to build again, and the job keeps
+the name `checks` because branch protection requires a check with that name.
+
+| Step                    | What it does                                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy frontend         | Replaces the contents of `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                   |
+| Deploy backend          | Copies `backend/dist` to `/srv/ufound-it`, installs the backend's production dependencies there, copies the Node binary CI used, and restarts the service. |
+| Check the deployed site | Calls the `health` query through Apache and loads the start page. The run fails if the backend does not answer within about 20 seconds.                    |
+
+The backend runs from `/srv/ufound-it` and not from the runner's work folder,
+because the next CI run, including one for a pull request, wipes that folder.
+Runs on `main` are never cancelled, so a deploy is not stopped halfway. A
+second merge waits for the first run to finish.
+
+### One-time setup on the VM
+
+The workflow needs a few things that only an account with `sudo` can set up.
+This is done once. The files are in [`deploy/`](../deploy). The commands
+assume the runner runs as `deploy`; change the user in the service and
+sudoers files if it does not.
+
+1. **Folders the runner can write to.**
+
+   ```bash
+   sudo mkdir -p /var/www/html/project2 /srv/ufound-it/backend
+   sudo chown -R deploy: /var/www/html/project2 /srv/ufound-it
+   ```
+
+2. **The backend's database settings.** Create `/srv/ufound-it/backend/.env`
+   from `backend/.env.example` with the real password. CI never touches this
+   file, and it must never be committed.
+
+   ```bash
+   sudo -u deploy nano /srv/ufound-it/backend/.env
+   chmod 600 /srv/ufound-it/backend/.env
+   ```
+
+3. **The backend service.**
+
+   ```bash
+   sudo cp deploy/ufound-it-backend.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable ufound-it-backend
+   ```
+
+   It starts on the first deploy, once CI has put the files in place.
+
+4. **Permission for the runner to restart it,** and nothing else.
+
+   ```bash
+   sudo visudo -f /etc/sudoers.d/ufound-it
+   ```
+
+   Paste the line from `deploy/sudoers-ufound-it`. `visudo` checks the syntax
+   before saving, so a typo cannot lock anyone out of `sudo`.
+
+5. **The Apache proxy for `/project2/graphql`.**
+
+   ```bash
+   sudo a2enmod proxy proxy_http
+   sudo cp deploy/apache-ufound-it.conf /etc/apache2/conf-available/ufound-it.conf
+   sudo a2enconf ufound-it
+   sudo systemctl reload apache2
+   ```
+
+### If a deploy fails
+
+- **`sudo: a password is required`** means step 4 is missing or the command in
+  the workflow no longer matches the sudoers line exactly.
+- **The site check fails.** Read the service status at the end of the log, or
+  run `journalctl -u ufound-it-backend -n 50` on the VM. A wrong or missing
+  `.env` is the usual cause.
+- **Rolling back.** Revert the merge commit on `main` with a pull request. The
+  revert is deployed like any other merge.

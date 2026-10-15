@@ -1,0 +1,21 @@
+# systemd service for the GraphQL backend on the VM. Installed once by hand,
+# see docs/ci-cd.md. CI updates the files in /srv/ufound-it and restarts
+# this service after every merge to main.
+
+[Unit]
+Description=UFOund it GraphQL backend
+After=network.target mysql.service
+
+[Service]
+# The account the GitHub Actions runner runs as, since CI writes the files.
+User=deploy
+WorkingDirectory=/srv/ufound-it/backend
+# Same command as `npm run start -w backend`, with the Node binary CI copied.
+ExecStart=/srv/ufound-it/node --env-file-if-exists=.env dist/index.js
+Environment=NODE_ENV=production
+Environment=PORT=3001
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
