@@ -8,6 +8,7 @@ import {
   sightingSortEnum,
   type SightingSortOption,
 } from '../types/ufo-sighting'
+import { createRetry } from '../utils/create-retry'
 import { useDebouncedValue } from './use-debounced-value'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -73,12 +74,6 @@ export function useSightingSearch() {
     [shownData],
   )
 
-  // A failed refetch is shown through `error`, so the rejected promise
-  // needs no handling of its own.
-  const retry = () => {
-    refetch().catch(() => {})
-  }
-
   // `loading` is also true while "load more" runs. Telling the two apart
   // keeps the list from dimming when only a page is being added.
   const loadingMore = networkStatus === NetworkStatus.fetchMore
@@ -107,7 +102,7 @@ export function useSightingSearch() {
     totalCount: shownData?.sightings.totalCount ?? 0,
     loading: loading && !loadingMore,
     error,
-    retry,
+    retry: createRetry(refetch),
     hasNextPage: pageInfo?.hasNextPage ?? false,
     loadMore,
     loadingMore,
