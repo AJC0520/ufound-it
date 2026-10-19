@@ -1,4 +1,5 @@
 import { gql, type TypedDocumentNode } from '@apollo/client'
+import { SIGHTING_FIELDS } from './queries'
 
 /** Matches `CreateSightingInput` in backend/src/schema.ts. */
 export interface CreateSightingInput {
@@ -52,17 +53,8 @@ export const CREATE_SIGHTING_MUTATION: TypedDocumentNode<
 > = gql`
   mutation CreateSighting($input: CreateSightingInput!) {
     createSighting(input: $input) {
-      id
-      datetime
-      city
-      state
-      country
-      shape
-      durationSeconds
-      comments
-      datePosted
-      latitude
-      longitude
+      ...SightingFields
     }
   }
+  ${SIGHTING_FIELDS}
 `
