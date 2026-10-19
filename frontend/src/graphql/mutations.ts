@@ -1,4 +1,5 @@
 import { gql, type TypedDocumentNode } from '@apollo/client'
+import type { UfoSighting } from '../types/ufo-sighting'
 import { SIGHTING_FIELDS } from './queries'
 
 /** Matches `CreateSightingInput` in backend/src/schema.ts. */
@@ -15,22 +16,8 @@ export interface CreateSightingInput {
   longitude: number
 }
 
-export interface CreatedSighting {
-  id: string
-  datetime: string | null
-  city: string | null
-  state: string | null
-  country: string | null
-  shape: string | null
-  durationSeconds: number | null
-  comments: string | null
-  datePosted: string | null
-  latitude: number | null
-  longitude: number | null
-}
-
 interface CreateSightingData {
-  createSighting: CreatedSighting
+  createSighting: UfoSighting
 }
 
 interface CreateSightingVariables {
