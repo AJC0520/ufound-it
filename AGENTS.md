@@ -5,7 +5,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), approx 80,000 reports, approx 15mb.
-- **Current state:** The backend is an Apollo Server with `sightings`, `sighting` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, sort and "load more" pagination done in the database. A temporary footer shows whether the backend is reachable.
+- **Current state:** The backend is an Apollo Server with `sightings`, `sighting` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, sort and "load more" pagination done in the database. Each page shows its own loading and error states.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -43,8 +43,8 @@ python3 backend/data/cleanAndInsertDatatoDb.py insert
 npm run dev:backend
 
 # If port 3001 is taken, move both to another port. The frontend's
-# BACKEND_PORT must match the backend's PORT, or the footer shows
-# "Backend: unavailable".
+# BACKEND_PORT must match the backend's PORT so Vite proxies GraphQL
+# requests to the correct port.
 PORT=3002 npm run dev:backend
 BACKEND_PORT=3002 npm run dev
 
@@ -80,7 +80,7 @@ npm run test:watch
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker, BackendStatus)
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker)
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (formatting)

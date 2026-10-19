@@ -1,20 +1,6 @@
 import { gql, type TypedDocumentNode } from '@apollo/client'
 import type { SightingSortEnum, UfoSighting } from '../types/ufo-sighting'
 
-interface HealthQueryData {
-  health: string
-}
-
-/**
- * Asks the backend's placeholder health field, to check that the frontend
- * can reach it. The type parameters let useQuery know the shape of `data`.
- */
-export const HEALTH_QUERY: TypedDocumentNode<HealthQueryData> = gql`
-  query Health {
-    health
-  }
-`
-
 export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]

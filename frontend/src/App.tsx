@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
-import BackendStatus from './components/BackendStatus'
 import Banner from './components/Banner'
 import SearchPage from './pages/SearchPage'
 import './App.css'
@@ -23,9 +22,6 @@ function App() {
           </Routes>
         </Suspense>
       </main>
-      <footer>
-        <BackendStatus />
-      </footer>
     </>
   )
 }

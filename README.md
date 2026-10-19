@@ -83,10 +83,10 @@ npm run dev
 ```
 
 Open the address Vite prints, usually http://localhost:5173/project2/. Vite
-forwards `/project2/graphql` to the backend, so no CORS setup is needed. The
-footer shows "Backend: unavailable" if the backend is not running or is on
-another port. If port 3001 is taken, run `PORT=3002 npm run dev:backend` and
-`BACKEND_PORT=3002 npm run dev`.
+forwards `/project2/graphql` to the backend, so no CORS setup is needed.
+Pages show their own error states if requests fail. If port 3001 is taken,
+run `PORT=3002 npm run dev:backend` and `BACKEND_PORT=3002 npm run dev`
+so Vite forwards requests to the correct backend port.
 
 ### Other commands
 
