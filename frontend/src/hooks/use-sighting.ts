@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react'
 import { SIGHTING_QUERY } from '../graphql/queries'
+import { createRetry } from '../utils/create-retry'
 
 /**
  * Fetches one sighting. `sighting` is null once the load has finished and
@@ -10,11 +11,10 @@ export function useSighting(id: string) {
     variables: { id },
   })
 
-  // A failed refetch is shown through `error`, so the rejected promise
-  // needs no handling of its own.
-  const retry = () => {
-    refetch().catch(() => {})
+  return {
+    sighting: data?.sighting ?? null,
+    loading,
+    error,
+    retry: createRetry(refetch),
   }
-
-  return { sighting: data?.sighting ?? null, loading, error, retry }
 }
