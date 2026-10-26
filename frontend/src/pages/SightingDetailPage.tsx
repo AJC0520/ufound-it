@@ -9,6 +9,7 @@ import {
   formatLocation,
   formatShape,
 } from '../utils/format-sighting'
+import '../components/SightingList.css'
 import './SightingDetailPage.css'
 
 /**
@@ -59,63 +60,77 @@ function SightingDetailPage() {
     </Link>
   )
 
-  if (!sighting) {
-    return (
-      <div className="sighting-detail">
-        {backLink}
-        <h1>{title}</h1>
-        {error ? (
-          <div role="alert">
-            {CombinedGraphQLErrors.is(error) ? (
-              <p>The server could not load this sighting. Try again later.</p>
-            ) : (
-              <>
-                <p>Check your connection and try again.</p>
-                <button type="button" onClick={retry}>
-                  Try again
-                </button>
-              </>
-            )}
-          </div>
-        ) : (
-          !loading && <p>There is no sighting with id “{id}”.</p>
-        )}
-      </div>
-    )
-  }
-
   return (
-    <article className="sighting-detail">
-      {backLink}
-      <header className="sighting-detail__header">
-        <h1>{title}</h1>
-        <time dateTime={sighting.datetime ?? undefined}>
-          {formatDate(sighting.datetime)}
-        </time>
-      </header>
+    <>
+      <p
+        className="sighting-detail__announcement"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {error ? '' : loading ? 'Loading sighting…' : title}
+      </p>
+      <article className="sighting-detail" aria-busy={loading}>
+        {backLink}
+        {!sighting ? (
+          <>
+            <h1>{title}</h1>
+            {error ? (
+              <div role="alert">
+                {CombinedGraphQLErrors.is(error) ? (
+                  <p>
+                    The server could not load this sighting. Try again later.
+                  </p>
+                ) : (
+                  <>
+                    <p>Check your connection and try again.</p>
+                    <button
+                      type="button"
+                      className="sighting-results__button"
+                      onClick={retry}
+                    >
+                      Try again
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              !loading && <p>There is no sighting with id “{id}”.</p>
+            )}
+          </>
+        ) : (
+          <>
+            <header className="sighting-detail__header">
+              <h1>{title}</h1>
+              <time dateTime={sighting.datetime ?? undefined}>
+                {formatDate(sighting.datetime)}
+              </time>
+            </header>
 
-      <SightingMap
-        sighting={sighting}
-        interactive
-        zoom={11}
-        className="sighting-detail__map"
-      />
+            <SightingMap
+              sighting={sighting}
+              interactive
+              zoom={11}
+              className="sighting-detail__map"
+            />
 
-      <dl className="sighting-detail__facts">
-        <div>
-          <dt>Shape</dt>
-          <dd>{formatShape(sighting.shape)}</dd>
-        </div>
-        <div>
-          <dt>Duration</dt>
-          <dd>{formatDuration(sighting.durationSeconds)}</dd>
-        </div>
-      </dl>
+            <dl className="sighting-detail__facts">
+              <div>
+                <dt>Shape</dt>
+                <dd>{formatShape(sighting.shape)}</dd>
+              </div>
+              <div>
+                <dt>Duration</dt>
+                <dd>{formatDuration(sighting.durationSeconds)}</dd>
+              </div>
+            </dl>
 
-      {sighting.comments && (
-        <p className="sighting-detail__comments">{sighting.comments}</p>
-      )}
-    </article>
+            {sighting.comments && (
+              <p className="sighting-detail__comments">{sighting.comments}</p>
+            )}
+          </>
+        )}
+      </article>
+    </>
   )
 }
 
