@@ -65,6 +65,28 @@ afterEach(() => {
   mock.restoreAll()
 })
 
+describe('filter options', () => {
+  for (const [field, table, column, values] of [
+    ['shapes', 'SHAPES', 'NAME', ['disk', 'light']],
+    ['countries', 'LOCATIONS', 'COUNTRY', ['no', 'us']],
+  ] as const) {
+    it(`returns distinct, non-null, sorted ${field} from the database`, async () => {
+      fakeDatabase(values.map((value) => ({ value })))
+      const data = await run(`{ ${field} }`)
+      assert.deepEqual(data[field], values)
+      assert.equal(
+        calls[0].sql,
+        `SELECT DISTINCT ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL ORDER BY ${column}`,
+      )
+    })
+
+    it(`returns an empty ${field} list when no values exist`, async () => {
+      fakeDatabase([])
+      assert.deepEqual((await run(`{ ${field} }`))[field], [])
+    })
+  }
+})
+
 describe('sightings search', () => {
   it('matches city, shape and comments with a trimmed pattern', async () => {
     fakeDatabase([])

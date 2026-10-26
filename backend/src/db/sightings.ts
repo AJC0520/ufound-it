@@ -99,6 +99,20 @@ const encodeCursor = (offset: number) =>
 const decodeCursor = (cursor: string) =>
   Number(Buffer.from(cursor, 'base64').toString()) || 0
 
+export async function findShapes() {
+  const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
+    'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME',
+  )
+  return rows.map((row) => row.value)
+}
+
+export async function findCountries() {
+  const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
+    'SELECT DISTINCT COUNTRY AS value FROM LOCATIONS WHERE COUNTRY IS NOT NULL ORDER BY COUNTRY',
+  )
+  return rows.map((row) => row.value)
+}
+
 export async function findSightings(args: SightingsArgs) {
   const first = Math.min(Math.max(args.first ?? 20, 1), 100)
   const offset = args.after ? decodeCursor(args.after) : 0

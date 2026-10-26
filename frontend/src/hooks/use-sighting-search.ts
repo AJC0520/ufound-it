@@ -2,7 +2,7 @@ import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { SIGHTINGS_QUERY } from '../graphql/queries'
+import { SIGHTINGS_QUERY, type SightingFilter } from '../graphql/queries'
 import {
   isSightingSortOption,
   sightingSortEnum,
@@ -16,9 +16,8 @@ const DEFAULT_SORT: SightingSortOption = 'date-desc'
 const PAGE_SIZE = 20
 
 /**
- * Owns the search query and sort order and fetches the matching sightings
- * from the backend, which searches and sorts the whole dataset. Both live
- * in the URL (?q=...&sort=...) so they survive navigating to a detail page
+ * Owns the search, filters and sort order and fetches matching sightings
+ * from the backend. All live in the URL so they survive navigating to a detail page
  * and back, a page refresh, and can be shared as a link.
  */
 export function useSightingSearch() {
@@ -27,6 +26,32 @@ export function useSightingSearch() {
   const query = searchParams.get('q') ?? ''
   const sortParam = searchParams.get('sort')
   const sort = isSightingSortOption(sortParam) ? sortParam : DEFAULT_SORT
+  const filters = {
+    shape: searchParams.get('shape') ?? '',
+    country: searchParams.get('country') ?? '',
+    from: searchParams.get('from') ?? '',
+    to: searchParams.get('to') ?? '',
+  }
+  const filter: SightingFilter = {
+    ...(filters.shape && { shape: filters.shape }),
+    ...(filters.country && { country: filters.country }),
+    ...(filters.from && { dateFrom: filters.from }),
+    ...(filters.to && { dateTo: filters.to }),
+  }
+
+  const setFilter = (key: keyof typeof filters, value: string) =>
+    updateParam(key, value, '')
+
+  function clearFilters() {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        for (const key of ['shape', 'country', 'from', 'to']) next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  }
 
   // Replace instead of push so each keystroke doesn't add a history entry.
   function updateParam(key: string, value: string, defaultValue: string) {
@@ -46,7 +71,7 @@ export function useSightingSearch() {
     updateParam('sort', nextSort, DEFAULT_SORT)
 
   // Trimmed before debouncing so "oslo" and "oslo " share one request and
-  // one cache entry. Sort changes are deliberate clicks, so they apply now.
+  // one cache entry. Sort and filter changes apply immediately.
   const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS)
 
   const {
@@ -60,6 +85,7 @@ export function useSightingSearch() {
   } = useQuery(SIGHTINGS_QUERY, {
     variables: {
       search: debouncedQuery || undefined,
+      ...(Object.keys(filter).length > 0 && { filter }),
       sort: sightingSortEnum[sort],
       first: PAGE_SIZE,
     },
@@ -88,7 +114,7 @@ export function useSightingSearch() {
 
   const loadMore = () => {
     const after = pageInfo?.endCursor
-    if (!after || loadingMore) return
+    if (!after || loading || loadingMore) return
     setFailedCursor(null)
     fetchMore({ variables: { after } }).catch(() => setFailedCursor(after))
   }
@@ -98,6 +124,9 @@ export function useSightingSearch() {
     setQuery,
     sort,
     setSort,
+    filters,
+    setFilter,
+    clearFilters,
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
     loading: loading && !loadingMore,
