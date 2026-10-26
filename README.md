@@ -193,8 +193,8 @@ sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
 **Not done yet.** The API can filter by shape, country, state and date range,
-but the interface has no filter controls yet. The end-to-end tests only cover
-the front page so far.
+but the interface has no filter controls yet, so the end-to-end tests cover
+search, sort, "load more" and the detail page but not filtering.
 
 ## GraphQL API Design
 
