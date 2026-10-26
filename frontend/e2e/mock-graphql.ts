@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
+import type { SightingsQueryVariables } from '../src/graphql/queries'
 import { mockSightings } from '../src/tests/mock-sightings'
+import type { UfoSighting } from '../src/types/ufo-sighting'
 
 // Apollo matches fragments on __typename, so the fake responses need it
 // like the real backend sends it.
@@ -9,9 +11,44 @@ const sightingNodes = mockSightings.map((sighting) => ({
 }))
 
 /**
+ * The app asks for 20 sightings per page, more than there are fixtures.
+ * Smaller pages make "Load more" show up, as it does with the real data.
+ */
+export const MOCK_PAGE_SIZE = 5
+
+// Same rule as the backend: a case-insensitive match on city, shape or
+// comments.
+function matchesSearch(sighting: UfoSighting, search: string) {
+  const term = search.trim().toLowerCase()
+  return [sighting.city, sighting.shape, sighting.comments].some((field) =>
+    field?.toLowerCase().includes(term),
+  )
+}
+
+// Like the backend, sightings without the sorted field come last. The
+// datetimes are ISO strings, so comparing them as text sorts by date.
+function compareBy(field: 'datetime' | 'city' | 'shape', direction = 1) {
+  return (a: UfoSighting, b: UfoSighting) => {
+    const first = a[field]
+    const second = b[field]
+    if (!first || !second) return Number(!first) - Number(!second)
+    return first.localeCompare(second) * direction
+  }
+}
+
+const sorters = {
+  DATE_DESC: compareBy('datetime', -1),
+  DATE_ASC: compareBy('datetime'),
+  CITY_ASC: compareBy('city'),
+  SHAPE_ASC: compareBy('shape'),
+}
+
+/**
  * Answers the app's GraphQL requests with the same fixtures the component
  * tests use, so e2e runs need no backend or database and always see the
- * same data. Map tiles are blocked too, so tests also run offline.
+ * same data. Search, sort and paging behave like the backend, with
+ * MOCK_PAGE_SIZE sightings per page. Map tiles are blocked too, so tests
+ * also run offline.
  */
 export async function mockGraphql(page: Page) {
   await page.route('**/tile.openstreetmap.org/**', (route) => route.abort())
@@ -23,22 +60,33 @@ export async function mockGraphql(page: Page) {
     }
 
     if (operationName === 'Sightings') {
+      const { search, sort, after } = variables as SightingsQueryVariables
+      const matches = sightingNodes
+        .filter((node) => !search || matchesSearch(node, search))
+        .sort(sorters[sort ?? 'DATE_DESC'])
+
+      // The cursor is the id of the last sighting on the previous page.
+      const start = after
+        ? matches.findIndex((node) => node.id === after) + 1
+        : 0
+      const pageNodes = matches.slice(start, start + MOCK_PAGE_SIZE)
+
       return route.fulfill({
         json: {
           data: {
             sightings: {
               __typename: 'SightingConnection',
-              edges: sightingNodes.map((node) => ({
+              edges: pageNodes.map((node) => ({
                 __typename: 'SightingEdge',
                 cursor: node.id,
                 node,
               })),
               pageInfo: {
                 __typename: 'PageInfo',
-                hasNextPage: false,
-                endCursor: sightingNodes.at(-1)?.id ?? null,
+                hasNextPage: start + MOCK_PAGE_SIZE < matches.length,
+                endCursor: pageNodes.at(-1)?.id ?? null,
               },
-              totalCount: sightingNodes.length,
+              totalCount: matches.length,
             },
           },
         },
