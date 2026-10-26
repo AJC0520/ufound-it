@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { SIGHTINGS_QUERY } from '../graphql/queries'
+import { SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 import { mockSightings } from './mock-sightings'
@@ -56,9 +56,13 @@ const created = {
 function renderPage(
   mocks: MockedProviderProps['mocks'],
   cache?: InMemoryCache,
+  shapesMock: NonNullable<MockedProviderProps['mocks']>[number] = {
+    request: { query: SHAPES_QUERY },
+    result: { data: { shapes: ['chevron', 'light', 'teardrop'] } },
+  },
 ) {
   return render(
-    <MockedProvider mocks={mocks} cache={cache}>
+    <MockedProvider mocks={[shapesMock, ...(mocks ?? [])]} cache={cache}>
       <MemoryRouter>
         <SubmitSightingPage />
       </MemoryRouter>
@@ -101,6 +105,11 @@ function renderWithFakeDatabase(
   const database = [...mockSightings]
 
   const link = new ApolloLink((operation) => {
+    if (operation.operationName === 'Shapes') {
+      return of({ data: { shapes: ['chevron', 'light', 'teardrop'] } }).pipe(
+        delay(latencyMs),
+      )
+    }
     operations.push(operation.operationName ?? 'unknown')
 
     if (operation.operationName === 'CreateSighting') {
@@ -144,6 +153,67 @@ function renderWithFakeDatabase(
 }
 
 describe('SubmitSightingPage', () => {
+  it('shows and submits shapes returned by the API rather than the fallback list', async () => {
+    renderPage([
+      {
+        request: {
+          query: CREATE_SIGHTING_MUTATION,
+          variables: { input: { ...input, shape: 'teardrop' } },
+        },
+        result: { data: { createSighting: { ...created, shape: 'teardrop' } } },
+      },
+    ])
+
+    expect(await screen.findByRole('option', { name: 'teardrop' })).toHaveValue(
+      'teardrop',
+    )
+    expect(
+      screen.queryByRole('option', { name: 'circle' }),
+    ).not.toBeInTheDocument()
+    fillFields()
+    fireEvent.change(screen.getByLabelText('Shape *'), {
+      target: { value: 'teardrop' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Sighting submitted' }),
+    ).toBeInTheDocument()
+  })
+
+  it('can submit with fallback shapes when the shapes query fails', async () => {
+    renderPage(
+      [
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ],
+      undefined,
+      { request: { query: SHAPES_QUERY }, error: new Error('Network down') },
+    )
+
+    await screen.findByText(/Showing default shapes instead/)
+    expect(screen.getByLabelText('Shape *')).toBeEnabled()
+    expect(screen.getByLabelText('Shape *')).toHaveAccessibleDescription(
+      'Could not load shapes. Showing default shapes instead.',
+    )
+    expect(screen.getByRole('option', { name: 'circle' })).toBeInTheDocument()
+    fillForm()
+    expect(
+      await screen.findByRole('heading', { name: 'Sighting submitted' }),
+    ).toBeInTheDocument()
+  })
+
+  it('uses fallback shapes when the API returns no shapes', async () => {
+    renderPage([], undefined, {
+      request: { query: SHAPES_QUERY },
+      result: { data: { shapes: [] } },
+    })
+    await screen.findByText(/Showing default shapes instead/)
+    expect(screen.getByRole('option', { name: 'light' })).toHaveValue('light')
+    expect(screen.getByLabelText('Shape *')).toBeEnabled()
+  })
+
   it('sends the sighting to the backend and links to the stored one', async () => {
     renderPage([
       {
