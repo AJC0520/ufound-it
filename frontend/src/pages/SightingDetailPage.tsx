@@ -2,6 +2,7 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import SightingMap from '../components/SightingMap'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSighting } from '../hooks/use-sighting'
 import {
   formatDate,
@@ -46,13 +47,7 @@ function SightingDetailPage() {
     window.scrollTo(0, 0)
   }, [id])
 
-  useEffect(() => {
-    const previousTitle = document.title
-    document.title = `${title} · UFOund it`
-    return () => {
-      document.title = previousTitle
-    }
-  }, [title])
+  useDocumentTitle(title)
 
   const backLink = (
     <Link className="sighting-detail__back" to={backTo}>
