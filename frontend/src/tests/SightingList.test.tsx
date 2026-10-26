@@ -52,6 +52,20 @@ describe('SightingList', () => {
     expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
   })
 
+  it('marks only the sightings submitted by users', () => {
+    renderList({
+      sightings: [
+        { ...mockSightings[0], userSubmitted: true },
+        mockSightings[1],
+      ],
+    })
+
+    expect(screen.getAllByText('User submitted')).toHaveLength(1)
+    // The badge is not part of the link, so its name stays the location.
+    const link = screen.getByRole('link', { name: 'San Marcos, TX, US' })
+    expect(link.closest('li')).toHaveTextContent('User submitted')
+  })
+
   it('shows how many of the total matches are loaded', () => {
     renderList({ totalCount: 80328 })
 

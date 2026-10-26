@@ -7,6 +7,7 @@ import {
   formatLocation,
   formatShape,
 } from '../utils/format-sighting'
+import UserSubmittedBadge from './UserSubmittedBadge'
 import './SightingList.css'
 
 // Leaflet is the largest part of the landing page's JavaScript, so it is
@@ -96,16 +97,19 @@ function SightingList({
               </Suspense>
               <article className="sighting-list__content">
                 <div className="sighting-list__topline">
-                  <h2>
-                    {/* Carries the current search so the detail page can
-                        link back to the same results. */}
-                    <Link
-                      to={`/sightings/${sighting.id}`}
-                      state={{ fromSearch: location.search }}
-                    >
-                      {formatLocation(sighting)}
-                    </Link>
-                  </h2>
+                  <div className="sighting-list__heading">
+                    <h2>
+                      {/* Carries the current search so the detail page can
+                          link back to the same results. */}
+                      <Link
+                        to={`/sightings/${sighting.id}`}
+                        state={{ fromSearch: location.search }}
+                      >
+                        {formatLocation(sighting)}
+                      </Link>
+                    </h2>
+                    {sighting.userSubmitted && <UserSubmittedBadge />}
+                  </div>
                   <time dateTime={sighting.datetime ?? undefined}>
                     {formatDate(sighting.datetime)}
                   </time>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { UfoSighting } from '../types/ufo-sighting'
 import {
+  formatCoordinates,
   formatDate,
   formatDuration,
   formatLocation,
@@ -19,6 +20,7 @@ const sighting: UfoSighting = {
   datePosted: '2000-01-03',
   latitude: 59.9,
   longitude: 10.7,
+  userSubmitted: false,
 }
 
 describe('sighting formatters', () => {
@@ -53,5 +55,16 @@ describe('sighting formatters', () => {
         new Date('2000-01-02T12:00:00'),
       ),
     )
+  })
+
+  it('formats coordinates with hemispheres and four decimals', () => {
+    expect(formatCoordinates(59.9138688, 10.7522454)).toBe(
+      '59.9139° N, 10.7522° E',
+    )
+    expect(formatCoordinates(-33.8688, -151.2093)).toBe(
+      '33.8688° S, 151.2093° W',
+    )
+    expect(formatCoordinates(null, 10.75)).toBe('Unknown')
+    expect(formatCoordinates(59.91, null)).toBe('Unknown')
   })
 })

@@ -50,6 +50,7 @@ const created = {
   datePosted: '2026-10-08T13:00:00',
   latitude: 63.43,
   longitude: 10.39,
+  userSubmitted: true,
 }
 
 function renderPage(
