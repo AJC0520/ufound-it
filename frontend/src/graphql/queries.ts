@@ -49,8 +49,26 @@ export interface SightingsQueryData {
   }
 }
 
+export interface SightingFilter {
+  shape?: string
+  country?: string
+  dateFrom?: string
+  dateTo?: string
+}
+
+export const FILTER_OPTIONS_QUERY: TypedDocumentNode<{
+  shapes: string[]
+  countries: string[]
+}> = gql`
+  query FilterOptions {
+    shapes
+    countries
+  }
+`
+
 export interface SightingsQueryVariables {
   search?: string
+  filter?: SightingFilter
   sort?: SightingSortEnum
   first?: number
   /** The `endCursor` of the previous page, to fetch the next one. */
@@ -68,11 +86,18 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
 > = gql`
   query Sightings(
     $search: String
+    $filter: SightingFilter
     $sort: SightingSort
     $first: Int
     $after: String
   ) {
-    sightings(search: $search, sort: $sort, first: $first, after: $after) {
+    sightings(
+      search: $search
+      filter: $filter
+      sort: $sort
+      first: $first
+      after: $after
+    ) {
       edges {
         cursor
         node {

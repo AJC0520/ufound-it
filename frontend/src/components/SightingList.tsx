@@ -74,8 +74,8 @@ function SightingList({
         <p className="sighting-results__message">Loading sightings…</p>
       ) : sightings.length === 0 ? (
         <p className="sighting-results__message">
-          No sightings match your search. Try another city, shape or
-          description.
+          No sightings match your search and filters. Try another search or
+          adjust or clear your filters.
         </p>
       ) : (
         // aria-busy tells screen readers the list is about to change, and
