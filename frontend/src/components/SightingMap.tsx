@@ -2,6 +2,7 @@ import L from 'leaflet'
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { formatLocation } from '../utils/format-sighting'
+import MapLabel from './MapLabel'
 import 'leaflet/dist/leaflet.css'
 import './SightingMap.css'
 
@@ -47,12 +48,13 @@ function SightingMap({
   }
 
   const position: [number, number] = [sighting.latitude, sighting.longitude]
+  const location = formatLocation(sighting)
 
   return (
-    <div
-      className={classNames}
-      aria-label={`Map showing ${formatLocation(sighting)}`}
-    >
+    // A thumbnail repeats the location in the heading link next to it, and
+    // its marker and attribution links would add three Tab stops to every
+    // result, so inert hides it from the keyboard and screen readers.
+    <div className={classNames} inert={!interactive}>
       <MapContainer
         center={position}
         zoom={zoom}
@@ -72,8 +74,9 @@ function SightingMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <Marker position={position} icon={marker}>
-          <Popup>{formatLocation(sighting)}</Popup>
+        {interactive && <MapLabel label={`Map showing ${location}`} />}
+        <Marker position={position} icon={marker} alt={location}>
+          <Popup>{location}</Popup>
         </Marker>
       </MapContainer>
     </div>

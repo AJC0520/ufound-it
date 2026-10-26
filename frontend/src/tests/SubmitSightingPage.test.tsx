@@ -258,6 +258,32 @@ describe('SubmitSightingPage', () => {
       expect(operations).toEqual([])
     })
 
+    it('moves focus to the first invalid field after a failed submit', () => {
+      renderWithFakeDatabase()
+      fireEvent.change(screen.getByLabelText('Date and time *'), {
+        target: { value: input.datetime },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(screen.getByLabelText('City *')).toHaveFocus()
+    })
+
+    it('moves focus to the heading when the form is swapped for the confirmation and back', async () => {
+      renderWithFakeDatabase()
+      fillForm()
+
+      const confirmation = await screen.findByRole('heading', {
+        name: 'Sighting submitted',
+      })
+      expect(confirmation).toHaveFocus()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit another' }))
+      expect(
+        screen.getByRole('heading', { name: 'Report a sighting' }),
+      ).toHaveFocus()
+    })
+
     it('removes the error summary once every highlighted field is fixed', () => {
       renderWithFakeDatabase()
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))

@@ -1,6 +1,6 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useMutation } from '@apollo/client/react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   CREATE_SIGHTING_MUTATION,
@@ -98,6 +98,31 @@ function SubmitSightingPage() {
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
   const hasErrors = Object.values(errors).some(Boolean)
+  const formRef = useRef<HTMLFormElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // Set by the handlers below, so focus only moves in response to the user,
+  // never on the first render.
+  const focusFirstError = useRef(false)
+  const focusHeading = useRef(false)
+
+  // After a failed submit, screen readers hear the first invalid field
+  // together with its error, and keyboard users start fixing it right away.
+  // Runs after render so the field already has aria-describedby.
+  useEffect(() => {
+    if (!focusFirstError.current) return
+    focusFirstError.current = false
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus()
+  }, [errors])
+
+  // Switching between the form and the confirmation removes the focused
+  // button, so focus goes to the new heading instead of the page body.
+  useEffect(() => {
+    if (!focusHeading.current) return
+    focusHeading.current = false
+    headingRef.current?.focus()
+  }, [submittedId])
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
@@ -111,10 +136,14 @@ function SubmitSightingPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (loading) return
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) return
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstError.current = true
+      return
+    }
 
     try {
       const { data } = await createSighting({
@@ -138,10 +167,12 @@ function SubmitSightingPage() {
         },
       })
       if (!data) throw new Error('createSighting returned no data')
+      focusHeading.current = true
       setSubmittedId(data.createSighting.id)
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       if (fieldErrors) {
+        focusFirstError.current = true
         setErrors(fieldErrors)
       } else {
         setSaveFailed(true)
@@ -155,7 +186,9 @@ function SubmitSightingPage() {
         <Link className="submit-sighting__back" to="/">
           Back to sightings
         </Link>
-        <h1>Sighting submitted</h1>
+        <h1 ref={headingRef} tabIndex={-1}>
+          Sighting submitted
+        </h1>
         <p role="status">Your sighting has been added to the collection.</p>
         <div className="submit-sighting__actions">
           <Link
@@ -168,6 +201,7 @@ function SubmitSightingPage() {
             type="button"
             onClick={() => {
               setValues(initialValues)
+              focusHeading.current = true
               setSubmittedId(undefined)
             }}
           >
@@ -183,11 +217,14 @@ function SubmitSightingPage() {
       <Link className="submit-sighting__back" to="/">
         Back to sightings
       </Link>
-      <h1>Report a sighting</h1>
+      <h1 ref={headingRef} tabIndex={-1}>
+        Report a sighting
+      </h1>
       <p className="submit-sighting__intro">
         Tell us what you saw. Fields marked with an asterisk are required.
       </p>
       <form
+        ref={formRef}
         className="submit-sighting__form"
         onSubmit={handleSubmit}
         noValidate
@@ -440,10 +477,12 @@ function SubmitSightingPage() {
             again.
           </p>
         )}
+        {/* aria-disabled rather than disabled, so keyboard focus stays on
+            the button while saving. handleSubmit ignores it meanwhile. */}
         <button
           className="submit-sighting__button"
           type="submit"
-          disabled={loading}
+          aria-disabled={loading}
         >
           {loading ? 'Submitting…' : 'Submit sighting'}
         </button>

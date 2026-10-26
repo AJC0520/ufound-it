@@ -147,7 +147,7 @@
   cursor: pointer;
 
   &:focus-visible {
-    outline: 3px solid var(--accent-border);
+    outline: 3px solid var(--accent);
     outline-offset: 2px;
   }
 

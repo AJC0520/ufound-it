@@ -10,8 +10,9 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 4. [Functionality](#functionality)
 5. [GraphQL API Design](#graphql-api-design)
 6. [Stored User-Generated Data](#stored-user-generated-data)
-7. [Technology Choices](#technology-choices)
-8. [AI Usage](#ai-usage)
+7. [Accessibility](#accessibility)
+8. [Technology Choices](#technology-choices)
+9. [AI Usage](#ai-usage)
 
 ## Running the Project
 
@@ -223,6 +224,34 @@ database.
 
 There are no user accounts, so reports are stored without being tied to a
 user. They are marked as user submitted, to tell them apart from the dataset. (You cannot tell this in the frontend yet)
+
+## Accessibility
+
+We aim for WCAG 2.2 AA.
+
+- **Structure.** Pages use semantic HTML: one `h1` per page, real links and
+  buttons, a labelled search form, and a `<label>` for every form field.
+- **Keyboard.** Everything can be used with the keyboard, and every control has a
+  visible focus ring. Each search result is a single Tab stop. The small maps
+  in the list are hidden from the keyboard and screen readers, since the link
+  next to them already names the place. The map on the detail page can be
+  focused and moved with the arrow keys.
+- **Focus.** When content that has focus is replaced, focus moves to what
+  replaced it: the first new result after "Load more", the first invalid field
+  after a failed submit, and the heading when the form changes to its
+  confirmation.
+- **Screen readers.** A live region reads the result count after a search
+  and the progress after "Load more". Errors use `role="alert"`, and form errors
+  are linked to their fields with `aria-describedby`.
+- **Contrast.** Text and focus rings meet AA contrast in both light and dark
+  mode.
+
+**How we check it.** axe (through Playwright) on every page at 1280 px and
+375 px wide, in light and dark mode, plus a keyboard-only pass. The pages also
+fit 320 px without scrolling sideways.
+
+**Known gaps.** The marker on the submit page's map can only be placed with a
+mouse or touch, so keyboard users type the latitude and longitude instead.
 
 ## Technology Choices
 

@@ -16,6 +16,9 @@ type MapProps = {
   keyboard: boolean
 }
 
+// Stands in for the element Leaflet creates, which MapLabel names.
+const leafletContainer = vi.hoisted(() => document.createElement('div'))
+
 vi.mock('react-leaflet', () => ({
   MapContainer: ({
     children,
@@ -51,6 +54,7 @@ vi.mock('react-leaflet', () => ({
     </div>
   ),
   Popup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  useMap: () => ({ getContainer: () => leafletContainer }),
 }))
 
 describe('SightingMap', () => {
@@ -58,9 +62,11 @@ describe('SightingMap', () => {
     const sighting = mockSightings[0]
     render(<SightingMap sighting={sighting} />)
 
-    expect(
-      screen.getByLabelText('Map showing San Marcos, TX, US'),
-    ).toBeInTheDocument()
+    // The heading link next to it already names the place, so the thumbnail
+    // is hidden from screen readers and the Tab order.
+    expect(screen.getByTestId('map-container').parentElement).toHaveAttribute(
+      'inert',
+    )
     expect(screen.getByTestId('map-container')).toHaveAttribute(
       'data-center',
       `${sighting.latitude},${sighting.longitude}`,
@@ -113,6 +119,14 @@ describe('SightingMap', () => {
     expect(screen.getByTestId('map-container')).toHaveAttribute(
       'data-keyboard',
       'true',
+    )
+    expect(
+      screen.getByTestId('map-container').parentElement,
+    ).not.toHaveAttribute('inert')
+    expect(leafletContainer).toHaveAttribute('role', 'region')
+    expect(leafletContainer).toHaveAttribute(
+      'aria-label',
+      'Map showing San Marcos, TX, US',
     )
   })
 })

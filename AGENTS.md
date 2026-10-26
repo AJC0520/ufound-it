@@ -80,7 +80,7 @@ npm run test:watch
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker)
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker, MapLabel)
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (formatting)
