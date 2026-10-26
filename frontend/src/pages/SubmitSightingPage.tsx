@@ -7,6 +7,7 @@ import {
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
+import { countries, countryCodeFromName } from '../utils/countries'
 import './SubmitSightingPage.css'
 
 interface FormValues {
@@ -43,7 +44,11 @@ function validate(values: FormValues): FormErrors {
 
   if (!values.datetime) errors.datetime = 'Enter when you saw the object.'
   if (!values.city.trim()) errors.city = 'Enter the city.'
-  if (!values.country.trim()) errors.country = 'Enter the country code.'
+  if (!values.country.trim()) {
+    errors.country = 'Enter the country.'
+  } else if (!countryCodeFromName(values.country)) {
+    errors.country = 'Choose a country from the suggestions.'
+  }
   if (!values.shape) errors.shape = 'Choose the closest shape.'
   if (!values.durationSeconds || !Number.isInteger(duration) || duration < 1) {
     errors.durationSeconds = 'Enter a whole number of seconds, at least 1.'
@@ -114,7 +119,10 @@ function SubmitSightingPage() {
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) return
+    // The form shows country names, but the database stores codes.
+    // validate() has already reported a name that has no code.
+    const country = countryCodeFromName(values.country)
+    if (Object.keys(nextErrors).length > 0 || country === null) return
 
     try {
       const { data } = await createSighting({
@@ -128,7 +136,7 @@ function SubmitSightingPage() {
             datetime: values.datetime,
             city: values.city.trim(),
             state: values.state.trim() || null,
-            country: values.country.trim(),
+            country,
             shape: values.shape,
             durationSeconds: Number(values.durationSeconds),
             comments: values.comments.trim(),
@@ -246,12 +254,15 @@ function SubmitSightingPage() {
           </div>
           <div className="submit-sighting__field">
             <label htmlFor="sighting-country">
-              Country code <span aria-hidden="true">*</span>
+              Country <span aria-hidden="true">*</span>
             </label>
+            {/* The datalist suggests names as the user types. The browser's
+                own autocomplete is off so its history doesn't crowd them. */}
             <input
               id="sighting-country"
               type="text"
-              maxLength={2}
+              list="sighting-country-options"
+              autoComplete="off"
               value={values.country}
               onChange={(event) => updateValue('country', event.target.value)}
               aria-invalid={Boolean(errors.country)}
@@ -260,6 +271,11 @@ function SubmitSightingPage() {
               }
               required
             />
+            <datalist id="sighting-country-options">
+              {countries.map(({ code, name }) => (
+                <option key={code} value={name} />
+              ))}
+            </datalist>
             {errors.country && (
               <p className="submit-sighting__error" id="sighting-country-error">
                 {errors.country}

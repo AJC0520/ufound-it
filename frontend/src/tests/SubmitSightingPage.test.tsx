@@ -74,7 +74,8 @@ function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
     ['City *', input.city],
-    ['Country code *', input.country],
+    // The user types the name. The mocks expect `input.country`, "no".
+    ['Country *', 'Norway'],
     ['Shape *', input.shape],
     ['Duration in seconds *', String(input.durationSeconds)],
     ['Latitude *', String(input.latitude)],
@@ -253,6 +254,38 @@ describe('SubmitSightingPage', () => {
       expect(screen.getByLabelText('Date and time *')).toHaveAttribute(
         'aria-invalid',
         'true',
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(operations).toEqual([])
+    })
+
+    it('suggests country names for the country field', () => {
+      renderWithFakeDatabase()
+
+      // Browsers give an input with a list the combobox role, but jsdom
+      // does not, so the field is found by its label.
+      const field = screen.getByLabelText('Country *')
+      const listId = field.getAttribute('list')
+      expect(listId).toBeTruthy()
+      const options = document.querySelectorAll(`#${listId} option`)
+      expect(
+        [...options].map((option) => option.getAttribute('value')),
+      ).toContain('Norway')
+    })
+
+    it('sends nothing and explains when the country is not known', async () => {
+      const operations = renderWithFakeDatabase()
+
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Narnia' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      const field = screen.getByLabelText('Country *')
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription(
+        'Choose a country from the suggestions.',
       )
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(operations).toEqual([])
