@@ -73,7 +73,8 @@ npm run test:watch
 
 # Run end-to-end tests (Playwright). Starts the Vite dev server itself.
 # GraphQL is mocked in the browser with the fixtures in
-# frontend/src/tests/mock-sightings.ts, so no backend or database is needed.
+# frontend/src/tests/mock-sightings.ts, and the map's place lookup
+# (Nominatim) is mocked too, so no backend, database or network is needed.
 # Install the browser once first: npx -w frontend playwright install chromium
 npm run test:e2e
 ```
@@ -90,7 +91,7 @@ frontend/
     types/        Shared TypeScript types
     tests/        Vitest tests and the mock sightings they use as fixtures
     graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
-  e2e/            Playwright tests and the GraphQL mock they share (mock-graphql.ts)
+  e2e/            Playwright tests and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)

@@ -194,7 +194,8 @@ dataset, with a "User submitted" label in the list and on its detail page.
 
 **Not done yet.** The API can filter by shape, country, state and date range,
 but the interface has no filter controls yet, so the end-to-end tests cover
-search, sort, "load more" and the detail page but not filtering.
+search, sort, "load more", the detail page and the submit form, but not
+filtering.
 
 ## GraphQL API Design
 
@@ -243,7 +244,7 @@ is stored in MySQL. The backend and database run directly on the course virtual 
 We test components with Vitest and React Testing Library, and the GraphQL API
 with Node's built-in test runner, both against a faked database and against the
 real one. Playwright runs end-to-end tests in a real browser against mocked
-GraphQL responses, so they need no backend or database. ESLint and Prettier keep the
+GraphQL and geocoding responses, so they need no backend, database or network. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 

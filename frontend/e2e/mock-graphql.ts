@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import type { CreateSightingInput } from '../src/graphql/mutations'
 import type { SightingsQueryVariables } from '../src/graphql/queries'
 import { mockSightings } from '../src/tests/mock-sightings'
 import type { UfoSighting } from '../src/types/ufo-sighting'
@@ -47,10 +48,14 @@ const sorters = {
  * Answers the app's GraphQL requests with the same fixtures the component
  * tests use, so e2e runs need no backend or database and always see the
  * same data. Search, sort and paging behave like the backend, with
- * MOCK_PAGE_SIZE sightings per page. Map tiles are blocked too, so tests
- * also run offline.
+ * MOCK_PAGE_SIZE sightings per page. Created sightings are kept for the
+ * rest of the test, so they can be opened afterwards. Map tiles are
+ * blocked too, so tests also run offline.
  */
 export async function mockGraphql(page: Page) {
+  // A copy per test, so one test's new sightings don't show up in another.
+  const nodes = [...sightingNodes]
+
   await page.route('**/tile.openstreetmap.org/**', (route) => route.abort())
 
   await page.route('**/project2/graphql', async (route) => {
@@ -61,7 +66,7 @@ export async function mockGraphql(page: Page) {
 
     if (operationName === 'Sightings') {
       const { search, sort, after } = variables as SightingsQueryVariables
-      const matches = sightingNodes
+      const matches = nodes
         .filter((node) => !search || matchesSearch(node, search))
         .sort(sorters[sort ?? 'DATE_DESC'])
 
@@ -94,8 +99,22 @@ export async function mockGraphql(page: Page) {
     }
 
     if (operationName === 'Sighting') {
-      const sighting = sightingNodes.find((s) => s.id === variables.id)
+      const sighting = nodes.find((s) => s.id === variables.id)
       return route.fulfill({ json: { data: { sighting: sighting ?? null } } })
+    }
+
+    // Accepts any input. Tests that need BAD_USER_INPUT add their own route.
+    if (operationName === 'CreateSighting') {
+      const { input } = variables as { input: CreateSightingInput }
+      const created = {
+        __typename: 'Sighting',
+        ...input,
+        id: `user-${nodes.length + 1}`,
+        datePosted: new Date().toISOString().slice(0, 10),
+        userSubmitted: true,
+      }
+      nodes.push(created)
+      return route.fulfill({ json: { data: { createSighting: created } } })
     }
 
     // Fail loudly, so a new query gets a mock instead of a silent hang.
