@@ -96,9 +96,11 @@ so Vite forwards requests to the correct backend port.
 | `npm run lint`         | ESLint for the frontend and the backend.                   |
 | `npm run format:check` | Prettier check for the whole repository.                   |
 | `npm run test`         | Frontend and backend tests. No backend or database needed. |
+| `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
 
 The API tests that run against the real database are described in
-[AGENTS.md](AGENTS.md#commands).
+[AGENTS.md](AGENTS.md#commands). Before the first `npm run test:e2e`, install
+the browser it uses with `npx -w frontend playwright install chromium`.
 
 ### Starting the backend on the VM
 
@@ -191,8 +193,8 @@ sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
 **Not done yet.** The API can filter by shape, country, state and date range,
-but the interface has no filter controls yet. End-to-end tests are also still
-missing.
+but the interface has no filter controls yet. The end-to-end tests only cover
+the front page so far.
 
 ## GraphQL API Design
 
@@ -240,7 +242,8 @@ is stored in MySQL. The backend and database run directly on the course virtual 
 
 We test components with Vitest and React Testing Library, and the GraphQL API
 with Node's built-in test runner, both against a faked database and against the
-real one. End to end tests are still to come. ESLint and Prettier keep the
+real one. Playwright runs end-to-end tests in a real browser against mocked
+GraphQL responses, so they need no backend or database. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 
