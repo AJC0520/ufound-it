@@ -537,9 +537,17 @@ describe('SubmitSightingPage', () => {
       ).toBeInTheDocument()
     })
 
-    it('asks the user to fill in the fields where no place is found', async () => {
-      reverseGeocode.mockResolvedValue(null)
+    it('empties the fields and asks the user to fill them in where no place is found', async () => {
       renderWithFakeDatabase()
+      pin('Houston')
+      await waitFor(() =>
+        expect(screen.getByLabelText('State')).toHaveValue('TX'),
+      )
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Pasadena' },
+      })
+      // Pinning the sea, where Nominatim has no place.
+      reverseGeocode.mockResolvedValue(null)
 
       pin('Trondheim')
 
@@ -548,6 +556,24 @@ describe('SubmitSightingPage', () => {
           "Couldn't find the place. Fill in the fields manually.",
         ),
       ).toBeInTheDocument()
+      expect(screen.getByLabelText('City *')).toHaveValue('')
+      expect(screen.getByLabelText('Country *')).toHaveValue('')
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+    })
+
+    it('keeps the fields when the lookup fails', async () => {
+      reverseGeocode.mockRejectedValue(new Error('Nominatim is down'))
+      renderWithFakeDatabase()
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+
+      pin('Trondheim')
+
+      await screen.findByText(
+        "Couldn't find the place. Fill in the fields manually.",
+      )
+      expect(screen.getByLabelText('City *')).toHaveValue('Byneset')
     })
 
     it('does not look up typed coordinates', () => {

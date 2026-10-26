@@ -127,7 +127,17 @@ function SubmitSightingPage() {
   // typed is left alone.
   const autofilled = useRef<Partial<Record<PlaceField, string>>>({})
 
-  function fillPlace(place: Place) {
+  function fillPlace(place: Place | null) {
+    // No place at the pin, e.g. at sea. Whatever the fields held, typed or
+    // filled in, belongs to somewhere else, so they are emptied.
+    if (!place) {
+      autofilled.current = {}
+      for (const field of placeFields) {
+        if (values[field] !== '') updateValue(field, '')
+      }
+      return
+    }
+
     const found: Record<PlaceField, string> = {
       city: place.city ?? '',
       state: place.state ?? '',
