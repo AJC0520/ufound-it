@@ -1,6 +1,6 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useMutation } from '@apollo/client/react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   CREATE_SIGHTING_MUTATION,
@@ -122,34 +122,18 @@ function SubmitSightingPage() {
     setErrors((previous) => ({ ...previous, [field]: undefined }))
   }
 
-  // What the last lookup filled in. A field that still holds that value
-  // hasn't been edited, so a new pin may replace it. Anything the user
-  // typed is left alone.
-  const autofilled = useRef<Partial<Record<PlaceField, string>>>({})
-
+  // The pin decides the place. Whatever the fields held before, typed or
+  // from an earlier pin, belongs to the old location, so every field is
+  // replaced, and emptied where the lookup found nothing (e.g. at sea).
+  // The user can still edit the fields after the pin.
   function fillPlace(place: Place | null) {
-    // No place at the pin, e.g. at sea. Whatever the fields held, typed or
-    // filled in, belongs to somewhere else, so they are emptied.
-    if (!place) {
-      autofilled.current = {}
-      for (const field of placeFields) {
-        if (values[field] !== '') updateValue(field, '')
-      }
-      return
-    }
-
     const found: Record<PlaceField, string> = {
-      city: place.city ?? '',
-      state: place.state ?? '',
-      country: (place.country && countryNameFromCode(place.country)) ?? '',
+      city: place?.city ?? '',
+      state: place?.state ?? '',
+      country: (place?.country && countryNameFromCode(place.country)) ?? '',
     }
     for (const field of placeFields) {
-      const current = values[field]
-      if (current !== '' && current !== autofilled.current[field]) continue
-      // Also clears what an earlier pin filled in if this one has nothing,
-      // so a city from the last spot isn't left next to a new country.
-      autofilled.current[field] = found[field]
-      if (current !== found[field]) updateValue(field, found[field])
+      if (values[field] !== found[field]) updateValue(field, found[field])
     }
   }
 
@@ -228,7 +212,6 @@ function SubmitSightingPage() {
             type="button"
             onClick={() => {
               setValues(initialValues)
-              autofilled.current = {}
               lookup.reset()
               setSubmittedId(undefined)
             }}

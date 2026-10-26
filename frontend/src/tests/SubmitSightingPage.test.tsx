@@ -465,7 +465,25 @@ describe('SubmitSightingPage', () => {
       expect(screen.getByLabelText('Country *')).toHaveValue('United States')
     })
 
-    it('keeps what the user typed', async () => {
+    it('replaces what the user changed after the last pin', async () => {
+      renderWithFakeDatabase()
+      pin('Trondheim')
+      await waitFor(() =>
+        expect(screen.getByLabelText('Country *')).toHaveValue('Norway'),
+      )
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Sweden' },
+      })
+
+      pin('Houston')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Country *')).toHaveValue('United States'),
+      )
+      expect(screen.getByLabelText('City *')).toHaveValue('Houston')
+    })
+
+    it('replaces what the user typed before pinning', async () => {
       renderWithFakeDatabase()
       fireEvent.change(screen.getByLabelText('City *'), {
         target: { value: 'Byneset' },
@@ -474,8 +492,22 @@ describe('SubmitSightingPage', () => {
       pin('Trondheim')
 
       await waitFor(() =>
-        expect(screen.getByLabelText('Country *')).toHaveValue('Norway'),
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
       )
+      expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
+    })
+
+    it('lets the user edit the fields after a pin', async () => {
+      renderWithFakeDatabase()
+      pin('Trondheim')
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
+      )
+
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+
       expect(screen.getByLabelText('City *')).toHaveValue('Byneset')
     })
 
