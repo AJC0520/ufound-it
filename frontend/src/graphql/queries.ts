@@ -1,6 +1,39 @@
 import { gql, type TypedDocumentNode } from '@apollo/client'
 import type { SightingSortEnum, UfoSighting } from '../types/ufo-sighting'
 
+interface HealthQueryData {
+  health: string
+}
+
+/**
+ * Asks the backend's placeholder health field, to check that the frontend
+ * can reach it. The type parameters let useQuery know the shape of `data`.
+ */
+export const HEALTH_QUERY: TypedDocumentNode<HealthQueryData> = gql`
+  query Health {
+    health
+  }
+`
+
+/**
+ * The fields of a `UfoSighting`. Every query and mutation that returns a
+ * sighting spreads this, so they all fetch, and cache, the same fields.
+ */
+export const SIGHTING_FIELDS = gql`
+  fragment SightingFields on Sighting {
+    id
+    datetime
+    city
+    state
+    country
+    shape
+    durationSeconds
+    comments
+    datePosted
+    latitude
+    longitude
+  }
+`
 export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]
@@ -36,17 +69,7 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       edges {
         cursor
         node {
-          id
-          datetime
-          city
-          state
-          country
-          shape
-          durationSeconds
-          comments
-          datePosted
-          latitude
-          longitude
+          ...SightingFields
         }
       }
       pageInfo {
@@ -56,6 +79,7 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       totalCount
     }
   }
+  ${SIGHTING_FIELDS}
 `
 
 interface SightingQueryData {
@@ -70,17 +94,8 @@ export const SIGHTING_QUERY: TypedDocumentNode<
 > = gql`
   query Sighting($id: ID!) {
     sighting(id: $id) {
-      id
-      datetime
-      city
-      state
-      country
-      shape
-      durationSeconds
-      comments
-      datePosted
-      latitude
-      longitude
+      ...SightingFields
     }
   }
+  ${SIGHTING_FIELDS}
 `
