@@ -17,7 +17,6 @@ import type { Place } from '../utils/reverse-geocode'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import './SubmitSightingPage.css'
 
-
 interface FormValues {
   datetime: string
   city: string
