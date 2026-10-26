@@ -103,6 +103,9 @@ function SubmitSightingPage() {
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
   const hasErrors = Object.values(errors).some(Boolean)
+  // Only US sightings have a state. The imported data uses US state codes,
+  // and other countries' regions don't fit that field.
+  const isUnitedStates = countryCodeFromName(values.country) === 'us'
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
@@ -135,7 +138,9 @@ function SubmitSightingPage() {
             // the format the API stores.
             datetime: values.datetime,
             city: values.city.trim(),
-            state: values.state.trim() || null,
+            // A state typed before switching to another country is hidden,
+            // so it isn't sent either.
+            state: isUnitedStates ? values.state.trim() || null : null,
             country,
             shape: values.shape,
             durationSeconds: Number(values.durationSeconds),
@@ -243,16 +248,6 @@ function SubmitSightingPage() {
         </div>
         <div className="submit-sighting__row">
           <div className="submit-sighting__field">
-            <label htmlFor="sighting-state">State or region</label>
-            <input
-              id="sighting-state"
-              type="text"
-              maxLength={255}
-              value={values.state}
-              onChange={(event) => updateValue('state', event.target.value)}
-            />
-          </div>
-          <div className="submit-sighting__field">
             <label htmlFor="sighting-country">
               Country <span aria-hidden="true">*</span>
             </label>
@@ -282,6 +277,20 @@ function SubmitSightingPage() {
               </p>
             )}
           </div>
+          {/* After the country in the page order, so it appears where the
+              keyboard focus goes next once "United States" is chosen. */}
+          {isUnitedStates && (
+            <div className="submit-sighting__field">
+              <label htmlFor="sighting-state">State</label>
+              <input
+                id="sighting-state"
+                type="text"
+                maxLength={255}
+                value={values.state}
+                onChange={(event) => updateValue('state', event.target.value)}
+              />
+            </div>
+          )}
         </div>
         <div className="submit-sighting__row">
           <div className="submit-sighting__field">

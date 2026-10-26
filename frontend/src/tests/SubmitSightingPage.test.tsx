@@ -273,6 +273,66 @@ describe('SubmitSightingPage', () => {
       ).toContain('Norway')
     })
 
+    it('only shows the state field for the United States', () => {
+      renderWithFakeDatabase()
+      const country = screen.getByLabelText('Country *')
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+
+      fireEvent.change(country, { target: { value: 'United States' } })
+      expect(screen.getByLabelText('State')).toBeInTheDocument()
+
+      fireEvent.change(country, { target: { value: 'Norway' } })
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+    })
+
+    it('sends the state for a sighting in the United States', async () => {
+      renderPage([
+        {
+          request: {
+            query: CREATE_SIGHTING_MUTATION,
+            variables: { input: { ...input, country: 'us', state: 'TX' } },
+          },
+          result: { data: { createSighting: created } },
+        },
+      ])
+
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'United States' },
+      })
+      fireEvent.change(screen.getByLabelText('State'), {
+        target: { value: 'TX' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+    })
+
+    it('does not send a hidden state after the country changes', async () => {
+      // `input` has no state, so the mock only answers if none is sent.
+      renderPage([
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ])
+
+      fillFields()
+      const country = screen.getByLabelText('Country *')
+      fireEvent.change(country, { target: { value: 'United States' } })
+      fireEvent.change(screen.getByLabelText('State'), {
+        target: { value: 'TX' },
+      })
+      fireEvent.change(country, { target: { value: 'Norway' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+    })
+
     it('sends nothing and explains when the country is not known', async () => {
       const operations = renderWithFakeDatabase()
 
