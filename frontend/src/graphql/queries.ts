@@ -34,7 +34,6 @@ export const SIGHTING_FIELDS = gql`
     longitude
   }
 `
-
 export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]
