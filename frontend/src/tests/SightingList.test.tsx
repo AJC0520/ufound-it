@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SightingList from '../components/SightingList'
 import { mockSightings } from './mock-sightings'
 
@@ -168,5 +168,77 @@ describe('SightingList', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * jsdom has no IntersectionObserver, so this stands in for it and lets a
+ * test decide when an element scrolls into view.
+ */
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = []
+  callback: IntersectionObserverCallback
+  options?: IntersectionObserverInit
+  element: Element | null = null
+  disconnected = false
+
+  constructor(
+    callback: IntersectionObserverCallback,
+    options?: IntersectionObserverInit,
+  ) {
+    this.callback = callback
+    this.options = options
+    FakeIntersectionObserver.instances.push(this)
+  }
+
+  observe(element: Element) {
+    this.element = element
+  }
+
+  disconnect() {
+    this.disconnected = true
+  }
+
+  scrollIntoView() {
+    act(() =>
+      this.callback(
+        [
+          {
+            isIntersecting: true,
+            target: this.element,
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      ),
+    )
+  }
+}
+
+describe('SightingList maps', () => {
+  beforeEach(() => {
+    FakeIntersectionObserver.instances = []
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('only loads a map once its row is near the viewport', async () => {
+    renderList({ sightings: mockSightings.slice(0, 3) })
+
+    // One observer per row, and no map until a row comes into view.
+    expect(FakeIntersectionObserver.instances).toHaveLength(3)
+    expect(FakeIntersectionObserver.instances[0].options?.rootMargin).toBe(
+      '200px',
+    )
+    expect(screen.queryByTestId('sighting-map')).not.toBeInTheDocument()
+
+    FakeIntersectionObserver.instances[0].scrollIntoView()
+
+    expect(await screen.findAllByTestId('sighting-map')).toHaveLength(1)
+    // The map stays once loaded, so it is not fetched again on scrolling.
+    expect(FakeIntersectionObserver.instances[0].disconnected).toBe(true)
+    expect(FakeIntersectionObserver.instances[1].disconnected).toBe(false)
   })
 })
