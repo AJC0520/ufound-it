@@ -158,7 +158,9 @@ describe('SubmitSightingPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Sighting submitted' }),
     ).toBeInTheDocument()
-    expect(document.title).toBe('Sighting submitted · UFOund it')
+    await waitFor(() =>
+      expect(document.title).toBe('Sighting submitted · UFOund it'),
+    )
     expect(
       screen.getByRole('link', { name: 'View your sighting' }),
     ).toHaveAttribute('href', '/sightings/90001')
