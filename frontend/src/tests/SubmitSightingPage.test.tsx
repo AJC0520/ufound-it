@@ -8,7 +8,7 @@ import { GraphQLError } from 'graphql'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { delay, of } from 'rxjs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
@@ -18,9 +18,40 @@ import SubmitSightingPage from '../pages/SubmitSightingPage'
 import { mockSightings } from './mock-sightings'
 
 // Leaflet needs a real browser layout, and the maps are not under test here.
+// The buttons stand in for clicking the map.
 vi.mock('../components/LocationPicker', () => ({
-  default: () => <div data-testid="location-picker" />,
+  default: ({
+    onPositionChange,
+  }: {
+    onPositionChange: (position: [number, number]) => void
+  }) => (
+    <div data-testid="location-picker">
+      <button type="button" onClick={() => onPositionChange([63.43, 10.39])}>
+        Pin Trondheim
+      </button>
+      <button type="button" onClick={() => onPositionChange([29.76, -95.37])}>
+        Pin Houston
+      </button>
+    </div>
+  ),
 }))
+
+// Answers like Nominatim for the two pins above, without a network.
+const reverseGeocode = vi.hoisted(() => vi.fn())
+vi.mock('../utils/reverse-geocode', () => ({ reverseGeocode }))
+
+function fakeLookup([latitude]: [number, number]) {
+  return Promise.resolve(
+    latitude > 60
+      ? { city: 'Trondheim', state: null, country: 'no' }
+      : { city: 'Houston', state: 'TX', country: 'us' },
+  )
+}
+
+beforeEach(() => {
+  reverseGeocode.mockReset()
+  reverseGeocode.mockImplementation(fakeLookup)
+})
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
 }))
@@ -75,7 +106,8 @@ function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
     ['City *', input.city],
-    ['Country code *', input.country],
+    // The user types the name. The mocks expect `input.country`, "no".
+    ['Country *', 'Norway'],
     ['Shape *', input.shape],
     ['Duration in seconds *', String(input.durationSeconds)],
     ['Latitude *', String(input.latitude)],
@@ -259,6 +291,98 @@ describe('SubmitSightingPage', () => {
       expect(operations).toEqual([])
     })
 
+    it('suggests country names for the country field', () => {
+      renderWithFakeDatabase()
+
+      // Browsers give an input with a list the combobox role, but jsdom
+      // does not, so the field is found by its label.
+      const field = screen.getByLabelText('Country *')
+      const listId = field.getAttribute('list')
+      expect(listId).toBeTruthy()
+      const options = document.querySelectorAll(`#${listId} option`)
+      expect(
+        [...options].map((option) => option.getAttribute('value')),
+      ).toContain('Norway')
+    })
+
+    it('only shows the state field for the United States', () => {
+      renderWithFakeDatabase()
+      const country = screen.getByLabelText('Country *')
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+
+      fireEvent.change(country, { target: { value: 'United States' } })
+      expect(screen.getByLabelText('State')).toBeInTheDocument()
+
+      fireEvent.change(country, { target: { value: 'Norway' } })
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+    })
+
+    it('sends the state for a sighting in the United States', async () => {
+      renderPage([
+        {
+          request: {
+            query: CREATE_SIGHTING_MUTATION,
+            variables: { input: { ...input, country: 'us', state: 'TX' } },
+          },
+          result: { data: { createSighting: created } },
+        },
+      ])
+
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'United States' },
+      })
+      fireEvent.change(screen.getByLabelText('State'), {
+        target: { value: 'TX' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+    })
+
+    it('does not send a hidden state after the country changes', async () => {
+      // `input` has no state, so the mock only answers if none is sent.
+      renderPage([
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ])
+
+      fillFields()
+      const country = screen.getByLabelText('Country *')
+      fireEvent.change(country, { target: { value: 'United States' } })
+      fireEvent.change(screen.getByLabelText('State'), {
+        target: { value: 'TX' },
+      })
+      fireEvent.change(country, { target: { value: 'Norway' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+    })
+
+    it('sends nothing and explains when the country is not known', async () => {
+      const operations = renderWithFakeDatabase()
+
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Narnia' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      const field = screen.getByLabelText('Country *')
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription(
+        'Choose a country from the suggestions.',
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(operations).toEqual([])
+    })
+
     it('removes the error summary once every highlighted field is fixed', () => {
       renderWithFakeDatabase()
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
@@ -308,6 +432,131 @@ describe('SubmitSightingPage', () => {
       expect(
         screen.getByRole('link', { name: 'trondheim, NO' }),
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('filling in the place from the map', () => {
+    const pin = (place: string) =>
+      fireEvent.click(screen.getByRole('button', { name: `Pin ${place}` }))
+
+    it('fills in the city and country, and says while it looks up', async () => {
+      renderWithFakeDatabase()
+
+      pin('Trondheim')
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Looking up the place…',
+      )
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
+      )
+      expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(reverseGeocode).toHaveBeenCalledTimes(1)
+    })
+
+    it('fills in the state in the United States', async () => {
+      renderWithFakeDatabase()
+
+      pin('Houston')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('State')).toHaveValue('TX'),
+      )
+      expect(screen.getByLabelText('Country *')).toHaveValue('United States')
+    })
+
+    it('keeps what the user typed', async () => {
+      renderWithFakeDatabase()
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+
+      pin('Trondheim')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Country *')).toHaveValue('Norway'),
+      )
+      expect(screen.getByLabelText('City *')).toHaveValue('Byneset')
+    })
+
+    it('replaces what an earlier pin filled in', async () => {
+      renderWithFakeDatabase()
+
+      pin('Trondheim')
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
+      )
+      pin('Houston')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Houston'),
+      )
+      expect(screen.getByLabelText('Country *')).toHaveValue('United States')
+    })
+
+    it('ignores a slow answer for an earlier pin', async () => {
+      let answerTrondheim: (place: unknown) => void = () => {}
+      reverseGeocode.mockImplementationOnce(
+        () => new Promise((resolve) => (answerTrondheim = resolve)),
+      )
+      renderWithFakeDatabase()
+
+      pin('Trondheim')
+      pin('Houston')
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Houston'),
+      )
+      answerTrondheim({ city: 'Trondheim', state: null, country: 'no' })
+
+      // The first lookup was cancelled, and its late answer changes nothing.
+      const firstSignal: AbortSignal = reverseGeocode.mock.calls[0][1]
+      expect(firstSignal.aborted).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(screen.getByLabelText('City *')).toHaveValue('Houston')
+    })
+
+    it('asks the user to fill in the fields if the lookup fails, and still submits', async () => {
+      reverseGeocode.mockRejectedValue(new Error('Nominatim is down'))
+      renderPage([
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ])
+
+      pin('Trondheim')
+
+      expect(
+        await screen.findByText(
+          "Couldn't find the place. Fill in the fields manually.",
+        ),
+      ).toBeInTheDocument()
+      fillForm()
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+    })
+
+    it('asks the user to fill in the fields where no place is found', async () => {
+      reverseGeocode.mockResolvedValue(null)
+      renderWithFakeDatabase()
+
+      pin('Trondheim')
+
+      expect(
+        await screen.findByText(
+          "Couldn't find the place. Fill in the fields manually.",
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('does not look up typed coordinates', () => {
+      renderWithFakeDatabase()
+
+      fillFields()
+
+      expect(reverseGeocode).not.toHaveBeenCalled()
     })
   })
 })

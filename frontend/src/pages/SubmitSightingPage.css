@@ -25,6 +25,25 @@
   margin-bottom: 4px;
 }
 
+.submit-sighting__lookup,
+.submit-sighting__attribution {
+  margin: 0;
+  font-size: 0.9em;
+}
+
+/* Keeps the space when empty, so the page doesn't jump as it changes. */
+.submit-sighting__lookup {
+  min-height: 1.5em;
+}
+
+.submit-sighting__lookup--failed {
+  color: #b42318;
+}
+
+.submit-sighting__attribution a {
+  color: var(--accent);
+}
+
 .submit-sighting__form {
   display: grid;
   gap: 20px;
