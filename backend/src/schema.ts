@@ -1,5 +1,7 @@
 import { GraphQLError } from 'graphql'
 import {
+  findCountries,
+  findShapes,
   findSightingById,
   findSightings,
   insertSighting,
@@ -87,6 +89,9 @@ export const typeDefs = `#graphql
     "Returns \\"ok\\" when the server is up."
     health: String!
 
+    shapes: [String!]!
+    countries: [String!]!
+
     "Returns null if the id does not exist."
     sighting(id: ID!): Sighting
 
@@ -113,6 +118,8 @@ export const typeDefs = `#graphql
 export const resolvers = {
   Query: {
     health: () => 'ok',
+    shapes: () => findShapes(),
+    countries: () => findCountries(),
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
