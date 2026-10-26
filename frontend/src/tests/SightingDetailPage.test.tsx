@@ -109,6 +109,30 @@ describe('SightingDetailPage', () => {
     expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
   })
 
+  it('marks a sighting submitted by a user', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const sighting = { ...found.result.data.sighting, userSubmitted: true }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(await screen.findByText('User submitted')).toBeInTheDocument()
+    // Outside the heading, so the page title is still just the location.
+    expect(
+      screen.getByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+  })
+
+  it('does not mark sightings from the dataset', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found])
+
+    expect(
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('User submitted')).not.toBeInTheDocument()
+  })
+
   it('does not suggest a retry when the server fails', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     renderDetailPage('/sightings/1', [

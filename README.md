@@ -188,7 +188,7 @@ or refreshes.
 **Adding sightings.** Users can report their own sightings with a form that
 includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
-dataset.
+dataset, with a "User submitted" label in the list and on its detail page.
 
 **Not done yet.** The API can filter by shape, country, state and date range,
 but the interface has no filter controls yet. End-to-end tests are also still
@@ -222,7 +222,9 @@ time, shape, duration and a comment. These are stored permanently in the
 database.
 
 There are no user accounts, so reports are stored without being tied to a
-user. They are marked as user submitted, to tell them apart from the dataset. (You cannot tell this in the frontend yet)
+user. They are marked as user submitted, to tell them apart from the dataset,
+and the interface shows this as a "User submitted" label. The label is text
+rather than only a color or icon, so it is read by screen readers too.
 
 ## Technology Choices
 

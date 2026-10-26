@@ -19,6 +19,7 @@ const sighting: UfoSighting = {
   datePosted: '2000-01-03',
   latitude: 59.9,
   longitude: 10.7,
+  userSubmitted: false,
 }
 
 describe('sighting formatters', () => {

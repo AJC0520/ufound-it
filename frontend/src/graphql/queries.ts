@@ -32,6 +32,7 @@ export const SIGHTING_FIELDS = gql`
     datePosted
     latitude
     longitude
+    userSubmitted
   }
 `
 
