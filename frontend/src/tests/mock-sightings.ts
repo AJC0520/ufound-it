@@ -15,6 +15,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2004-04-27',
     latitude: 29.8830556,
     longitude: -97.9411111,
+    userSubmitted: false,
   },
   {
     id: '2',
@@ -29,6 +30,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2005-01-19',
     latitude: 28.9783333,
     longitude: -96.6458333,
+    userSubmitted: false,
   },
   {
     id: '3',
@@ -43,6 +45,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2008-07-01',
     latitude: 59.9138688,
     longitude: 10.7522454,
+    userSubmitted: false,
   },
   {
     id: '4',
@@ -57,6 +60,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2012-11-10',
     latitude: 63.4305149,
     longitude: 10.3950528,
+    userSubmitted: false,
   },
   {
     id: '5',
@@ -71,6 +75,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '1997-03-20',
     latitude: 33.4483333,
     longitude: -112.0733333,
+    userSubmitted: false,
   },
   {
     id: '6',
@@ -85,6 +90,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2014-07-11',
     latitude: 47.6063889,
     longitude: -122.3308333,
+    userSubmitted: false,
   },
   {
     id: '7',
@@ -99,6 +105,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2010-02-14',
     latitude: 51.5073509,
     longitude: -0.1277583,
+    userSubmitted: false,
   },
   {
     id: '8',
@@ -113,6 +120,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2005-10-02',
     latitude: 33.3942655,
     longitude: -104.5230242,
+    userSubmitted: false,
   },
   {
     id: '9',
@@ -127,6 +135,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2017-01-05',
     latitude: 69.6492047,
     longitude: 18.9553239,
+    userSubmitted: false,
   },
   {
     id: '10',
@@ -141,6 +150,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2001-06-12',
     latitude: 43.653226,
     longitude: -79.3831843,
+    userSubmitted: false,
   },
   {
     id: '11',
@@ -155,6 +165,7 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2019-08-15',
     latitude: 60.3912628,
     longitude: 5.3220544,
+    userSubmitted: false,
   },
   {
     id: '12',
@@ -169,5 +180,6 @@ export const mockSightings: UfoSighting[] = [
     datePosted: '2011-04-08',
     latitude: 36.1749705,
     longitude: -115.137223,
+    userSubmitted: false,
   },
 ]

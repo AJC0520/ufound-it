@@ -109,6 +109,66 @@ describe('SightingDetailPage', () => {
     expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
   })
 
+  it('shows when the sighting was reported and its coordinates', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    // With a time, so the date is read as local time in every timezone.
+    const sighting = {
+      ...found.result.data.sighting,
+      datePosted: '2004-04-27T10:00:00',
+    }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(await screen.findByText('Reported on')).toBeInTheDocument()
+    expect(screen.getByText('Apr 27, 2004')).toHaveAttribute(
+      'dateTime',
+      '2004-04-27T10:00:00',
+    )
+    expect(screen.getByText('29.8831° N, 97.9411° W')).toBeInTheDocument()
+  })
+
+  it('shows Unknown for a missing report date and coordinates', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const sighting = {
+      ...found.result.data.sighting,
+      datePosted: null,
+      latitude: null,
+      longitude: null,
+    }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(await screen.findByText('Reported on')).toBeInTheDocument()
+    // One for the report date and one for the coordinates.
+    expect(screen.getAllByText('Unknown')).toHaveLength(2)
+  })
+
+  it('marks a sighting submitted by a user', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const sighting = { ...found.result.data.sighting, userSubmitted: true }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(await screen.findByText('User submitted')).toBeInTheDocument()
+    // Outside the heading, so the page title is still just the location.
+    expect(
+      screen.getByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+  })
+
+  it('does not mark sightings from the dataset', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found])
+
+    expect(
+      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('User submitted')).not.toBeInTheDocument()
+  })
+
   it('does not suggest a retry when the server fails', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     renderDetailPage('/sightings/1', [

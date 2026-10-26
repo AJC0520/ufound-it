@@ -65,6 +65,14 @@
   justify-content: space-between;
 }
 
+.sighting-list__heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
 .sighting-list__topline h2 {
   text-transform: capitalize;
 }

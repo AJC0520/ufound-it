@@ -32,6 +32,14 @@
   text-transform: capitalize;
 }
 
+.sighting-detail__meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
 .sighting-detail__map,
 .sighting-detail__map .leaflet-container {
   height: 420px;
