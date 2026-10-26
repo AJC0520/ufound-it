@@ -5,6 +5,7 @@ import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useSighting } from '../hooks/use-sighting'
 import {
+  formatCoordinates,
   formatDate,
   formatDuration,
   formatLocation,
@@ -125,6 +126,24 @@ function SightingDetailPage() {
               <div>
                 <dt>Duration</dt>
                 <dd>{formatDuration(sighting.durationSeconds)}</dd>
+              </div>
+              <div>
+                <dt>Reported on</dt>
+                <dd>
+                  {sighting.datePosted ? (
+                    <time dateTime={sighting.datePosted}>
+                      {formatDate(sighting.datePosted)}
+                    </time>
+                  ) : (
+                    'Unknown'
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Coordinates</dt>
+                <dd>
+                  {formatCoordinates(sighting.latitude, sighting.longitude)}
+                </dd>
               </div>
             </dl>
 
