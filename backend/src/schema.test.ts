@@ -88,10 +88,11 @@ describe('sightings search', () => {
 
 describe('sightings sort', () => {
   const orders = {
-    DATE_DESC: 's.SIGHTING_DATETIME DESC',
-    DATE_ASC: 's.SIGHTING_DATETIME ASC',
-    CITY_ASC: 'l.CITY ASC',
-    SHAPE_ASC: 'sh.NAME ASC',
+    DATE_DESC: 's.SIGHTING_DATETIME DESC, s.UFO_SIGHTING_ID DESC',
+    DATE_ASC: 's.SIGHTING_DATETIME ASC, s.UFO_SIGHTING_ID ASC',
+    CITY_ASC: "NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC",
+    SHAPE_ASC:
+      "NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC",
   }
 
   for (const [sort, clause] of Object.entries(orders)) {
@@ -99,7 +100,7 @@ describe('sightings sort', () => {
       fakeDatabase([])
       await run(SIGHTINGS, { sort })
 
-      assert.ok(listCall().sql.includes(`ORDER BY ${clause}`))
+      assert.ok(listCall().sql.includes(`ORDER BY ${clause} LIMIT ? OFFSET ?`))
     })
   }
 

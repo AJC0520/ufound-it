@@ -11,7 +11,12 @@ import { resolvers, typeDefs } from './schema.ts'
 //  npx tsx --env-file=.env --test src/schema.db.test.ts
 const hasDatabase = Boolean(process.env.DB_NAME)
 
-type Node = { id: string; datetime: string | null; shape: string | null }
+type Node = {
+  id: string
+  datetime: string | null
+  city: string | null
+  shape: string | null
+}
 type Page = {
   totalCount: number
   pageInfo: { hasNextPage: boolean; endCursor: string | null }
@@ -29,7 +34,7 @@ async function sightings(variables: Record<string, unknown>): Promise<Page> {
                   first: $first, after: $after) {
           totalCount
           pageInfo { hasNextPage endCursor }
-          edges { node { id datetime shape } }
+          edges { node { id datetime city shape } }
         }
       }`,
     variables,
@@ -95,6 +100,48 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
 
       assert.deepEqual(paged, ids(onePage))
       assert.equal(new Set(paged).size, paged.length, 'no duplicates')
+    })
+  }
+
+  for (const [sort, field] of [
+    ['CITY_ASC', 'city'],
+    ['SHAPE_ASC', 'shape'],
+  ] as const) {
+    it(`puts missing values last and returns every sighting once (${sort})`, async () => {
+      const seen = new Set<string>()
+      let missingSeen = false
+      let after: string | null = null
+      let page: Page
+
+      do {
+        page = await sightings({ sort, first: 100, after })
+        assert.ok(page.edges.length > 0, 'the dataset should contain sightings')
+        if (after === null) {
+          assert.ok(page.edges[0].node[field], 'real names should come first')
+        }
+
+        for (const { node } of page.edges) {
+          assert.ok(!seen.has(node.id), `duplicate sighting ${node.id}`)
+          seen.add(node.id)
+          if (node[field] === null || node[field] === '') {
+            missingSeen = true
+          } else {
+            assert.equal(
+              missingSeen,
+              false,
+              'a real name followed a missing value',
+            )
+          }
+        }
+
+        after = page.pageInfo.endCursor
+      } while (page.pageInfo.hasNextPage)
+
+      assert.equal(
+        seen.size,
+        page.totalCount,
+        'every sighting should be returned',
+      )
     })
   }
 
