@@ -1,6 +1,7 @@
 import SearchBar from '../components/SearchBar'
 import SearchFilters from '../components/SearchFilters'
 import SightingList from '../components/SightingList'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingSearch } from '../hooks/use-sighting-search'
 
 function SearchPage() {
@@ -22,6 +23,11 @@ function SearchPage() {
     loadingMore,
     loadMoreFailed,
   } = useSightingSearch()
+
+  // Including the search tells tabs and history entries apart, so going
+  // back to an earlier search is easier.
+  const search = query.trim()
+  useDocumentTitle(search ? `Sightings matching “${search}”` : 'Sightings')
 
   return (
     <>

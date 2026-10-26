@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import Banner from './components/Banner'
+import SkipLink from './components/SkipLink'
 import SearchPage from './pages/SearchPage'
 import './App.css'
 
@@ -12,8 +13,11 @@ const SubmitSightingPage = lazy(() => import('./pages/SubmitSightingPage'))
 function App() {
   return (
     <>
+      <SkipLink targetId="main-content" />
       <Banner />
-      <main className="app">
+      {/* tabIndex -1 lets the skip link move focus here without adding
+          <main> to the Tab order. */}
+      <main className="app" id="main-content" tabIndex={-1}>
         <Suspense fallback={<p role="status">Loading…</p>}>
           <Routes>
             <Route path="/" element={<SearchPage />} />

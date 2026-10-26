@@ -1,6 +1,13 @@
 .app {
   padding: 32px;
 
+  /* Focus only lands here from the skip link. The next Tab goes to the
+     first control in the page, so an outline around everything adds
+     nothing. */
+  &:focus {
+    outline: none;
+  }
+
   @media (max-width: 1024px) {
     padding: 24px 16px;
   }

@@ -7,6 +7,7 @@ import {
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import './SubmitSightingPage.css'
 
 interface FormValues {
@@ -98,6 +99,8 @@ function SubmitSightingPage() {
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
   const hasErrors = Object.values(errors).some(Boolean)
+
+  useDocumentTitle(submittedId ? 'Sighting submitted' : 'Report a sighting')
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))

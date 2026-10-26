@@ -157,6 +157,20 @@ export async function findSightingById(id: string) {
   return rows[0] ? toNode(rows[0]) : null
 }
 
+export async function findShapes(): Promise<string[]> {
+  const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
+    'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME ASC',
+  )
+  return rows.map((row) => row.value)
+}
+
+export async function findCountries(): Promise<string[]> {
+  const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
+    'SELECT DISTINCT COUNTRY AS value FROM LOCATIONS WHERE COUNTRY IS NOT NULL ORDER BY COUNTRY ASC',
+  )
+  return rows.map((row) => row.value)
+}
+
 /**
  * Stores a validated user-submitted sighting and returns it as the API
  * shows it. Runs in one transaction so a failed insert does not leave a

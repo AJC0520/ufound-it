@@ -266,6 +266,16 @@ describe('SearchPage', () => {
     expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 20 }])
   })
 
+  it('names the search in the page title', () => {
+    renderSearchPage('/?q=oslo')
+    expect(document.title).toBe('Sightings matching “oslo” · UFOund it')
+  })
+
+  it('uses a plain page title without a search', () => {
+    renderSearchPage()
+    expect(document.title).toBe('Sightings · UFOund it')
+  })
+
   it('sends one request after typing stops, not one per keystroke', async () => {
     const requests = renderSearchPage()
     await waitFor(() => expect(requests).toHaveLength(1))
