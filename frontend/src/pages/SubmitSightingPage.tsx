@@ -1,13 +1,19 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useMutation } from '@apollo/client/react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   CREATE_SIGHTING_MUTATION,
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
-import { countries, countryCodeFromName } from '../utils/countries'
+import { useReverseGeocode } from '../hooks/use-reverse-geocode'
+import {
+  countries,
+  countryCodeFromName,
+  countryNameFromCode,
+} from '../utils/countries'
+import type { Place } from '../utils/reverse-geocode'
 import './SubmitSightingPage.css'
 
 interface FormValues {
@@ -23,6 +29,10 @@ interface FormValues {
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>
+
+/** The fields a map pin can fill in. */
+const placeFields = ['city', 'state', 'country'] as const
+type PlaceField = (typeof placeFields)[number]
 
 const initialValues: FormValues = {
   datetime: '',
@@ -112,9 +122,36 @@ function SubmitSightingPage() {
     setErrors((previous) => ({ ...previous, [field]: undefined }))
   }
 
-  function updatePosition([latitude, longitude]: [number, number]) {
+  // What the last lookup filled in. A field that still holds that value
+  // hasn't been edited, so a new pin may replace it. Anything the user
+  // typed is left alone.
+  const autofilled = useRef<Partial<Record<PlaceField, string>>>({})
+
+  function fillPlace(place: Place) {
+    const found: Record<PlaceField, string> = {
+      city: place.city ?? '',
+      state: place.state ?? '',
+      country: (place.country && countryNameFromCode(place.country)) ?? '',
+    }
+    for (const field of placeFields) {
+      const current = values[field]
+      if (current !== '' && current !== autofilled.current[field]) continue
+      // Also clears what an earlier pin filled in if this one has nothing,
+      // so a city from the last spot isn't left next to a new country.
+      autofilled.current[field] = found[field]
+      if (current !== found[field]) updateValue(field, found[field])
+    }
+  }
+
+  const lookup = useReverseGeocode(fillPlace)
+
+  // Only map clicks look up the place. Typed coordinates would send a
+  // request for every keystroke.
+  function updatePosition(position: [number, number]) {
+    const [latitude, longitude] = position
     updateValue('latitude', latitude.toFixed(6))
     updateValue('longitude', longitude.toFixed(6))
+    void lookup.lookUp(position)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -181,6 +218,8 @@ function SubmitSightingPage() {
             type="button"
             onClick={() => {
               setValues(initialValues)
+              autofilled.current = {}
+              lookup.reset()
               setSubmittedId(undefined)
             }}
           >
@@ -420,7 +459,8 @@ function SubmitSightingPage() {
           <div>
             <h2>Where did it happen?</h2>
             <p>
-              Click the map to place the marker, or enter coordinates above.
+              Click the map to place the marker and fill in the city and
+              country, or enter coordinates above.
             </p>
           </div>
           <LocationPicker
@@ -431,6 +471,20 @@ function SubmitSightingPage() {
             }
             onPositionChange={updatePosition}
           />
+          {/* Always rendered, so screen readers announce changes to it. */}
+          <p
+            className={`submit-sighting__lookup${lookup.status === 'failed' ? ' submit-sighting__lookup--failed' : ''}`}
+            role="status"
+          >
+            {lookup.status === 'loading' && 'Looking up the place…'}
+            {lookup.status === 'failed' &&
+              "Couldn't find the place. Fill in the fields manually."}
+          </p>
+          <p className="submit-sighting__attribution">
+            Place names from{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>{' '}
+            via Nominatim.
+          </p>
         </div>
         <div className="submit-sighting__field">
           <label htmlFor="sighting-comments">

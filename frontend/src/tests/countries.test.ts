@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { countries, countryCodeFromName } from '../utils/countries'
+import {
+  countries,
+  countryCodeFromName,
+  countryNameFromCode,
+} from '../utils/countries'
 
 describe('countries', () => {
   it('names every country and lists each name once', () => {
@@ -33,5 +37,16 @@ describe('countryCodeFromName', () => {
     expect(countryCodeFromName('Nor')).toBeNull()
     expect(countryCodeFromName('no')).toBeNull()
     expect(countryCodeFromName('')).toBeNull()
+  })
+})
+
+describe('countryNameFromCode', () => {
+  it('returns the name for a code in either case', () => {
+    expect(countryNameFromCode('no')).toBe('Norway')
+    expect(countryNameFromCode('US')).toBe('United States')
+  })
+
+  it('returns null for a code that is not a country', () => {
+    expect(countryNameFromCode('eu')).toBeNull()
   })
 })

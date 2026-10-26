@@ -51,3 +51,10 @@ const codesByName = new Map(
 export function countryCodeFromName(name: string): string | null {
   return codesByName.get(normalizeName(name)) ?? null
 }
+
+const namesByCode = new Map(countries.map(({ code, name }) => [code, name]))
+
+/** The name for a country code like "no", or null if it is not a country. */
+export function countryNameFromCode(code: string): string | null {
+  return namesByCode.get(code.toLowerCase()) ?? null
+}
