@@ -14,7 +14,9 @@ import {
   countryNameFromCode,
 } from '../utils/countries'
 import type { Place } from '../utils/reverse-geocode'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import './SubmitSightingPage.css'
+
 
 interface FormValues {
   datetime: string
@@ -116,6 +118,8 @@ function SubmitSightingPage() {
   // Only US sightings have a state. The imported data uses US state codes,
   // and other countries' regions don't fit that field.
   const isUnitedStates = countryCodeFromName(values.country) === 'us'
+
+  useDocumentTitle(submittedId ? 'Sighting submitted' : 'Report a sighting')
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
