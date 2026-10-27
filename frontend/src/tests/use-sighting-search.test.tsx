@@ -20,6 +20,7 @@ function setup(initialEntry: string) {
           sightings: {
             edges: [],
             totalCount: 0,
+            totalCountCapped: false,
             pageInfo: { hasNextPage: false, endCursor: null },
           },
         },

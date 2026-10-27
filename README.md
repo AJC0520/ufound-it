@@ -168,7 +168,12 @@ the browser only loads what it shows.
 
 **Search.** A search field finds sightings by city, shape or words in the
 comment. The search is case insensitive and waits until the user stops typing
-before it runs, so it does not send a request for every keystroke.
+before it runs, so it does not send a request for every keystroke. City and
+shape match from the start ("tri" finds triangle), while comments match whole
+words, and every word must be there ("bright light"). Comments use a MySQL
+`FULLTEXT` index, so a search does not read every row, and "ball" does not
+match "fireball". MySQL leaves out very short words and common ones like "the"
+from that index, so those only match city and shape.
 
 **List view.** Search results are shown as a list where each sighting has a
 small map, the location, date, shape, duration and comment. The list loads 20
@@ -200,7 +205,8 @@ The schema is in `backend/src/schema.ts`.
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
-  with `totalCount` and `pageInfo`. Search matches city, shape and comments.
+  with `totalCount`, `totalCountCapped` and `pageInfo`. Search matches city,
+  shape and comments.
   Filters are shape, country, state and a date range. Sort is date (newest or
   oldest), city or shape. All of it runs in the database.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
@@ -222,9 +228,32 @@ come last, so their cursor also records that the last row had no value.
 It fits a "load more" button, so the client only downloads what it shows, and
 Apollo Client merges the pages into one list. The trade-offs are that users
 cannot jump to a specific page, and that a cursor only works with the sort it
-came from (the server rejects others with `BAD_USER_INPUT`). `totalCount`
-still runs a `COUNT(*)` on every page, which could be skipped after the first
-page later.
+came from (the server rejects others with `BAD_USER_INPUT`).
+
+**Counting stops at 10,000.** An exact count takes longer the more sightings
+match, however the page itself is found. So `totalCount` stops at 10,000,
+`totalCountCapped` tells the client there are more, and the list says "10,000+
+results". Nobody pages through 10,000 sightings, and it keeps the count fast
+for any size of dataset.
+
+**Search uses the indexes.** One `OR` across city, shape and comments makes
+MySQL read every row. Instead, each part finds its matches through its own
+index (the city and shape indexes and the `FULLTEXT` index on comments) and
+`UNION` joins them. That is fast when few sightings match. When very many
+match, it is faster to read in date order and stop after one page, so for the
+date sorts the server does that once the count shows more than 10,000. City and
+shape cannot be read in sorted order, so they always use the indexes.
+
+Measured on the VM database, time on the server for a page and its count:
+
+| Search                     | Before   | After  |
+| -------------------------- | -------- | ------ |
+| None (front page)          | 231 ms   | 32 ms  |
+| "light", newest first      | 336 ms   | 99 ms  |
+| "light", city A–Z          | 1,562 ms | 324 ms |
+| "hovering" (3,474 matches) | 358 ms   | 60 ms  |
+| "phoenix" (638 matches)    | 415 ms   | 8 ms   |
+| No matches                 | 1,559 ms | 0 ms   |
 
 ## Stored User-Generated Data
 

@@ -105,16 +105,109 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
-  it('matches city, shape and comments with a trimmed pattern', async () => {
+  it('matches the start of city and shape, and whole words in comments', async () => {
     fakeDatabase([])
     await run(SIGHTINGS, { search: '  Light ' })
 
     const { sql, params } = listCall()
-    assert.match(
-      sql,
-      /WHERE \(l\.CITY LIKE \? OR sh\.NAME LIKE \? OR s\.COMMENTS LIKE \?\)/,
+    assert.match(sql, /WHERE l\.CITY LIKE \?/)
+    assert.match(sql, /WHERE sh\.NAME LIKE \?/)
+    assert.ok(sql.includes('MATCH(COMMENTS) AGAINST (? IN BOOLEAN MODE)'))
+    assert.ok(sql.includes('matches ON matches.id = s.UFO_SIGHTING_ID'))
+    assert.deepEqual(params.slice(0, 3), ['Light%', 'Light%', '+light'])
+  })
+
+  it('uses the same search in the count', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'light' })
+
+    const count = calls.find((call) => call.sql.includes('COUNT(*)'))!
+    assert.ok(count.sql.includes('MATCH(COMMENTS)'))
+    // The last param is the count limit.
+    assert.deepEqual(count.params, ['light%', 'light%', '+light', 10001])
+  })
+
+  it('finds a page by reading in date order when many sightings match', async () => {
+    fakeDatabase([], 20000)
+    await run(SIGHTINGS, { search: 'light' })
+
+    const { sql, params } = listCall()
+    assert.ok(
+      sql.includes(
+        'WHERE (l.CITY LIKE ? OR sh.NAME LIKE ? OR MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
+      ),
     )
-    assert.deepEqual(params.slice(0, 3), ['%Light%', '%Light%', '%Light%'])
+    assert.ok(!sql.includes('UNION'))
+    assert.deepEqual(params, ['light%', 'light%', '+light', 21])
+  })
+
+  it('uses the indexes when few match or the sort is not by date', async () => {
+    fakeDatabase([], 500)
+    await run(SIGHTINGS, { search: 'light' })
+    assert.ok(listCall().sql.includes('UNION'))
+
+    calls = []
+    mock.restoreAll()
+    fakeDatabase([], 20000)
+    await run(SIGHTINGS, { search: 'light', sort: 'CITY_ASC' })
+    assert.ok(listCall().sql.includes('UNION'))
+  })
+
+  it('requires every word and drops boolean mode operators', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'bright -light* "Tromsø"' })
+
+    assert.equal(listCall().params[2], '+bright +light +tromsø')
+  })
+
+  it('puts the search params before the cursor and the limit', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)])
+    const first = await run(SIGHTINGS, { search: 'light', first: 1 })
+
+    calls = []
+    await run(SIGHTINGS, {
+      search: 'light',
+      first: 1,
+      after: first.sightings.pageInfo.endCursor,
+    })
+
+    // The search join comes first in the SQL, then the cursor, then LIMIT.
+    assert.deepEqual(listCall().params, [
+      'light%',
+      'light%',
+      '+light',
+      '2005-01-01 00:30:00',
+      '2005-01-01 00:30:00',
+      1,
+      2,
+    ])
+  })
+
+  it('leaves out words the index does not contain', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'the ufo in NY' })
+
+    assert.equal(listCall().params[2], '+ufo')
+  })
+
+  it('treats % and _ in the search as text', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: '100%_' })
+
+    assert.deepEqual(listCall().params.slice(0, 2), [
+      '100\\%\\_%',
+      '100\\%\\_%',
+    ])
+  })
+
+  it('only matches city and shape when no word can be searched', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'NY' })
+
+    const { sql, params } = listCall()
+    assert.ok(sql.includes('WHERE l.CITY LIKE ?'))
+    assert.ok(!sql.includes('MATCH'))
+    assert.deepEqual(params, ['NY%', 'NY%', 21])
   })
 
   it('does not filter when the search is empty or blank', async () => {
@@ -196,6 +289,25 @@ describe('sightings pagination', () => {
     assert.equal(sightings.pageInfo.hasNextPage, false)
   })
 
+  it('stops counting at 10000 and says there are more', async () => {
+    const TOTALS = '{ sightings { totalCount totalCountCapped } }'
+    fakeDatabase([], 10001) // the count asks for one more than the limit
+    const many = await run(TOTALS)
+    calls = []
+    mock.restoreAll()
+    fakeDatabase([], 10000)
+    const exact = await run(TOTALS)
+
+    assert.deepEqual(many.sightings, {
+      totalCount: 10000,
+      totalCountCapped: true,
+    })
+    assert.deepEqual(exact.sightings, {
+      totalCount: 10000,
+      totalCountCapped: false,
+    })
+  })
+
   it('counts every match, not only those after the cursor', async () => {
     fakeDatabase([sightingRow(1), sightingRow(2), sightingRow(3)], 3)
     const first = await run(SIGHTINGS, { first: 2 })
@@ -208,7 +320,7 @@ describe('sightings pagination', () => {
 
     const count = calls.find((call) => call.sql.includes('COUNT(*)'))!
     assert.ok(!count.sql.includes('UFO_SIGHTING_ID <'))
-    assert.deepEqual(count.params, [])
+    assert.deepEqual(count.params, [10001])
   })
 
   it('keeps the page size between 1 and 100', async () => {

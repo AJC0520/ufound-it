@@ -98,6 +98,7 @@ function renderSearchPage(
             endCursor: edges.at(-1)?.cursor ?? null,
           },
           totalCount: matches.length,
+          totalCountCapped: false,
         },
       },
     }).pipe(delay(latencyMs))

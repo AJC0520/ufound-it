@@ -17,10 +17,11 @@ export interface SightingsArgs {
   after?: string | null
 }
 
-const FROM = `
-  FROM UFO_SIGHTINGS s
+const JOINS = `
   LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
   LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID`
+
+const FROM = `FROM UFO_SIGHTINGS s ${JOINS}`
 
 const SELECT = `
   SELECT
@@ -97,16 +98,64 @@ function toNode(row: RowDataPacket) {
   }
 }
 
-function buildFilters({ search, filter }: SightingsArgs) {
+// So % and _ typed in the search match themselves instead of anything.
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
+
+// MySQL's default InnoDB stopwords. They and words under 3 letters are not
+// in the FULLTEXT index, so requiring one would make the search find nothing.
+const STOPWORDS = new Set(
+  'a about an are as at be by com de en for from how i in is it la of on or that the this to was what when where who will with und www'.split(
+    ' ',
+  ),
+)
+
+// Requires every word ("+bright +light"). Only letters and digits are kept,
+// so characters like - * " are not read as boolean mode operators.
+function commentWords(search: string) {
+  const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return words
+    .filter((word) => word.length >= 3 && !STOPWORDS.has(word))
+    .map((word) => `+${word}`)
+    .join(' ')
+}
+
+/**
+ * Sightings whose city or shape starts with the search, or whose comments
+ * contain every word, written two ways. `join` finds the matches through
+ * each index and joins them with UNION, which is fast when few match.
+ * `condition` is one OR that MySQL checks row by row, which is fast when
+ * many match, since reading in date order fills a page within a few rows.
+ */
+function searchSql(search: string) {
+  const prefix = `${escapeLike(search.trim())}%`
+  const words = commentWords(search)
+  const params = words ? [prefix, prefix, words] : [prefix, prefix]
+
+  const parts = [
+    `SELECT s.UFO_SIGHTING_ID AS id FROM UFO_SIGHTINGS s
+       JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID WHERE l.CITY LIKE ?`,
+    `SELECT s.UFO_SIGHTING_ID FROM UFO_SIGHTINGS s
+       JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID WHERE sh.NAME LIKE ?`,
+  ]
+  const alternatives = ['l.CITY LIKE ?', 'sh.NAME LIKE ?']
+  if (words) {
+    parts.push(
+      'SELECT UFO_SIGHTING_ID FROM UFO_SIGHTINGS WHERE MATCH(COMMENTS) AGAINST (? IN BOOLEAN MODE)',
+    )
+    alternatives.push('MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE)')
+  }
+
+  return {
+    join: `JOIN (${parts.join(' UNION ')}) matches ON matches.id = s.UFO_SIGHTING_ID`,
+    condition: `(${alternatives.join(' OR ')})`,
+    params,
+  }
+}
+
+function buildFilters({ filter }: SightingsArgs) {
   const conditions: string[] = []
   const params: (string | number)[] = []
 
-  // The columns use case-insensitive collations, so LIKE ignores case.
-  if (search?.trim()) {
-    const pattern = `%${search.trim()}%`
-    conditions.push('(l.CITY LIKE ? OR sh.NAME LIKE ? OR s.COMMENTS LIKE ?)')
-    params.push(pattern, pattern, pattern)
-  }
   if (filter?.shape) {
     conditions.push('sh.NAME = ?')
     params.push(filter.shape)
@@ -190,31 +239,52 @@ function afterCursor({ sort, value, id }: Cursor) {
   }
 }
 
+// Counting every match would take longer the more there are, so the count
+// stops here and the API reports that there are more.
+const COUNT_LIMIT = 10_000
+
 export async function findSightings(args: SightingsArgs) {
   const first = Math.min(Math.max(args.first ?? 20, 1), 100)
   const sort = args.sort ?? 'DATE_DESC'
+  const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
+  const cursor = args.after ? decodeCursor(args.after, sort) : null
 
-  const conditions = [...filters.conditions]
-  const params = [...filters.params]
-  if (args.after) {
-    const after = afterCursor(decodeCursor(args.after, sort))
+  // The total covers every page, so it ignores the cursor.
+  const [[{ total }]] = await pool.query<RowDataPacket[]>(
+    `SELECT COUNT(*) AS total FROM (
+       SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+       ${toWhere(filters.conditions)} LIMIT ?) counted`,
+    [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+  )
+  const capped = total > COUNT_LIMIT
+
+  // With many matches, the date sorts read in date order and stop after a
+  // page. City and shape cannot be read in order, so they use the join.
+  let from = FROM
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+  if (search && capped && !SORT_KEYS[sort].missingLast) {
+    conditions.push(search.condition)
+    params.push(...search.params)
+  } else if (search) {
+    from = `FROM UFO_SIGHTINGS s ${search.join} ${JOINS}`
+    params.push(...search.params)
+  }
+  conditions.push(...filters.conditions)
+  params.push(...filters.params)
+
+  if (cursor) {
+    const after = afterCursor(cursor)
     conditions.push(after.condition)
     params.push(...after.params)
   }
 
   // One extra row tells whether there is a next page.
-  const [[rows], [[count]]] = await Promise.all([
-    pool.query<RowDataPacket[]>(
-      `${SELECT} ${FROM} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
-      [...params, first + 1],
-    ),
-    // The total covers every page, so no cursor.
-    pool.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS total ${FROM} ${toWhere(filters.conditions)}`,
-      filters.params,
-    ),
-  ])
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `${SELECT} ${from} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
+    [...params, first + 1],
+  )
 
   const edges = rows.slice(0, first).map((row) => ({
     cursor: encodeCursor(sort, row),
@@ -227,7 +297,8 @@ export async function findSightings(args: SightingsArgs) {
       hasNextPage: rows.length > first,
       endCursor: edges.at(-1)?.cursor ?? null,
     },
-    totalCount: count.total,
+    totalCount: Math.min(total, COUNT_LIMIT),
+    totalCountCapped: capped,
   }
 }
 

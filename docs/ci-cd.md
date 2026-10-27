@@ -144,6 +144,19 @@ sudoers files if it does not.
    sudo systemctl reload apache2
    ```
 
+### Database migrations
+
+CI never changes the database. A change to an existing database is a file in
+`backend/db-design/migrations/`, run once by hand on the VM **before** merging
+the code that needs it. The app user cannot change tables, so it runs as root:
+
+```bash
+sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
+```
+
+`create-tables.sql` already includes every migration, so a new database needs
+none of them.
+
 ### If a deploy fails
 
 - **`sudo: a password is required`** means step 4 is missing or the command in

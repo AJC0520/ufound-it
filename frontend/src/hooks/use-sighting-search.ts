@@ -129,6 +129,7 @@ export function useSightingSearch() {
     clearFilters,
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
+    totalCountCapped: shownData?.sightings.totalCountCapped ?? false,
     loading: loading && !loadingMore,
     error,
     retry: createRetry(refetch),

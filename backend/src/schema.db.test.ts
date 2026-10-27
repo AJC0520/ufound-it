@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { ApolloServer } from '@apollo/server'
+import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './db/pool.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
@@ -16,6 +17,7 @@ type Node = {
   datetime: string | null
   city: string | null
   shape: string | null
+  comments: string | null
 }
 type Page = {
   totalCount: number
@@ -34,7 +36,7 @@ async function sightings(variables: Record<string, unknown>): Promise<Page> {
                   first: $first, after: $after) {
           totalCount
           pageInfo { hasNextPage endCursor }
-          edges { node { id datetime city shape } }
+          edges { node { id datetime city shape comments } }
         }
       }`,
     variables,
@@ -74,9 +76,26 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
     assert.deepEqual(ids(mixed), ids(lower))
   })
 
+  it('matches whole words in the comments, not parts of words', async () => {
+    const page = await sightings({ search: 'ball', first: 100 })
+
+    assert.ok(page.totalCount > 0, 'the dataset should contain "ball"')
+    for (const { node } of page.edges) {
+      const startsWithBall = (text: string | null) =>
+        Boolean(text?.toLowerCase().startsWith('ball'))
+      assert.ok(
+        startsWithBall(node.city) ||
+          startsWithBall(node.shape) ||
+          /\bball\b/i.test(node.comments ?? ''),
+        `sighting ${node.id} matched without the word "ball"`,
+      )
+    }
+  })
+
   it('returns fewer results when the search is narrower', async () => {
     const all = await sightings({ first: 1 })
-    const some = await sightings({ search: 'light', first: 1 })
+    // Fewer matches than the 10000 the count stops at, so the count is exact.
+    const some = await sightings({ search: 'hovering', first: 1 })
     const none = await sightings({ search: 'zzzzqqqq-no-such-word', first: 1 })
 
     assert.ok(some.totalCount < all.totalCount)
@@ -137,11 +156,11 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
         after = page.pageInfo.endCursor
       } while (page.pageInfo.hasNextPage)
 
-      assert.equal(
-        seen.size,
-        page.totalCount,
-        'every sighting should be returned',
+      // totalCount stops at 10000, so compare with the table itself.
+      const [[{ total }]] = await pool.query<RowDataPacket[]>(
+        'SELECT COUNT(*) AS total FROM UFO_SIGHTINGS',
       )
+      assert.equal(seen.size, total, 'every sighting should be returned')
     })
   }
 
