@@ -209,10 +209,22 @@ The schema is in `backend/src/schema.ts`.
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
   can show each message next to its field.
 
-**Pagination: cursor based "load more".** With about 80,000 rows, `LIMIT/OFFSET`
-gets slower the further you page, while a cursor continues from where the last
-page ended. It also fits a "load more" button, so the client only downloads
-what it shows, and Apollo Client can merge the pages into one list. The trade-off is that users cannot jump to a specific page.
+**Pagination: keyset cursors and "load more".** With `LIMIT/OFFSET`, the
+database reads and throws away every earlier row before the page it returns,
+so each "load more" gets slower the further you go. Instead, the cursor holds
+the sort value and id of the last sighting on the page, and the next page asks
+for the rows after it, e.g. `WHERE datetime < ? OR (datetime = ? AND id < ?)`
+for newest first. For the date sorts MySQL can use the date index to jump
+straight there. The id breaks ties, so no sighting is shown twice or skipped
+when several share a date, city or shape. Sightings without a city or shape
+come last, so their cursor also records that the last row had no value.
+
+It fits a "load more" button, so the client only downloads what it shows, and
+Apollo Client merges the pages into one list. The trade-offs are that users
+cannot jump to a specific page, and that a cursor only works with the sort it
+came from (the server rejects others with `BAD_USER_INPUT`). `totalCount`
+still runs a `COUNT(*)` on every page, which could be skipped after the first
+page later.
 
 ## Stored User-Generated Data
 

@@ -139,7 +139,8 @@ describe('sightings sort', () => {
       fakeDatabase([])
       await run(SIGHTINGS, { sort })
 
-      assert.ok(listCall().sql.includes(`ORDER BY ${clause} LIMIT ? OFFSET ?`))
+      assert.ok(listCall().sql.includes(`ORDER BY ${clause} LIMIT ?`))
+      assert.ok(!listCall().sql.includes('OFFSET'))
     })
   }
 
@@ -153,7 +154,9 @@ describe('sightings sort', () => {
 
 describe('sightings pagination', () => {
   it('returns a page with the total across all pages', async () => {
-    fakeDatabase([sightingRow(1), sightingRow(2)], 5)
+    // The query asks for one row more than the page, to see if there is
+    // a next page.
+    fakeDatabase([sightingRow(1), sightingRow(2), sightingRow(3)], 5)
     const { sightings } = await run(SIGHTINGS, { first: 2 })
 
     assert.equal(sightings.totalCount, 5)
@@ -165,8 +168,8 @@ describe('sightings pagination', () => {
     assert.equal(sightings.pageInfo.endCursor, sightings.edges[1].cursor)
   })
 
-  it('continues from the cursor and ends on the last page', async () => {
-    fakeDatabase([sightingRow(1), sightingRow(2)], 3)
+  it('continues after the last row and ends on the last page', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2), sightingRow(3)], 3)
     const first = await run(SIGHTINGS, { first: 2 })
 
     calls = []
@@ -177,8 +180,35 @@ describe('sightings pagination', () => {
       after: first.sightings.pageInfo.endCursor,
     })
 
-    assert.deepEqual(listCall().params.slice(-2), [2, 2]) // LIMIT 2 OFFSET 2
+    // Newest first, so the next page has older rows, or the same time and
+    // a lower id. The date and id are those of row 2, the last one shown.
+    assert.ok(
+      listCall().sql.includes(
+        '(s.SIGHTING_DATETIME < ? OR (s.SIGHTING_DATETIME = ? AND s.UFO_SIGHTING_ID < ?))',
+      ),
+    )
+    assert.deepEqual(listCall().params, [
+      '2005-01-01 00:30:00',
+      '2005-01-01 00:30:00',
+      2,
+      3,
+    ])
     assert.equal(sightings.pageInfo.hasNextPage, false)
+  })
+
+  it('counts every match, not only those after the cursor', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2), sightingRow(3)], 3)
+    const first = await run(SIGHTINGS, { first: 2 })
+
+    calls = []
+    await run(SIGHTINGS, {
+      first: 2,
+      after: first.sightings.pageInfo.endCursor,
+    })
+
+    const count = calls.find((call) => call.sql.includes('COUNT(*)'))!
+    assert.ok(!count.sql.includes('UFO_SIGHTING_ID <'))
+    assert.deepEqual(count.params, [])
   })
 
   it('keeps the page size between 1 and 100', async () => {
@@ -186,10 +216,11 @@ describe('sightings pagination', () => {
     await run(SIGHTINGS, { first: 500 })
     await run(SIGHTINGS, { first: 0 })
 
+    // One row more than the page, to see if there is a next page.
     const limits = calls
       .filter((call) => !call.sql.includes('COUNT(*)'))
-      .map((call) => call.params.at(-2))
-    assert.deepEqual(limits, [100, 1])
+      .map((call) => call.params.at(-1))
+    assert.deepEqual(limits, [101, 2])
   })
 
   it('converts rows to the API shape', async () => {
@@ -203,6 +234,100 @@ describe('sightings pagination', () => {
       datetime: '2005-01-01T00:30:00',
       userSubmitted: false,
     })
+  })
+})
+
+describe('sightings cursor', () => {
+  /**
+   * Loads a one-row page with `row` as its last row, then asks for the
+   * next page with that page's cursor, and returns the second list query.
+   */
+  async function nextPageCall(sort: string, row: Record<string, unknown>) {
+    fakeDatabase([row, sightingRow(99)])
+    const first = await run(SIGHTINGS, { sort, first: 1 })
+
+    calls = []
+    await run(SIGHTINGS, {
+      sort,
+      first: 1,
+      after: first.sightings.pageInfo.endCursor,
+    })
+    return listCall()
+  }
+
+  // Row 2 is the last row shown, and the last param is the LIMIT.
+  const seeks = {
+    DATE_DESC: {
+      condition:
+        '(s.SIGHTING_DATETIME < ? OR (s.SIGHTING_DATETIME = ? AND s.UFO_SIGHTING_ID < ?))',
+      params: ['2005-01-01 00:30:00', '2005-01-01 00:30:00', 2, 2],
+    },
+    DATE_ASC: {
+      condition:
+        '(s.SIGHTING_DATETIME > ? OR (s.SIGHTING_DATETIME = ? AND s.UFO_SIGHTING_ID > ?))',
+      params: ['2005-01-01 00:30:00', '2005-01-01 00:30:00', 2, 2],
+    },
+    // Rows without a value come last, so they are always after the cursor.
+    CITY_ASC: {
+      condition:
+        "(NULLIF(l.CITY, '') IS NULL OR l.CITY > ? OR (l.CITY = ? AND s.UFO_SIGHTING_ID > ?))",
+      params: ['Trondheim', 'Trondheim', 2, 2],
+    },
+    SHAPE_ASC: {
+      condition:
+        "(NULLIF(sh.NAME, '') IS NULL OR sh.NAME > ? OR (sh.NAME = ? AND s.UFO_SIGHTING_ID > ?))",
+      params: ['light', 'light', 2, 2],
+    },
+  }
+
+  for (const [sort, { condition, params }] of Object.entries(seeks)) {
+    it(`continues after the last row's value and id (${sort})`, async () => {
+      const call = await nextPageCall(sort, sightingRow(2))
+
+      assert.ok(call.sql.includes(condition))
+      assert.deepEqual(call.params, params)
+    })
+  }
+
+  it('continues among the rows without a value once it reaches them', async () => {
+    const city = await nextPageCall('CITY_ASC', {
+      ...sightingRow(2),
+      city: null,
+    })
+    const shape = await nextPageCall('SHAPE_ASC', {
+      ...sightingRow(2),
+      shape: '',
+    })
+
+    assert.ok(
+      city.sql.includes(
+        "(NULLIF(l.CITY, '') IS NULL AND s.UFO_SIGHTING_ID > ?)",
+      ),
+    )
+    assert.ok(
+      shape.sql.includes(
+        "(NULLIF(sh.NAME, '') IS NULL AND s.UFO_SIGHTING_ID > ?)",
+      ),
+    )
+    assert.deepEqual(city.params, [2, 2])
+  })
+
+  it('rejects a broken cursor or one from another sort', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)])
+    const byCity = await run(SIGHTINGS, { sort: 'CITY_ASC', first: 1 })
+    calls = []
+
+    for (const after of ['not a cursor', byCity.sightings.pageInfo.endCursor]) {
+      const response = await server.executeOperation({
+        query: SIGHTINGS,
+        variables: { sort: 'DATE_DESC', after },
+      })
+      assert.equal(response.body.kind, 'single')
+      const [error] = response.body.singleResult.errors ?? []
+      assert.equal(error?.extensions?.code, 'BAD_USER_INPUT')
+    }
+    // Rejected before asking the database.
+    assert.equal(calls.length, 0)
   })
 })
 

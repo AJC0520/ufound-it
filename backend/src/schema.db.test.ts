@@ -163,14 +163,20 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
   })
 
   it('reports the end of the results', async () => {
-    const total = (await sightings({ search: 'light', first: 1 })).totalCount
-    const last = await sightings({
-      search: 'light',
-      first: 1,
-      after: Buffer.from(String(total - 1)).toString('base64'),
-    })
+    // A filter keeps the number of pages small.
+    const filter = { shape: 'cigar' }
+    let page = await sightings({ filter, first: 100 })
+    let loaded = page.edges.length
+    while (page.pageInfo.hasNextPage) {
+      page = await sightings({
+        filter,
+        first: 100,
+        after: page.pageInfo.endCursor,
+      })
+      loaded += page.edges.length
+    }
 
-    assert.equal(last.edges.length, 1)
-    assert.equal(last.pageInfo.hasNextPage, false)
+    assert.ok(page.edges.length > 0, 'the last page should not be empty')
+    assert.equal(loaded, page.totalCount)
   })
 })

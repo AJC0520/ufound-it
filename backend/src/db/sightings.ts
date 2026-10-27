@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import type { NewSighting } from '../validate-sighting.ts'
 import { pool } from './pool.ts'
@@ -45,6 +46,45 @@ const ORDER_BY = {
   SHAPE_ASC: "NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC",
 }
 
+type SightingSort = keyof typeof ORDER_BY
+
+// The column each sort pages on. Dates are always set, so the date sorts
+// stay a plain column the index can serve.
+const SORT_KEYS: Record<
+  SightingSort,
+  {
+    column: string
+    field: 'datetime' | 'city' | 'shape'
+    descending: boolean
+    missingLast: boolean
+  }
+> = {
+  DATE_DESC: {
+    column: 's.SIGHTING_DATETIME',
+    field: 'datetime',
+    descending: true,
+    missingLast: false,
+  },
+  DATE_ASC: {
+    column: 's.SIGHTING_DATETIME',
+    field: 'datetime',
+    descending: false,
+    missingLast: false,
+  },
+  CITY_ASC: {
+    column: 'l.CITY',
+    field: 'city',
+    descending: false,
+    missingLast: true,
+  },
+  SHAPE_ASC: {
+    column: 'sh.NAME',
+    field: 'shape',
+    descending: false,
+    missingLast: true,
+  },
+}
+
 // MySQL gives "2005-01-01 00:30:00"; the API uses ISO 8601 without timezone.
 function toNode(row: RowDataPacket) {
   return {
@@ -57,9 +97,9 @@ function toNode(row: RowDataPacket) {
   }
 }
 
-function buildWhere({ search, filter }: SightingsArgs) {
+function buildFilters({ search, filter }: SightingsArgs) {
   const conditions: string[] = []
-  const params: string[] = []
+  const params: (string | number)[] = []
 
   // The columns use case-insensitive collations, so LIKE ignores case.
   if (search?.trim()) {
@@ -89,42 +129,102 @@ function buildWhere({ search, filter }: SightingsArgs) {
     params.push(filter.dateTo)
   }
 
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-  return { where, params }
+  return { conditions, params }
 }
 
-// The cursor is the offset of the next row, base64 encoded.
-const encodeCursor = (offset: number) =>
-  Buffer.from(String(offset)).toString('base64')
-const decodeCursor = (cursor: string) =>
-  Number(Buffer.from(cursor, 'base64').toString()) || 0
+const toWhere = (conditions: string[]) =>
+  conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+
+// The last row of a page, so the next page can seek past it instead of
+// skipping rows with OFFSET. `value` is null for a missing city or shape.
+interface Cursor {
+  sort: SightingSort
+  value: string | null
+  id: number
+}
+
+function encodeCursor(sort: SightingSort, row: RowDataPacket) {
+  const value: string | null = row[SORT_KEYS[sort].field] || null
+  const cursor: Cursor = { sort, value, id: row.id }
+  return Buffer.from(JSON.stringify(cursor)).toString('base64')
+}
+
+function decodeCursor(text: string, sort: SightingSort): Cursor {
+  let cursor: Partial<Cursor> | null = null
+  try {
+    cursor = JSON.parse(Buffer.from(text, 'base64').toString())
+  } catch {
+    // Rejected below.
+  }
+  const valueIsValid =
+    typeof cursor?.value === 'string' ||
+    (cursor?.value === null && SORT_KEYS[sort].missingLast)
+
+  if (
+    cursor?.sort !== sort ||
+    !valueIsValid ||
+    !Number.isSafeInteger(cursor.id)
+  ) {
+    throw new GraphQLError('after is not a valid cursor for this sort.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+  return cursor as Cursor
+}
+
+// Written out instead of a row comparison so MySQL can use the date index.
+function afterCursor({ sort, value, id }: Cursor) {
+  const { column, descending, missingLast } = SORT_KEYS[sort]
+
+  // Missing values come last, ordered by id.
+  const missing = `NULLIF(${column}, '') IS NULL`
+  if (value === null) {
+    return { condition: `(${missing} AND s.UFO_SIGHTING_ID > ?)`, params: [id] }
+  }
+
+  const op = descending ? '<' : '>'
+  const seek = `${column} ${op} ? OR (${column} = ? AND s.UFO_SIGHTING_ID ${op} ?)`
+  return {
+    condition: missingLast ? `(${missing} OR ${seek})` : `(${seek})`,
+    params: [value, value, id],
+  }
+}
 
 export async function findSightings(args: SightingsArgs) {
   const first = Math.min(Math.max(args.first ?? 20, 1), 100)
-  const offset = args.after ? decodeCursor(args.after) : 0
-  const { where, params } = buildWhere(args)
-  const orderBy = ORDER_BY[args.sort ?? 'DATE_DESC']
+  const sort = args.sort ?? 'DATE_DESC'
+  const filters = buildFilters(args)
 
+  const conditions = [...filters.conditions]
+  const params = [...filters.params]
+  if (args.after) {
+    const after = afterCursor(decodeCursor(args.after, sort))
+    conditions.push(after.condition)
+    params.push(...after.params)
+  }
+
+  // One extra row tells whether there is a next page.
   const [[rows], [[count]]] = await Promise.all([
     pool.query<RowDataPacket[]>(
-      `${SELECT} ${FROM} ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-      [...params, first, offset],
+      `${SELECT} ${FROM} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
+      [...params, first + 1],
     ),
+    // The total covers every page, so no cursor.
     pool.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS total ${FROM} ${where}`,
-      params,
+      `SELECT COUNT(*) AS total ${FROM} ${toWhere(filters.conditions)}`,
+      filters.params,
     ),
   ])
 
-  const edges = rows.map((row, i) => ({
-    cursor: encodeCursor(offset + i + 1),
+  const edges = rows.slice(0, first).map((row) => ({
+    cursor: encodeCursor(sort, row),
     node: toNode(row),
   }))
 
   return {
     edges,
     pageInfo: {
-      hasNextPage: offset + rows.length < count.total,
+      hasNextPage: rows.length > first,
       endCursor: edges.at(-1)?.cursor ?? null,
     },
     totalCount: count.total,
