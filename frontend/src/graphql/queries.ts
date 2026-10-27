@@ -5,6 +5,12 @@ interface HealthQueryData {
   health: string
 }
 
+export const SHAPES_QUERY: TypedDocumentNode<{ shapes: string[] }> = gql`
+  query Shapes {
+    shapes
+  }
+`
+
 /**
  * Asks the backend's placeholder health field, to check that the frontend
  * can reach it. The type parameters let useQuery know the shape of `data`.
