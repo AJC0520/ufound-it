@@ -195,9 +195,12 @@ includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
-**Not done yet.** The API can filter by shape, country, state and date range,
-but the interface has no filter controls yet. End-to-end tests are also still
-missing.
+**Filtering.** Results can be filtered by shape, country and a date range,
+together with the search. The shape and country lists come from the API, and
+the active filters are listed with a button that clears them all. Like the
+search and sort, the filters are kept in the URL and run in the database.
+
+**Not done yet.** End-to-end tests are still missing.
 
 ## GraphQL API Design
 
