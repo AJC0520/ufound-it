@@ -35,6 +35,12 @@ npm run dev
 # Set up the database on the VM (once). Installs MySQL, creates the tables and
 # imports the dataset. Full steps are in README.md.
 bash backend/db-installation/my-sql-download.sh
+
+# Install the offline country lookup dependency in a Python environment.
+python3 -m venv ~/.venvs/ufound-it-data
+source ~/.venvs/ufound-it-data/bin/activate
+python3 -m pip install -r backend/data/requirements.txt
+
 python3 backend/data/cleanAndInsertDatatoDb.py verify
 python3 backend/data/cleanAndInsertDatatoDb.py clean
 python3 backend/data/cleanAndInsertDatatoDb.py insert
