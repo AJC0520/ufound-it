@@ -1,5 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
-import { useMutation } from '@apollo/client/react'
+import { useMutation, useQuery } from '@apollo/client/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
@@ -7,7 +7,30 @@ import {
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
+import { SHAPES_QUERY } from '../graphql/queries'
+
+import { useReverseGeocode } from '../hooks/use-reverse-geocode'
+import {
+  countries,
+  countryCodeFromName,
+  countryNameFromCode,
+} from '../utils/countries'
+import type { Place } from '../utils/reverse-geocode'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import './SubmitSightingPage.css'
+
+const fallbackShapes = [
+  'circle',
+  'cylinder',
+  'disk',
+  'fireball',
+  'formation',
+  'light',
+  'rectangle',
+  'sphere',
+  'triangle',
+  'other',
+]
 
 interface FormValues {
   datetime: string
@@ -22,6 +45,10 @@ interface FormValues {
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>
+
+/** The fields a map pin can fill in. */
+const placeFields = ['city', 'state', 'country'] as const
+type PlaceField = (typeof placeFields)[number]
 
 const initialValues: FormValues = {
   datetime: '',
@@ -43,7 +70,11 @@ function validate(values: FormValues): FormErrors {
 
   if (!values.datetime) errors.datetime = 'Enter when you saw the object.'
   if (!values.city.trim()) errors.city = 'Enter the city.'
-  if (!values.country.trim()) errors.country = 'Enter the country code.'
+  if (!values.country.trim()) {
+    errors.country = 'Enter the country.'
+  } else if (!countryCodeFromName(values.country)) {
+    errors.country = 'Choose a country from the suggestions.'
+  }
   if (!values.shape) errors.shape = 'Choose the closest shape.'
   if (!values.durationSeconds || !Number.isInteger(duration) || duration < 1) {
     errors.durationSeconds = 'Enter a whole number of seconds, at least 1.'
@@ -95,9 +126,23 @@ function SubmitSightingPage() {
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  const {
+    data: shapeData,
+    loading: shapesLoading,
+    error: shapesError,
+  } = useQuery(SHAPES_QUERY)
+  const shapes = shapeData?.shapes.length ? shapeData.shapes : fallbackShapes
+  const shapesUnavailable =
+    Boolean(shapesError) || shapeData?.shapes.length === 0
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
   const hasErrors = Object.values(errors).some(Boolean)
+  // Only US sightings have a state. The imported data uses US state codes,
+  // and other countries' regions don't fit that field.
+  const isUnitedStates = countryCodeFromName(values.country) === 'us'
+
+  useDocumentTitle(submittedId ? 'Sighting submitted' : 'Report a sighting')
+
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   // Set by the handlers below, so focus only moves in response to the user,
@@ -129,9 +174,30 @@ function SubmitSightingPage() {
     setErrors((previous) => ({ ...previous, [field]: undefined }))
   }
 
-  function updatePosition([latitude, longitude]: [number, number]) {
+  // The pin decides the place. Whatever the fields held before, typed or
+  // from an earlier pin, belongs to the old location, so every field is
+  // replaced, and emptied where the lookup found nothing (e.g. at sea).
+  // The user can still edit the fields after the pin.
+  function fillPlace(place: Place | null) {
+    const found: Record<PlaceField, string> = {
+      city: place?.city ?? '',
+      state: place?.state ?? '',
+      country: (place?.country && countryNameFromCode(place.country)) ?? '',
+    }
+    for (const field of placeFields) {
+      if (values[field] !== found[field]) updateValue(field, found[field])
+    }
+  }
+
+  const lookup = useReverseGeocode(fillPlace)
+
+  // Only map clicks look up the place. Typed coordinates would send a
+  // request for every keystroke.
+  function updatePosition(position: [number, number]) {
+    const [latitude, longitude] = position
     updateValue('latitude', latitude.toFixed(6))
     updateValue('longitude', longitude.toFixed(6))
+    void lookup.lookUp(position)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -140,7 +206,10 @@ function SubmitSightingPage() {
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) {
+    // The form shows country names, but the database stores codes.
+    // validate() has already reported a name that has no code.
+    const country = countryCodeFromName(values.country)
+    if (Object.keys(nextErrors).length > 0 || country === null) {
       focusFirstError.current = true
       return
     }
@@ -156,8 +225,10 @@ function SubmitSightingPage() {
             // the format the API stores.
             datetime: values.datetime,
             city: values.city.trim(),
-            state: values.state.trim() || null,
-            country: values.country.trim(),
+            // A state typed before switching to another country is hidden,
+            // so it isn't sent either.
+            state: isUnitedStates ? values.state.trim() || null : null,
+            country,
             shape: values.shape,
             durationSeconds: Number(values.durationSeconds),
             comments: values.comments.trim(),
@@ -201,6 +272,7 @@ function SubmitSightingPage() {
             type="button"
             onClick={() => {
               setValues(initialValues)
+              lookup.reset()
               focusHeading.current = true
               setSubmittedId(undefined)
             }}
@@ -272,23 +344,16 @@ function SubmitSightingPage() {
         </div>
         <div className="submit-sighting__row">
           <div className="submit-sighting__field">
-            <label htmlFor="sighting-state">State or region</label>
-            <input
-              id="sighting-state"
-              type="text"
-              maxLength={255}
-              value={values.state}
-              onChange={(event) => updateValue('state', event.target.value)}
-            />
-          </div>
-          <div className="submit-sighting__field">
             <label htmlFor="sighting-country">
-              Country code <span aria-hidden="true">*</span>
+              Country <span aria-hidden="true">*</span>
             </label>
+            {/* The datalist suggests names as the user types. The browser's
+                own autocomplete is off so its history doesn't crowd them. */}
             <input
               id="sighting-country"
               type="text"
-              maxLength={2}
+              list="sighting-country-options"
+              autoComplete="off"
               value={values.country}
               onChange={(event) => updateValue('country', event.target.value)}
               aria-invalid={Boolean(errors.country)}
@@ -297,12 +362,31 @@ function SubmitSightingPage() {
               }
               required
             />
+            <datalist id="sighting-country-options">
+              {countries.map(({ code, name }) => (
+                <option key={code} value={name} />
+              ))}
+            </datalist>
             {errors.country && (
               <p className="submit-sighting__error" id="sighting-country-error">
                 {errors.country}
               </p>
             )}
           </div>
+          {/* After the country in the page order, so it appears where the
+              keyboard focus goes next once "United States" is chosen. */}
+          {isUnitedStates && (
+            <div className="submit-sighting__field">
+              <label htmlFor="sighting-state">State</label>
+              <input
+                id="sighting-state"
+                type="text"
+                maxLength={255}
+                value={values.state}
+                onChange={(event) => updateValue('state', event.target.value)}
+              />
+            </div>
+          )}
         </div>
         <div className="submit-sighting__row">
           <div className="submit-sighting__field">
@@ -314,29 +398,30 @@ function SubmitSightingPage() {
               value={values.shape}
               onChange={(event) => updateValue('shape', event.target.value)}
               aria-invalid={Boolean(errors.shape)}
+              aria-busy={shapesLoading}
+              disabled={shapesLoading}
               aria-describedby={
-                errors.shape ? 'sighting-shape-error' : undefined
+                [
+                  errors.shape && 'sighting-shape-error',
+                  shapesUnavailable && 'sighting-shape-status',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               }
               required
             >
               <option value="">Select a shape</option>
-              {[
-                'circle',
-                'cylinder',
-                'disk',
-                'fireball',
-                'formation',
-                'light',
-                'rectangle',
-                'sphere',
-                'triangle',
-                'other',
-              ].map((shape) => (
+              {shapes.map((shape) => (
                 <option key={shape} value={shape}>
                   {shape}
                 </option>
               ))}
             </select>
+            {shapesUnavailable && (
+              <p id="sighting-shape-status" role="status">
+                Could not load shapes. Showing default shapes instead.
+              </p>
+            )}
             {errors.shape && (
               <p className="submit-sighting__error" id="sighting-shape-error">
                 {errors.shape}
@@ -432,7 +517,8 @@ function SubmitSightingPage() {
           <div>
             <h2>Where did it happen?</h2>
             <p>
-              Click the map to place the marker, or enter coordinates above.
+              Click the map to place the marker and fill in the city and
+              country, or enter coordinates above.
             </p>
           </div>
           <LocationPicker
@@ -443,6 +529,20 @@ function SubmitSightingPage() {
             }
             onPositionChange={updatePosition}
           />
+          {/* Always rendered, so screen readers announce changes to it. */}
+          <p
+            className={`submit-sighting__lookup${lookup.status === 'failed' ? ' submit-sighting__lookup--failed' : ''}`}
+            role="status"
+          >
+            {lookup.status === 'loading' && 'Looking up the place…'}
+            {lookup.status === 'failed' &&
+              "Couldn't find the place. Fill in the fields manually."}
+          </p>
+          <p className="submit-sighting__attribution">
+            Place names from{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>{' '}
+            via Nominatim.
+          </p>
         </div>
         <div className="submit-sighting__field">
           <label htmlFor="sighting-comments">

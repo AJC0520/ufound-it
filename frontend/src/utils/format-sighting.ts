@@ -34,3 +34,18 @@ export function formatLocation(sighting: UfoSighting) {
 export function formatShape(shape: string | null) {
   return shape ?? 'Unknown'
 }
+
+/**
+ * Formats a position as e.g. "59.9139° N, 10.7522° E". Four decimals is
+ * about 11 m, finer than the dataset, which places sightings by city.
+ */
+export function formatCoordinates(
+  latitude: number | null,
+  longitude: number | null,
+) {
+  if (latitude === null || longitude === null) return 'Unknown'
+
+  const latitudeText = `${Math.abs(latitude).toFixed(4)}° ${latitude < 0 ? 'S' : 'N'}`
+  const longitudeText = `${Math.abs(longitude).toFixed(4)}° ${longitude < 0 ? 'W' : 'E'}`
+  return `${latitudeText}, ${longitudeText}`
+}

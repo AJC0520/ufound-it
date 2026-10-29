@@ -97,9 +97,11 @@ so Vite forwards requests to the correct backend port.
 | `npm run lint`         | ESLint for the frontend and the backend.                   |
 | `npm run format:check` | Prettier check for the whole repository.                   |
 | `npm run test`         | Frontend and backend tests. No backend or database needed. |
+| `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
 
 The API tests that run against the real database are described in
-[AGENTS.md](AGENTS.md#commands).
+[AGENTS.md](AGENTS.md#commands). Before the first `npm run test:e2e`, install
+the browser it uses with `npx -w frontend playwright install chromium`.
 
 ### Starting the backend on the VM
 
@@ -189,11 +191,10 @@ or refreshes.
 **Adding sightings.** Users can report their own sightings with a form that
 includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
-dataset.
+dataset, with a "User submitted" label in the list and on its detail page.
 
-**Not done yet.** The API can filter by shape, country, state and date range,
-but the interface has no filter controls yet. End-to-end tests are also still
-missing.
+**Not done yet.** The end-to-end tests run locally with `npm run test:e2e`,
+but not yet in CI.
 
 ## GraphQL API Design
 
@@ -223,7 +224,9 @@ time, shape, duration and a comment. These are stored permanently in the
 database.
 
 There are no user accounts, so reports are stored without being tied to a
-user. They are marked as user submitted, to tell them apart from the dataset. (You cannot tell this in the frontend yet)
+user. They are marked as user submitted, to tell them apart from the dataset,
+and the interface shows this as a "User submitted" label. The label is text
+rather than only a color or icon, so it is read by screen readers too.
 
 ## Accessibility
 
@@ -267,7 +270,8 @@ is stored in MySQL. The backend and database run directly on the course virtual 
 
 We test components with Vitest and React Testing Library, and the GraphQL API
 with Node's built-in test runner, both against a faked database and against the
-real one. End to end tests are still to come. ESLint and Prettier keep the
+real one. Playwright runs end-to-end tests in a real browser against mocked
+GraphQL and geocoding responses, so they need no backend, database or network. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 

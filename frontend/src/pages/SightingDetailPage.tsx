@@ -2,8 +2,11 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import SightingMap from '../components/SightingMap'
+import UserSubmittedBadge from '../components/UserSubmittedBadge'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSighting } from '../hooks/use-sighting'
 import {
+  formatCoordinates,
   formatDate,
   formatDuration,
   formatLocation,
@@ -46,13 +49,7 @@ function SightingDetailPage() {
     window.scrollTo(0, 0)
   }, [id])
 
-  useEffect(() => {
-    const previousTitle = document.title
-    document.title = `${title} · UFOund it`
-    return () => {
-      document.title = previousTitle
-    }
-  }, [title])
+  useDocumentTitle(title)
 
   const backLink = (
     <Link className="sighting-detail__back" to={backTo}>
@@ -101,9 +98,12 @@ function SightingDetailPage() {
           <>
             <header className="sighting-detail__header">
               <h1>{title}</h1>
-              <time dateTime={sighting.datetime ?? undefined}>
-                {formatDate(sighting.datetime)}
-              </time>
+              <div className="sighting-detail__meta">
+                <time dateTime={sighting.datetime ?? undefined}>
+                  {formatDate(sighting.datetime)}
+                </time>
+                {sighting.userSubmitted && <UserSubmittedBadge />}
+              </div>
             </header>
 
             <SightingMap
@@ -121,6 +121,24 @@ function SightingDetailPage() {
               <div>
                 <dt>Duration</dt>
                 <dd>{formatDuration(sighting.durationSeconds)}</dd>
+              </div>
+              <div>
+                <dt>Reported on</dt>
+                <dd>
+                  {sighting.datePosted ? (
+                    <time dateTime={sighting.datePosted}>
+                      {formatDate(sighting.datePosted)}
+                    </time>
+                  ) : (
+                    'Unknown'
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Coordinates</dt>
+                <dd>
+                  {formatCoordinates(sighting.latitude, sighting.longitude)}
+                </dd>
               </div>
             </dl>
 

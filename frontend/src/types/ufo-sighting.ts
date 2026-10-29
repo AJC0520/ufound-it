@@ -1,7 +1,7 @@
 /**
  * A single UFO sighting report, matching `Sighting` in the GraphQL schema.
- * Every field but `id` can be null because imported NUFORC rows are
- * incomplete, e.g. about 1,900 have no shape.
+ * Every field but `id` and `userSubmitted` can be null because imported
+ * NUFORC rows are incomplete, e.g. about 1,900 have no shape.
  */
 export interface UfoSighting {
   id: string
@@ -20,6 +20,8 @@ export interface UfoSighting {
   datePosted: string | null
   latitude: number | null
   longitude: number | null
+  /** True if a user reported it through the app, false if it is from NUFORC. */
+  userSubmitted: boolean
 }
 
 // Kept as a runtime list so values read from the URL can be validated.

@@ -1,7 +1,8 @@
 import { ApolloClient, ApolloLink } from '@apollo/client'
 import { ApolloProvider } from '@apollo/client/react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useLocation } from 'react-router'
 import { delay, of, throwError } from 'rxjs'
 import { describe, expect, it, vi } from 'vitest'
 import { mockSightings } from './mock-sightings'
@@ -27,24 +28,58 @@ vi.mock('../components/SightingMap', () => ({
  */
 const FAKE_PAGE_SIZE = 5
 
+function CurrentUrl() {
+  return <output aria-label="Current URL">{useLocation().search}</output>
+}
+
 function renderSearchPage(
   initialEntry = '/',
   {
     failRequest,
+    failOptions = false,
     latencyMs = 0,
-  }: { failRequest?: number; latencyMs?: number } = {},
+  }: { failRequest?: number; failOptions?: boolean; latencyMs?: number } = {},
 ) {
   const requests: SightingsQueryVariables[] = []
+  let optionRequests = 0
   const link = new ApolloLink((operation) => {
+    if (operation.operationName === 'FilterOptions') {
+      optionRequests += 1
+      if (failOptions && optionRequests === 1) {
+        return throwError(() => new Error('Options unavailable'))
+      }
+      return of({
+        data: {
+          shapes: [
+            ...new Set(
+              mockSightings.map((sighting) => sighting.shape).filter(Boolean),
+            ),
+          ].sort(),
+          countries: [
+            ...new Set(
+              mockSightings.map((sighting) => sighting.country).filter(Boolean),
+            ),
+          ].sort(),
+        },
+      }).pipe(delay(latencyMs))
+    }
     const variables: SightingsQueryVariables = operation.variables
     requests.push(variables)
     if (requests.length === failRequest) {
       return throwError(() => new Error('Network error'))
     }
     const search = (variables.search ?? '').toLowerCase()
-    const matches = mockSightings.filter(
-      (sighting) => !search || sighting.city?.toLowerCase().includes(search),
-    )
+    const filter = variables.filter
+    const matches = mockSightings.filter((sighting) => {
+      const date = sighting.datetime?.slice(0, 10)
+      return (
+        (!search || sighting.city?.toLowerCase().includes(search)) &&
+        (!filter?.shape || sighting.shape === filter.shape) &&
+        (!filter?.country || sighting.country === filter.country) &&
+        (!filter?.dateFrom || (date && date >= filter.dateFrom)) &&
+        (!filter?.dateTo || (date && date <= filter.dateTo))
+      )
+    })
     const offset = Number(variables.after ?? 0)
     const page = matches.slice(offset, offset + FAKE_PAGE_SIZE)
     const edges = page.map((node, i) => ({
@@ -73,6 +108,7 @@ function renderSearchPage(
     <ApolloProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <SearchPage />
+        <CurrentUrl />
       </MemoryRouter>
     </ApolloProvider>,
   )
@@ -82,6 +118,144 @@ function renderSearchPage(
 const DEBOUNCE_MS = 300
 
 describe('SearchPage', () => {
+  it('restores all labeled filters from the URL and displays country names', async () => {
+    const requests = renderSearchPage(
+      '/?q=london&sort=city-asc&shape=disk&country=gb&from=2010-01-22&to=2010-01-22',
+    )
+    expect(
+      await screen.findByRole('option', { name: 'United Kingdom' }),
+    ).toHaveValue('gb')
+    expect(screen.getByLabelText('Shape')).toHaveValue('disk')
+    expect(screen.getByLabelText('Country')).toHaveValue('gb')
+    expect(screen.getByLabelText('From')).toHaveValue('2010-01-22')
+    expect(screen.getByLabelText('To')).toHaveValue('2010-01-22')
+    expect(screen.getByText(/Active filters:/)).toHaveTextContent(
+      'Country: United Kingdom',
+    )
+    expect(await screen.findByText('1 result')).toBeInTheDocument()
+    expect(requests[0]).toEqual({
+      search: 'london',
+      sort: 'CITY_ASC',
+      first: 20,
+      filter: {
+        shape: 'disk',
+        country: 'gb',
+        dateFrom: '2010-01-22',
+        dateTo: '2010-01-22',
+      },
+    })
+  })
+
+  it('updates the URL and query from every filter control', async () => {
+    const requests = renderSearchPage()
+    await screen.findByRole('option', { name: 'Norway' })
+    for (const [label, value] of [
+      ['Shape', 'light'],
+      ['Country', 'no'],
+      ['From', '2008-01-01'],
+      ['To', '2008-12-31'],
+    ]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    }
+    expect(await screen.findByText('1 result')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(requests.at(-1)?.filter).toEqual({
+        shape: 'light',
+        country: 'no',
+        dateFrom: '2008-01-01',
+        dateTo: '2008-12-31',
+      }),
+    )
+    const params = new URLSearchParams(
+      screen.getByLabelText('Current URL').textContent ?? '',
+    )
+    expect(Object.fromEntries(params)).toEqual({
+      shape: 'light',
+      country: 'no',
+      from: '2008-01-01',
+      to: '2008-12-31',
+    })
+    expect(screen.getByLabelText('From')).toHaveAttribute('max', '2008-12-31')
+    expect(screen.getByLabelText('To')).toHaveAttribute('min', '2008-01-01')
+  })
+
+  it('clears only filters using the keyboard and preserves search and sort', async () => {
+    const user = userEvent.setup()
+    const requests = renderSearchPage(
+      '/?q=oslo&sort=city-asc&country=no&shape=light&from=2008-01-01&to=2008-12-31',
+    )
+    await screen.findByText('1 result')
+    screen.getByLabelText('Shape').focus()
+    await user.tab()
+    expect(screen.getByLabelText('Country')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByLabelText('From')).toHaveFocus()
+    const clear = screen.getByRole('button', { name: 'Clear filters' })
+    clear.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(requests.at(-1)).toEqual({
+        search: 'oslo',
+        sort: 'CITY_ASC',
+        first: 20,
+      }),
+    )
+    expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+      '?q=oslo&sort=city-asc',
+    )
+    expect(screen.queryByText(/Active filters:/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Shape')).toHaveValue('')
+  })
+
+  it('keeps filters on load more and separates filtered pages in the cache', async () => {
+    const requests = renderSearchPage('/?country=us&sort=date-asc')
+    await screen.findByText('Showing 5 of 6 results')
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    await screen.findByText('6 results')
+    expect(requests.at(-1)).toEqual({
+      sort: 'DATE_ASC',
+      first: 20,
+      filter: { country: 'us' },
+      after: '5',
+    })
+    fireEvent.change(screen.getByLabelText('Country'), {
+      target: { value: 'no' },
+    })
+    await screen.findByText('4 results')
+    expect(requests.at(-1)).not.toHaveProperty('after')
+    fireEvent.change(screen.getByLabelText('Country'), {
+      target: { value: 'us' },
+    })
+    await screen.findByText('6 results')
+    expect(requests).toHaveLength(3)
+  })
+
+  it('mentions filters when they exclude every sighting', async () => {
+    renderSearchPage('/?shape=disk&country=no')
+    expect(
+      await screen.findByText(/No sightings match your search and filters/),
+    ).toBeInTheDocument()
+  })
+
+  it('can retry failed filter options without losing the results or URL filters', async () => {
+    renderSearchPage('/?country=no', { failOptions: true })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load filter options',
+    )
+    expect(await screen.findByText('4 results')).toBeInTheDocument()
+    expect(screen.getByLabelText('Country')).toHaveValue('no')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry filter options' }),
+    )
+    expect(
+      await screen.findByRole('option', { name: 'United States' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+      '?country=no',
+    )
+  })
+
   it('requests the search from the URL with the API sort name', async () => {
     const requests = renderSearchPage('/?q=oslo')
 
@@ -90,6 +264,16 @@ describe('SearchPage', () => {
       await screen.findByRole('link', { name: 'Oslo, NO' }),
     ).toBeInTheDocument()
     expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 20 }])
+  })
+
+  it('names the search in the page title', () => {
+    renderSearchPage('/?q=oslo')
+    expect(document.title).toBe('Sightings matching “oslo” · UFOund it')
+  })
+
+  it('uses a plain page title without a search', () => {
+    renderSearchPage()
+    expect(document.title).toBe('Sightings · UFOund it')
   })
 
   it('sends one request after typing stops, not one per keystroke', async () => {

@@ -10,16 +10,16 @@
 
 ## Tech stack
 
-| Area                 | Choice                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| Runtime              | Node.js 22 or newer (`engines` in package.json)                                       |
-| Frontend             | React, TypeScript, Vite, React Router                                                 |
-| API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                            |
-| GraphQL client       | Apollo Client                                                                         |
-| Database             | MySQL, run directly on the VM                                                         |
-| Testing              | Vitest + React Testing Library (components), API tests with node --test, e2e tool TBD |
-| Linting / formatting | ESLint, Prettier                                                                      |
-| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)                          |
+| Area                 | Choice                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| Runtime              | Node.js 22 or newer (`engines` in package.json)                                           |
+| Frontend             | React, TypeScript, Vite, React Router                                                     |
+| API                  | GraphQL (custom backend, Node + TypeScript, Apollo Server)                                |
+| GraphQL client       | Apollo Client                                                                             |
+| Database             | MySQL, run directly on the VM                                                             |
+| Testing              | Vitest + React Testing Library (components), API tests with node --test, Playwright (e2e) |
+| Linting / formatting | ESLint, Prettier                                                                          |
+| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)                              |
 
 ## Commands
 
@@ -71,8 +71,12 @@ cd backend && npx tsx --env-file=.env --test src/schema.db.test.ts
 # Re-run frontend tests on every file change while developing
 npm run test:watch
 
-# Run end-to-end tests
-# TODO: e2e tool not chosen yet
+# Run end-to-end tests (Playwright). Starts the Vite dev server itself.
+# GraphQL is mocked in the browser with the fixtures in
+# frontend/src/tests/mock-sightings.ts, and the map's place lookup
+# (Nominatim) is mocked too, so no backend, database or network is needed.
+# Install the browser once first: npx -w frontend playwright install chromium
+npm run test:e2e
 ```
 
 ## Folder structure
@@ -87,6 +91,7 @@ frontend/
     types/        Shared TypeScript types
     tests/        Vitest tests and the mock sightings they use as fixtures
     graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
+  e2e/            Playwright tests and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)
