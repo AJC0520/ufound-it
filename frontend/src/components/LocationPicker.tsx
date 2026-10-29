@@ -1,6 +1,7 @@
 import L from 'leaflet'
 import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
+import MapLabel from './MapLabel'
 import './LocationPicker.css'
 
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
@@ -32,10 +33,7 @@ function MapClickHandler({
 
 function LocationPicker({ position, onPositionChange }: LocationPickerProps) {
   return (
-    <div
-      className="location-picker"
-      aria-label="Choose sighting location on map"
-    >
+    <div className="location-picker">
       <MapContainer
         center={[20, 0]}
         zoom={2}
@@ -47,8 +45,17 @@ function LocationPicker({ position, onPositionChange }: LocationPickerProps) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <MapLabel label="Choose sighting location on map" />
         <MapClickHandler onPositionChange={onPositionChange} />
-        {position && <Marker position={position} icon={marker} />}
+        {/* Clicking the marker does nothing, so it is not made a button. */}
+        {position && (
+          <Marker
+            position={position}
+            icon={marker}
+            alt="Selected location"
+            keyboard={false}
+          />
+        )}
       </MapContainer>
     </div>
   )

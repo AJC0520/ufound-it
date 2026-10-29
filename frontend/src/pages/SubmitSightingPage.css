@@ -88,18 +88,18 @@
 .submit-sighting button:focus-visible,
 .submit-sighting__button:focus-visible,
 .submit-sighting__back:focus-visible {
-  outline: 3px solid var(--accent-border);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 
 .submit-sighting__field [aria-invalid='true'] {
-  border-color: #b42318;
+  border-color: var(--error);
 }
 
 .submit-sighting__error,
 .submit-sighting__summary {
   margin: 0;
-  color: #b42318;
+  color: var(--error);
   font-size: 0.9em;
 }
 
@@ -113,11 +113,17 @@
   border: 0;
   border-radius: 4px;
   padding: 11px 18px;
-  color: #fff;
+  /* White text fails on the dark theme's lighter accent, while the page
+     background passes on both (4.9:1 light, 6.8:1 dark). */
+  color: var(--bg);
   background: var(--accent);
   font: inherit;
   cursor: pointer;
   text-decoration: none;
+}
+
+.submit-sighting__button[aria-disabled='true'] {
+  cursor: progress;
 }
 
 .submit-sighting__actions {

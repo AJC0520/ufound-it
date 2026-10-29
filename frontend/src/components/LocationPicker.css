@@ -10,6 +10,13 @@
   width: 100%;
 }
 
+/* The wrapper clips the map's own outline, and Leaflet's tile panes cover
+   an outline drawn inside it, so the wrapper shows the focus ring. */
+.location-picker:has(.leaflet-container:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 640px) {
   .location-picker {
     height: 280px;

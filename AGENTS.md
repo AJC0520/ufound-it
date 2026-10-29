@@ -84,14 +84,14 @@ npm run test:e2e
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker)
+    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker, MapLabel)
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
     hooks/        Custom hooks (debounce, sighting search, single sighting)
     utils/        Pure helpers (formatting)
     types/        Shared TypeScript types
     tests/        Vitest tests and the mock sightings they use as fixtures
     graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
-  e2e/            Playwright tests and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
+  e2e/            Playwright tests, axe accessibility checks (accessibility.spec.ts) and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)

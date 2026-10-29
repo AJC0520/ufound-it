@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useInView } from '../hooks/use-in-view'
 import type { UfoSighting } from '../types/ufo-sighting'
@@ -72,6 +72,9 @@ function SightingList({
   onLoadMore,
 }: SightingListProps) {
   const location = useLocation()
+  const listRef = useRef<HTMLUListElement>(null)
+  // Index of the first sighting a pending "load more" will add.
+  const firstNewIndex = useRef<number | null>(null)
   // Nothing to show yet, as opposed to refreshing results already shown.
   const initialLoad = loading && sightings.length === 0
 
@@ -85,6 +88,18 @@ function SightingList({
       : total
   if (error) summary = ''
   else if (initialLoad) summary = 'Loading…'
+
+  // Moves focus to the first new result once the next page arrives, so
+  // keyboard users continue where the new results start. On the last page
+  // the button is removed, which would otherwise drop focus to the body.
+  useEffect(() => {
+    const index = firstNewIndex.current
+    if (index === null || sightings.length <= index) return
+    firstNewIndex.current = null
+    listRef.current
+      ?.querySelectorAll<HTMLAnchorElement>('.sighting-list__topline a')
+      [index]?.focus()
+  }, [sightings.length])
 
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
@@ -114,7 +129,7 @@ function SightingList({
       ) : (
         // aria-busy tells screen readers the list is about to change, and
         // dims it visually while a new search loads.
-        <ul className="sighting-list" aria-busy={loading}>
+        <ul className="sighting-list" aria-busy={loading} ref={listRef}>
           {sightings.map((sighting) => (
             <li className="sighting-list__item" key={sighting.id}>
               <ListItemMap sighting={sighting} />
@@ -164,7 +179,10 @@ function SightingList({
             type="button"
             className="sighting-results__button"
             aria-disabled={loadingMore}
-            onClick={onLoadMore}
+            onClick={() => {
+              firstNewIndex.current = sightings.length
+              onLoadMore()
+            }}
           >
             {loadingMore
               ? 'Loading…'
