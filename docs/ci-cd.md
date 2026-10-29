@@ -29,15 +29,16 @@ The workflow has one job, `checks`. It runs on our
 | Step                          | What it checks                                                                                                                            |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `actions/checkout`            | Fetches the code.                                                                                                                         |
-| `actions/setup-node`          | Installs Node.js 22 and caches npm downloads.                                                                                             |
-| `npm ci`                      | Installs exactly the versions in `package-lock.json`.                                                                                     |
-| `npm run lint`                | ESLint for the frontend and the backend.                                                                                                  |
-| `npm run format:check`        | Prettier formatting for the whole repository.                                                                                             |
+| `actions/setup-node`          | Installs Node.js 22. Kept in the runner's tool cache, so it is not downloaded again.                                                      |
+| `npm ci --prefer-offline`     | Installs exactly the versions in `package-lock.json`, from npm's download cache (`~/.npm`) on the VM when it has them.                    |
+| Lint                          | ESLint for the frontend and the backend. Only files that changed since the last run are checked again (cache in `~/.cache/ufound-it-ci`). |
+| Check formatting              | Prettier formatting for the whole repository, with a cache like the lint step.                                                            |
 | `npm test`                    | Frontend (Vitest) and backend (node --test) tests.                                                                                        |
 | `npm run build`               | Type-checks and builds the frontend and the backend.                                                                                      |
 | Install Playwright's Chromium | Downloads the browser for the e2e tests. Kept between runs, so only downloaded again when Playwright is upgraded.                         |
 | End-to-end tests              | `npm run test:e2e`: Playwright in Chromium, with GraphQL mocked. Includes the axe accessibility checks.                                   |
 | Upload the e2e report         | Only when the e2e tests fail. The report is under _Artifacts_ on the run's page, with a screenshot of each failure. Deleted after 7 days. |
+| Upload the build for deploy   | Only on `main`. Hands the tested build to the `deploy` job. Deleted after a day.                                                          |
 
 ### The self-hosted runner
 
@@ -55,7 +56,12 @@ queued instead of failing. Check that the VM is on, then run
 `sudo ./svc.sh status` in `~/actions-runner`.
 
 **Good to know.** Node.js is not preinstalled on the runner, which is why the
-workflow uses `actions/setup-node`. Old builds pile up in
+workflow uses `actions/setup-node`. The runner keeps its files between runs,
+so the workflow reuses them instead of GitHub's cache: npm's download cache
+(`~/.npm`), Playwright's Chromium (`~/.cache/ms-playwright`) and the ESLint
+and Prettier caches (`~/.cache/ufound-it-ci`). Each can be deleted at any
+time; the next run is just slower. Checkout deletes ignored files and `npm ci`
+deletes `node_modules`, so caches inside the work folder would not survive. Old builds pile up in
 `~/actions-runner/_work`, so clear it if the disk fills up. Chromium's system
 libraries must be installed once by hand, see
 [One-time setup on the VM](#one-time-setup-on-the-vm).
@@ -83,19 +89,20 @@ run, and also dismisses existing approvals.
 ## Continuous deployment
 
 After `checks` passes on a push to `main`, a second job, `deploy`, deploys to
-the VM. Pull requests only run `checks`. The deploy job starts from a fresh
-checkout, so it installs and builds again before deploying.
+the VM. Pull requests only run `checks`. The deploy job deploys the files
+`checks` built and tested, passed on as an artifact, so it does not install or
+build again.
 
 `deploy` belongs to the GitHub environment `production`. GitHub lists every
 deploy under _Deployments_ on the repository page, with the commit that is live
 and a link to the site.
 
-| Step                      | What it does                                                                                                                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm ci`, `npm run build` | Installs and builds again, because the job starts from a fresh checkout.                                                                                                                           |
-| Deploy frontend           | Replaces the contents of `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                                                           |
-| Deploy backend            | Copies `backend/dist` to `/srv/ufound-it`, installs the backend's production dependencies there, copies the Node binary CI used, and restarts the service.                                         |
-| Check the deployed site   | Calls `health` through Apache, then a real `sightings` query, then loads the start page. `health` does not touch the database, so only the second query catches a database that cannot be reached. |
+| Step                        | What it does                                                                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actions/download-artifact` | Gets the build from `checks` into the runner's temp folder, which is emptied before every job.                                                                                                     |
+| Deploy frontend             | Replaces the contents of `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                                                           |
+| Deploy backend              | Copies `backend/dist` to `/srv/ufound-it`, installs the backend's production dependencies there, copies the Node binary CI used, and restarts the service.                                         |
+| Check the deployed site     | Calls `health` through Apache, then a real `sightings` query, then loads the start page. `health` does not touch the database, so only the second query catches a database that cannot be reached. |
 
 The backend runs from `/srv/ufound-it` and not from the runner's work folder,
 because the next CI run, including one for a pull request, wipes that folder.
@@ -215,6 +222,8 @@ does not deploy the broken code again.
    click _Re-run all jobs_.
 3. A re-run builds and deploys the commit of the original run, not the latest
    `main`. When the `deploy` job is green, the old version is live again.
+   Re-run **all** jobs, not just `deploy`: the build it deploys is deleted
+   after a day, and only a new `checks` run makes it again.
 
 This only works for deploys from run #73 onward. Earlier runs (listed as `CI`)
 have no `deploy` job and no `production` deployment, and runs before #70 did
