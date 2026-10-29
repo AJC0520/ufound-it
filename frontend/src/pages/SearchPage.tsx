@@ -3,6 +3,7 @@ import SearchFilters from '../components/SearchFilters'
 import SightingList from '../components/SightingList'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingSearch } from '../hooks/use-sighting-search'
+import './SearchPage.css'
 
 function SearchPage() {
   const {
@@ -32,17 +33,19 @@ function SearchPage() {
 
   return (
     <>
-      <SearchBar
-        query={query}
-        onQueryChange={setQuery}
-        sort={sort}
-        onSortChange={setSort}
-      />
-      <SearchFilters
-        filters={filters}
-        onChange={setFilter}
-        onClear={clearFilters}
-      />
+      <div className="search-page__controls">
+        <SearchBar
+          query={query}
+          onQueryChange={setQuery}
+          sort={sort}
+          onSortChange={setSort}
+        />
+        <SearchFilters
+          filters={filters}
+          onChange={setFilter}
+          onClear={clearFilters}
+        />
+      </div>
       <SightingList
         sightings={results}
         totalCount={totalCount}

@@ -38,7 +38,9 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
   await country.selectOption({ label: 'Norway' })
   await expect(page).toHaveURL(/[?&]country=no/)
   await expect(page.getByText('Showing 2 of 3 results')).toBeVisible()
-  await expect(page.getByText('Active filters: Country: Norway')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Remove Country: Norway' }),
+  ).toBeVisible()
 
   await sort.selectOption({ label: 'Oldest first' })
   await expect(page).toHaveURL(/[?&]sort=date-asc/)

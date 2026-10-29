@@ -96,55 +96,67 @@ function SightingDetailPage() {
           </>
         ) : (
           <>
-            <header className="sighting-detail__header">
-              <h1>{title}</h1>
-              <div className="sighting-detail__meta">
-                <time dateTime={sighting.datetime ?? undefined}>
-                  {formatDate(sighting.datetime)}
-                </time>
-                {sighting.userSubmitted && <UserSubmittedBadge />}
-              </div>
-            </header>
-
-            <SightingMap
-              sighting={sighting}
-              interactive
-              zoom={11}
-              className="sighting-detail__map"
-            />
-
-            <dl className="sighting-detail__facts">
-              <div>
-                <dt>Shape</dt>
-                <dd>{formatShape(sighting.shape)}</dd>
-              </div>
-              <div>
-                <dt>Duration</dt>
-                <dd>{formatDuration(sighting.durationSeconds)}</dd>
-              </div>
-              <div>
-                <dt>Reported on</dt>
-                <dd>
-                  {sighting.datePosted ? (
-                    <time dateTime={sighting.datePosted}>
-                      {formatDate(sighting.datePosted)}
+            {/* Text on the left and the map on the right on wide screens,
+                so all of one sighting fits in view. Stacked on phones. */}
+            <div className="sighting-detail__layout">
+              <div className="sighting-detail__text">
+                <header className="sighting-detail__header">
+                  <h1>{title}</h1>
+                  <div className="sighting-detail__meta">
+                    <time dateTime={sighting.datetime ?? undefined}>
+                      {formatDate(sighting.datetime)}
                     </time>
-                  ) : (
-                    'Unknown'
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Coordinates</dt>
-                <dd>
-                  {formatCoordinates(sighting.latitude, sighting.longitude)}
-                </dd>
-              </div>
-            </dl>
+                    {sighting.userSubmitted && <UserSubmittedBadge />}
+                  </div>
+                </header>
 
-            {sighting.comments && (
-              <p className="sighting-detail__comments">{sighting.comments}</p>
-            )}
+                {sighting.comments && (
+                  <section
+                    className="sighting-detail__report"
+                    aria-labelledby="witness-report"
+                  >
+                    <h2 id="witness-report">Witness report</h2>
+                    <p>{sighting.comments}</p>
+                  </section>
+                )}
+
+                <dl className="sighting-detail__facts">
+                  <div>
+                    <dt>Shape</dt>
+                    <dd>{formatShape(sighting.shape)}</dd>
+                  </div>
+                  <div>
+                    <dt>Duration</dt>
+                    <dd>{formatDuration(sighting.durationSeconds)}</dd>
+                  </div>
+                  <div>
+                    <dt>Reported on</dt>
+                    <dd>
+                      {sighting.datePosted ? (
+                        <time dateTime={sighting.datePosted}>
+                          {formatDate(sighting.datePosted)}
+                        </time>
+                      ) : (
+                        'Unknown'
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Coordinates</dt>
+                    <dd>
+                      {formatCoordinates(sighting.latitude, sighting.longitude)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <SightingMap
+                sighting={sighting}
+                interactive
+                zoom={11}
+                className="sighting-detail__map"
+              />
+            </div>
           </>
         )}
       </article>
