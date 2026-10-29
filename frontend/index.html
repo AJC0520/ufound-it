@@ -9,6 +9,18 @@
       content="Explore about 80,000 reported UFO sightings. Search by place, shape or description, see each sighting on a map, and report your own."
     />
     <title>UFOund it</title>
+    <script>
+      // Applies a saved theme before the page is drawn, so a reload doesn't
+      // flash the other one first. src/hooks/use-theme.ts saves it.
+      try {
+        const theme = localStorage.getItem('theme')
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme
+        }
+      } catch {
+        // Storage is blocked. The page follows the system setting.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
