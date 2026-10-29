@@ -29,22 +29,76 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # No `cache: npm`. The runner is our own VM, so npm's download cache
+      # (~/.npm) is still on disk from the last run. Saving it to GitHub's
+      # cache too would only upload and download it again every run.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       # npm ci installs exactly what package-lock.json says, so CI matches
-      # what we run locally.
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
+      # what we run locally. --prefer-offline takes packages from ~/.npm
+      # without asking the registry first. The lock file's hashes still
+      # check them.
+      - run: npm ci --prefer-offline
+
+      # Checkout deletes ignored files and npm ci deletes node_modules, so
+      # the caches live in the runner's home folder instead. They compare
+      # file contents, since checkout changes modification times, and only
+      # changed files are checked again.
+      - name: Lint
+        run: npm run lint --workspaces -- --cache --cache-strategy content --cache-location ~/.cache/ufound-it-ci/eslint/
+      - name: Check formatting
+        run: npm run format:check -- --cache --cache-strategy content --cache-location ~/.cache/ufound-it-ci/prettier
+
       - run: npm test
       - run: npm run build
 
+      # Chromium only, the one browser the tests use. It stays in the
+      # runner's ~/.cache/ms-playwright between runs, so it is only
+      # downloaded again when Playwright is upgraded. Its system libraries
+      # are installed once by hand, since the runner has no sudo (see
+      # docs/ci-cd.md).
+      - name: Install Playwright's Chromium
+        run: npx -w frontend playwright install chromium
+
+      - name: End-to-end tests
+        id: e2e
+        run: npm run test:e2e
+
+      # The report shows each failed test with a screenshot, and a trace
+      # for retried ones. Only uploaded when the e2e tests fail, and deleted
+      # after a week. upload-artifact@v4 does not work on GitHub Enterprise
+      # Server, which the school's server is, so this uses v3.
+      - name: Upload the e2e report
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+      # Hands the build that passed every check to the deploy job, so it is
+      # not installed and built a second time. Only on main, since pull
+      # requests are not deployed, and deleted after a day.
+      - name: Upload the build for deploy
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v3
+        with:
+          name: build
+          path: |
+            frontend/dist/
+            backend/dist/
+            package.json
+            package-lock.json
+            frontend/package.json
+            backend/package.json
+          retention-days: 1
+
   # A separate job so it can belong to the "production" environment, which
   # makes GitHub list each deploy, which commit is live, and the site URL.
-  # A new job starts from a fresh checkout, so it installs and builds again.
+  # It deploys the files that `checks` built and tested, so it needs no
+  # checkout, install or build of its own.
   deploy:
     needs: checks
     if: github.event_name == 'push'
@@ -53,22 +107,27 @@ jobs:
       name: production
       url: http://your-vm.example.com/project2/
     steps:
-      - uses: actions/checkout@v4
+      # The runner's temp folder is emptied before every job, so no files
+      # from an earlier build can end up on the site.
+      - uses: actions/download-artifact@v3
+        with:
+          name: build
+          path: ${{ runner.temp }}/build
 
+      # Still needed: for npm ci in the app folder, and the service runs this
+      # Node.js binary.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-
-      - run: npm ci
-      - run: npm run build
 
       - name: Deploy frontend
+        working-directory: ${{ runner.temp }}/build
         run: |
           find "$WEB_DIR" -mindepth 1 -delete
           cp -r frontend/dist/. "$WEB_DIR"/
 
       - name: Deploy backend
+        working-directory: ${{ runner.temp }}/build
         run: |
           # npm ci needs the workspace layout, so both package.json files are
           # copied even though only the backend runs here. backend/.env is
@@ -79,7 +138,7 @@ jobs:
           cp frontend/package.json "$APP_DIR/frontend/"
           rm -rf "$APP_DIR/backend/dist"
           cp -r backend/dist "$APP_DIR/backend/"
-          (cd "$APP_DIR" && npm ci --omit=dev --workspace backend)
+          (cd "$APP_DIR" && npm ci --prefer-offline --omit=dev --workspace backend)
 
           # Node is only installed in the runner's tool cache, so the service
           # gets its own copy of the same version CI tested with. Renaming
