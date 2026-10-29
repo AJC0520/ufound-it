@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SightingList from '../components/SightingList'
+import { formatLocation } from '../utils/format-sighting'
 import { mockSightings } from './mock-sightings'
 
 vi.mock('../components/SightingMap', () => ({
@@ -16,7 +17,7 @@ function renderList(props: Partial<Props> = {}) {
   const sightings = props.sightings ?? [mockSightings[0]]
   const onRetry = vi.fn()
   const onLoadMore = vi.fn()
-  render(
+  const list = (nextProps: Partial<Props>) => (
     <MemoryRouter initialEntries={['/?q=Texas']}>
       <SightingList
         sightings={sightings}
@@ -28,11 +29,15 @@ function renderList(props: Partial<Props> = {}) {
         loadingMore={false}
         loadMoreFailed={false}
         onLoadMore={onLoadMore}
-        {...props}
+        {...nextProps}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   )
-  return { onRetry, onLoadMore }
+  const { rerender } = render(list(props))
+  // Re-renders with changed props, like the parent does when a page loads.
+  const update = (nextProps: Partial<Props>) =>
+    rerender(list({ ...props, ...nextProps }))
+  return { onRetry, onLoadMore, update }
 }
 
 describe('SightingList', () => {
@@ -100,6 +105,25 @@ describe('SightingList', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).not.toBeDisabled()
     expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('moves focus to the first new result when the last page loads', () => {
+    const { update } = renderList({
+      sightings: [mockSightings[0]],
+      hasNextPage: true,
+      totalCount: 2,
+    })
+
+    const button = screen.getByRole('button', { name: 'Load more' })
+    button.focus()
+    fireEvent.click(button)
+    update({ loadingMore: true })
+    // The last page removes the button, which held focus.
+    update({ sightings: mockSightings.slice(0, 2), hasNextPage: false })
+
+    expect(
+      screen.getByRole('link', { name: formatLocation(mockSightings[1]) }),
+    ).toHaveFocus()
   })
 
   it('offers to try again when the next page fails', () => {

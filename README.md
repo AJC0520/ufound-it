@@ -10,8 +10,9 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 4. [Functionality](#functionality)
 5. [GraphQL API Design](#graphql-api-design)
 6. [Stored User-Generated Data](#stored-user-generated-data)
-7. [Technology Choices](#technology-choices)
-8. [AI Usage](#ai-usage)
+7. [Accessibility](#accessibility)
+8. [Technology Choices](#technology-choices)
+9. [AI Usage](#ai-usage)
 
 ## Running the Project
 
@@ -96,9 +97,11 @@ so Vite forwards requests to the correct backend port.
 | `npm run lint`         | ESLint for the frontend and the backend.                   |
 | `npm run format:check` | Prettier check for the whole repository.                   |
 | `npm run test`         | Frontend and backend tests. No backend or database needed. |
+| `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
 
 The API tests that run against the real database are described in
-[AGENTS.md](AGENTS.md#commands).
+[AGENTS.md](AGENTS.md#commands). Before the first `npm run test:e2e`, install
+the browser it uses with `npx -w frontend playwright install chromium`.
 
 ### Starting the backend on the VM
 
@@ -200,7 +203,8 @@ together with the search. The shape and country lists come from the API, and
 the active filters are listed with a button that clears them all. Like the
 search and sort, the filters are kept in the URL and run in the database.
 
-**Not done yet.** End-to-end tests are still missing.
+**Not done yet.** The end-to-end tests run locally with `npm run test:e2e`,
+but not yet in CI.
 
 ## GraphQL API Design
 
@@ -270,6 +274,41 @@ user. They are marked as user submitted, to tell them apart from the dataset,
 and the interface shows this as a "User submitted" label. The label is text
 rather than only a color or icon, so it is read by screen readers too.
 
+## Accessibility
+
+We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
+
+- **Structure.** Pages use semantic HTML: one `h1` per page, real links and
+  buttons, a labelled search form, and a `<label>` for every form field.
+- **Keyboard.** Everything can be used with the keyboard, and every control has a
+  visible focus ring. Each search result is a single Tab stop. The small maps
+  in the list are hidden from the keyboard and screen readers, since the link
+  next to them already names the place. The map on the detail page can be
+  focused and moved with the arrow keys.
+- **Focus.** When content that has focus is replaced, focus moves to what
+  replaced it: the first new result after "Load more", the first invalid field
+  after a failed submit, and the heading when the form changes to its
+  confirmation.
+- **Screen readers.** A live region reads the result count after a search
+  and the progress after "Load more". Errors use `role="alert"`, and form errors
+  are linked to their fields with `aria-describedby`.
+- **Contrast.** Text and focus rings meet AA contrast in both light and dark
+  mode.
+
+**How we check it.** `npm run test:e2e` includes
+`frontend/e2e/accessibility.spec.ts`, which runs
+[axe](https://github.com/dequelabs/axe-core) with its WCAG 2.0–2.2 A and AA
+rules on the search page, a detail page and the submit form (also with its
+errors showing). Each runs at 1280 px and 375 px wide, in light and dark mode,
+and the test fails on any violation. It also checks that each page fits
+320 px without scrolling sideways. Other e2e tests fill in and submit the form
+using only the keyboard. Automated checks don't catch everything: axe can't
+work out the contrast of text that overlaps the maps and leaves it for manual
+review.
+
+**Known gaps.** The marker on the submit page's map can only be placed with a
+mouse or touch, so keyboard users type the latitude and longitude instead.
+
 ## Technology Choices
 
 The frontend is built with React, TypeScript and Vite. React Router handles
@@ -284,7 +323,8 @@ is stored in MySQL. The backend and database run directly on the course virtual 
 
 We test components with Vitest and React Testing Library, and the GraphQL API
 with Node's built-in test runner, both against a faked database and against the
-real one. End to end tests are still to come. ESLint and Prettier keep the
+real one. Playwright runs end-to-end tests in a real browser against mocked
+GraphQL and geocoding responses, so they need no backend, database or network. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 

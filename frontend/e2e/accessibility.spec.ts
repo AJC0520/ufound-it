@@ -1,0 +1,101 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { mockGraphql } from './mock-graphql'
+
+// The axe rules for WCAG 2.0, 2.1 and 2.2 at levels A and AA, the level
+// the README says we aim for.
+const WCAG_AA_TAGS = [
+  'wcag2a',
+  'wcag2aa',
+  'wcag21a',
+  'wcag21aa',
+  'wcag22a',
+  'wcag22aa',
+]
+
+// Each page in the state a user sees once it has loaded. The submit form
+// is also checked with its errors showing, since those add new text and
+// colours to the page.
+const pages: {
+  name: string
+  path: string
+  ready: (page: Page) => Promise<void>
+}[] = [
+  {
+    name: 'search page',
+    path: './',
+    ready: (page) =>
+      expect(page.getByText('Showing 2 of 12 results')).toBeVisible(),
+  },
+  {
+    name: 'detail page',
+    path: './#/sightings/3',
+    ready: (page) =>
+      expect(
+        page.getByRole('heading', { level: 1, name: 'Oslo, NO' }),
+      ).toBeVisible(),
+  },
+  {
+    name: 'submit page',
+    path: './#/submit',
+    ready: (page) => expect(page.getByLabel('Shape')).toBeEnabled(),
+  },
+  {
+    name: 'submit page with errors',
+    path: './#/submit',
+    ready: async (page) => {
+      await expect(page.getByLabel('Shape')).toBeEnabled()
+      await page.getByRole('button', { name: 'Submit sighting' }).click()
+      await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
+]
+
+const viewports = [
+  { label: 'desktop', width: 1280, height: 800 },
+  { label: 'mobile', width: 375, height: 812 },
+]
+
+for (const { name, path, ready } of pages) {
+  for (const viewport of viewports) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test(`${name} has no WCAG AA violations (${viewport.label}, ${colorScheme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport)
+        await page.emulateMedia({ colorScheme })
+        await mockGraphql(page)
+        await page.goto(path)
+        await ready(page)
+
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(WCAG_AA_TAGS)
+          .analyze()
+
+        // Only the rule and the elements, so a failure reads as a list of
+        // what to fix instead of axe's full report.
+        expect(
+          violations.map((violation) => ({
+            rule: violation.id,
+            help: violation.help,
+            elements: violation.nodes.map((node) => node.target.join(' ')),
+          })),
+        ).toEqual([])
+      })
+    }
+  }
+
+  // WCAG 1.4.10 (reflow): content must fit 320 CSS px without scrolling
+  // sideways, which axe does not check.
+  test(`${name} fits 320 px without horizontal scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockGraphql(page)
+    await page.goto(path)
+    await ready(page)
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+}

@@ -8,6 +8,13 @@
   width: 100%;
 }
 
+/* The wrapper clips the map's own outline, and Leaflet's tile panes cover
+   an outline drawn inside it, so the wrapper shows the focus ring. */
+.sighting-map:has(.leaflet-container:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .sighting-map--empty {
   display: grid;
   place-items: center;
