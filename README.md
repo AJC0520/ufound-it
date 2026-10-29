@@ -192,10 +192,8 @@ includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
-**Not done yet.** The API can filter by shape, country, state and date range,
-but the interface has no filter controls yet, so the end-to-end tests cover
-search, sort, "load more", the detail page and the submit form, but not
-filtering.
+**Not done yet.** The end-to-end tests run locally with `npm run test:e2e`,
+but not yet in CI.
 
 ## GraphQL API Design
 

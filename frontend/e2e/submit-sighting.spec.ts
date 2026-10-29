@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
 import { mockGeocoding } from './mock-geocoding'
-import { mockGraphql } from './mock-graphql'
+import { answerOnce, mockGraphql } from './mock-graphql'
 
 // Fields by their labels, as a keyboard or screen reader user finds them.
 function form(page: Page) {
@@ -51,18 +51,24 @@ test.beforeEach(async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Report a sighting' }),
   ).toBeVisible()
+  // The shape list comes from the API, and the select is disabled until
+  // it arrives. Tab skips disabled fields.
+  await expect(form(page).shape).toBeEnabled()
 })
 
 test('fill in and submit the form with the keyboard', async ({ page }) => {
   const fields = form(page)
 
-  // Chromium's datetime-local with the en-US locale takes
-  // month/day/year, hour:minute and AM/PM, and moves between them with Tab.
+  // Chromium orders the parts of a datetime-local by the system language
+  // (month/day/year in the US, day.month.year in Norway) and uses a
+  // 12-hour or 24-hour clock to match. A date with the same day and month,
+  // and a morning time, gives the same value either way. Locales that put
+  // the year first, like Swedish, still differ.
   await fields.datetime.focus()
-  await page.keyboard.type('03142024')
+  await page.keyboard.type('03032003')
   await page.keyboard.press('Tab')
-  await page.keyboard.type('1045PM')
-  await expect(fields.datetime).toHaveValue('2024-03-14T22:45')
+  await page.keyboard.type('1045AM')
+  await expect(fields.datetime).toHaveValue('2003-03-03T10:45')
 
   await tabTo(page, fields.city)
   await page.keyboard.type('Trondheim')
@@ -96,7 +102,7 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
 
   // The form shows country names, but the API gets the code.
   expect(await sent).toEqual({
-    datetime: '2024-03-14T22:45',
+    datetime: '2003-03-03T10:45',
     city: 'Trondheim',
     state: null,
     country: 'no',
@@ -202,30 +208,25 @@ test('errors from the server show next to the right field', async ({
 }) => {
   // Only the server checks that the date is not in the future, and it
   // answers with BAD_USER_INPUT and a list of field errors.
-  await page.route(
-    '**/project2/graphql',
-    (route) =>
-      route.fulfill({
-        json: {
-          data: null,
-          errors: [
-            {
-              message: 'The sighting has invalid fields.',
-              extensions: {
-                code: 'BAD_USER_INPUT',
-                fieldErrors: [
-                  {
-                    field: 'datetime',
-                    message: 'datetime cannot be in the future.',
-                  },
-                ],
+  await answerOnce(page, 'CreateSighting', {
+    json: {
+      data: null,
+      errors: [
+        {
+          message: 'The sighting has invalid fields.',
+          extensions: {
+            code: 'BAD_USER_INPUT',
+            fieldErrors: [
+              {
+                field: 'datetime',
+                message: 'datetime cannot be in the future.',
               },
-            },
-          ],
+            ],
+          },
         },
-      }),
-    { times: 1 },
-  )
+      ],
+    },
+  })
   const fields = form(page)
 
   await fields.datetime.fill('2099-01-01T12:00')

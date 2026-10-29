@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
-import type { SightingsQueryVariables } from '../src/graphql/queries'
+import type {
+  SightingFilter,
+  SightingsQueryVariables,
+} from '../src/graphql/queries'
 import { mockSightings } from '../src/tests/mock-sightings'
 import type { UfoSighting } from '../src/types/ufo-sighting'
 
@@ -13,9 +16,10 @@ const sightingNodes = mockSightings.map((sighting) => ({
 
 /**
  * The app asks for 20 sightings per page, more than there are fixtures.
- * Smaller pages make "Load more" show up, as it does with the real data.
+ * Smaller pages make "Load more" show up, as it does with the real data,
+ * even after a search and a filter leave only a few matches.
  */
-export const MOCK_PAGE_SIZE = 5
+export const MOCK_PAGE_SIZE = 2
 
 // Same rule as the backend: a case-insensitive match on city, shape or
 // comments.
@@ -24,6 +28,24 @@ function matchesSearch(sighting: UfoSighting, search: string) {
   return [sighting.city, sighting.shape, sighting.comments].some((field) =>
     field?.toLowerCase().includes(term),
   )
+}
+
+// Same rules as the backend: shape and country match exactly, and the
+// date range includes both days. Datetimes are ISO strings, so comparing
+// the date part as text compares dates.
+function matchesFilter(sighting: UfoSighting, filter: SightingFilter) {
+  const date = sighting.datetime?.slice(0, 10)
+  if (filter.shape && sighting.shape !== filter.shape) return false
+  if (filter.country && sighting.country !== filter.country) return false
+  if (filter.dateFrom && (!date || date < filter.dateFrom)) return false
+  if (filter.dateTo && (!date || date > filter.dateTo)) return false
+  return true
+}
+
+// Sorted and without duplicates, like the backend's shapes and countries.
+function distinctValues(field: 'shape' | 'country') {
+  const values = mockSightings.map((sighting) => sighting[field])
+  return [...new Set(values.filter((value) => value !== null))].sort()
 }
 
 // Like the backend, sightings without the sorted field come last. The
@@ -65,9 +87,11 @@ export async function mockGraphql(page: Page) {
     }
 
     if (operationName === 'Sightings') {
-      const { search, sort, after } = variables as SightingsQueryVariables
+      const { search, filter, sort, after } =
+        variables as SightingsQueryVariables
       const matches = nodes
         .filter((node) => !search || matchesSearch(node, search))
+        .filter((node) => !filter || matchesFilter(node, filter))
         .sort(sorters[sort ?? 'DATE_DESC'])
 
       // The cursor is the id of the last sighting on the previous page.
@@ -98,12 +122,29 @@ export async function mockGraphql(page: Page) {
       })
     }
 
+    // The search page's filter options and the submit form's shape list.
+    if (operationName === 'FilterOptions') {
+      return route.fulfill({
+        json: {
+          data: {
+            shapes: distinctValues('shape'),
+            countries: distinctValues('country'),
+          },
+        },
+      })
+    }
+    if (operationName === 'Shapes') {
+      return route.fulfill({
+        json: { data: { shapes: distinctValues('shape') } },
+      })
+    }
+
     if (operationName === 'Sighting') {
       const sighting = nodes.find((s) => s.id === variables.id)
       return route.fulfill({ json: { data: { sighting: sighting ?? null } } })
     }
 
-    // Accepts any input. Tests that need BAD_USER_INPUT add their own route.
+    // Accepts any input. Tests that need BAD_USER_INPUT use answerOnce.
     if (operationName === 'CreateSighting') {
       const { input } = variables as { input: CreateSightingInput }
       const created = {
@@ -122,5 +163,29 @@ export async function mockGraphql(page: Page) {
       status: 500,
       json: { errors: [{ message: `No mock for ${operationName}` }] },
     })
+  })
+}
+
+/**
+ * Answers the next `operationName` request with `response` instead of the
+ * mock, for error tests. Other operations, and later requests for the same
+ * one, still reach mockGraphql, so a retry works. Matching on the name
+ * keeps a query the page happens to send meanwhile, such as the filter
+ * options, from taking the error instead.
+ */
+export async function answerOnce(
+  page: Page,
+  operationName: string,
+  response: { status?: number; json: unknown },
+) {
+  let answered = false
+  // Routes added later run first, so this runs before mockGraphql's.
+  await page.route('**/project2/graphql', (route) => {
+    const request = route.request().postDataJSON() as { operationName: string }
+    if (answered || request.operationName !== operationName) {
+      return route.fallback()
+    }
+    answered = true
+    return route.fulfill(response)
   })
 }

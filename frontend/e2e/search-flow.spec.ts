@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockSightings } from '../src/tests/mock-sightings'
 import { formatLocation } from '../src/utils/format-sighting'
-import { mockGraphql } from './mock-graphql'
+import { answerOnce, mockGraphql } from './mock-graphql'
 
 function locationOf(city: string) {
   const sighting = mockSightings.find((s) => s.city === city)
@@ -18,36 +18,42 @@ test.beforeEach(async ({ page }) => {
   await mockGraphql(page)
   await page.goto('./')
   // Wait for the first page, so each test's requests are its own.
-  await expect(page.getByText('Showing 5 of 12 results')).toBeVisible()
+  await expect(page.getByText('Showing 2 of 12 results')).toBeVisible()
 })
 
-// TODO: choose a filter in this flow once the filter controls (#87) are
-// merged. The search page has no filters yet.
-test('search, sort, load more, open a sighting and go back', async ({
+test('search, filter, sort, load more, open a sighting and go back', async ({
   page,
 }) => {
   const search = page.getByRole('searchbox', { name: 'Search sightings' })
+  const country = page.getByRole('combobox', { name: 'Country' })
   const sort = page.getByRole('combobox', { name: 'Sort by' })
 
   // "light" matches six fixtures, by shape or in the comments.
   await search.fill('light')
-  await expect(page.getByText('Showing 5 of 6 results')).toBeVisible()
+  await expect(page.getByText('Showing 2 of 6 results')).toBeVisible()
   await expect(page).toHaveURL(/[?&]q=light/)
+
+  // Three of them are in Norway. The list shows country names, the URL
+  // and the API use codes.
+  await country.selectOption({ label: 'Norway' })
+  await expect(page).toHaveURL(/[?&]country=no/)
+  await expect(page.getByText('Showing 2 of 3 results')).toBeVisible()
+  await expect(page.getByText('Active filters: Country: Norway')).toBeVisible()
 
   await sort.selectOption({ label: 'Oldest first' })
   await expect(page).toHaveURL(/[?&]sort=date-asc/)
   await expect(resultTitles(page)).toHaveText([
-    locationOf('Phoenix'),
-    locationOf('Toronto'),
     locationOf('Oslo'),
-    locationOf('Las Vegas'),
     locationOf('Trondheim'),
   ])
 
   await page.getByRole('button', { name: 'Load more' }).click()
-  await expect(page.getByText('6 results', { exact: true })).toBeVisible()
-  await expect(resultTitles(page)).toHaveCount(6)
-  await expect(resultTitles(page).last()).toHaveText(locationOf('Tromsø'))
+  await expect(page.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(resultTitles(page)).toHaveText([
+    locationOf('Oslo'),
+    locationOf('Trondheim'),
+    locationOf('Tromsø'),
+  ])
   // Every match is shown, so there is nothing more to load.
   await expect(page.getByRole('button', { name: 'Load more' })).toBeHidden()
 
@@ -61,8 +67,9 @@ test('search, sort, load more, open a sighting and go back', async ({
 
   await page.getByRole('link', { name: 'Back to results' }).click()
   await expect(search).toHaveValue('light')
+  await expect(country).toHaveValue('no')
   await expect(sort).toHaveValue('date-asc')
-  await expect(resultTitles(page).first()).toHaveText(locationOf('Phoenix'))
+  await expect(resultTitles(page).first()).toHaveText(locationOf('Oslo'))
 })
 
 test('a search with no matches says so', async ({ page }) => {
@@ -71,9 +78,8 @@ test('a search with no matches says so', async ({ page }) => {
     .fill('no such sighting')
 
   await expect(page.getByText('0 results', { exact: true })).toBeVisible()
-  await expect(
-    page.getByText('No sightings match your search.', { exact: false }),
-  ).toBeVisible()
+  // Only the start, so rewording the advice after it doesn't break this.
+  await expect(page.getByText(/^No sightings match/)).toBeVisible()
   await expect(resultTitles(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Load more' })).toBeHidden()
 })
@@ -81,24 +87,18 @@ test('a search with no matches says so', async ({ page }) => {
 test('a backend error shows a message, and retrying recovers', async ({
   page,
 }) => {
-  // Routes added later run first, so this fails only the next request
-  // and the retry reaches the normal mock.
-  await page.route(
-    '**/project2/graphql',
-    (route) =>
-      route.fulfill({
-        status: 500,
-        json: { errors: [{ message: 'Internal server error' }] },
-      }),
-    { times: 1 },
-  )
+  await answerOnce(page, 'Sightings', {
+    status: 500,
+    json: { errors: [{ message: 'Internal server error' }] },
+  })
   await page.getByRole('searchbox', { name: 'Search sightings' }).fill('light')
 
+  // The only alert on the page, so no other part failed along with it.
   const alert = page.getByRole('alert')
   await expect(alert).toContainText('Could not load sightings')
   await expect(resultTitles(page)).toHaveCount(0)
 
   await alert.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByText('Showing 5 of 6 results')).toBeVisible()
+  await expect(page.getByText('Showing 2 of 6 results')).toBeVisible()
   await expect(page.getByRole('alert')).toBeHidden()
 })
