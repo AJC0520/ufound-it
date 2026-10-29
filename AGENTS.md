@@ -72,6 +72,7 @@ cd backend && npx tsx --env-file=.env --test src/schema.db.test.ts
 npm run test:watch
 
 # Run end-to-end tests (Playwright). Starts the Vite dev server itself.
+# CI runs them too, after the build (see docs/ci-cd.md).
 # GraphQL is mocked in the browser with the fixtures in
 # frontend/src/tests/mock-sightings.ts, and the map's place lookup
 # (Nominatim) is mocked too, so no backend, database or network is needed.

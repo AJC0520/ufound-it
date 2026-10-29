@@ -26,15 +26,18 @@ and energy, and only the latest commit matters anyway.
 The workflow has one job, `checks`. It runs on our
 [self-hosted runner](#the-self-hosted-runner) and performs these steps in order. The job stops at the first step that fails.
 
-| Step                   | What it checks                                        |
-| ---------------------- | ----------------------------------------------------- |
-| `actions/checkout`     | Fetches the code.                                     |
-| `actions/setup-node`   | Installs Node.js 22 and caches npm downloads.         |
-| `npm ci`               | Installs exactly the versions in `package-lock.json`. |
-| `npm run lint`         | ESLint for the frontend and the backend.              |
-| `npm run format:check` | Prettier formatting for the whole repository.         |
-| `npm test`             | Frontend (Vitest) and backend (node --test) tests.    |
-| `npm run build`        | Type-checks and builds the frontend and the backend.  |
+| Step                          | What it checks                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `actions/checkout`            | Fetches the code.                                                                                                                         |
+| `actions/setup-node`          | Installs Node.js 22 and caches npm downloads.                                                                                             |
+| `npm ci`                      | Installs exactly the versions in `package-lock.json`.                                                                                     |
+| `npm run lint`                | ESLint for the frontend and the backend.                                                                                                  |
+| `npm run format:check`        | Prettier formatting for the whole repository.                                                                                             |
+| `npm test`                    | Frontend (Vitest) and backend (node --test) tests.                                                                                        |
+| `npm run build`               | Type-checks and builds the frontend and the backend.                                                                                      |
+| Install Playwright's Chromium | Downloads the browser for the e2e tests. Kept between runs, so only downloaded again when Playwright is upgraded.                         |
+| End-to-end tests              | `npm run test:e2e`: Playwright in Chromium, with GraphQL mocked. Includes the axe accessibility checks.                                   |
+| Upload the e2e report         | Only when the e2e tests fail. The report is under _Artifacts_ on the run's page, with a screenshot of each failure. Deleted after 7 days. |
 
 ### The self-hosted runner
 
@@ -53,11 +56,17 @@ queued instead of failing. Check that the VM is on, then run
 
 **Good to know.** Node.js is not preinstalled on the runner, which is why the
 workflow uses `actions/setup-node`. Old builds pile up in
-`~/actions-runner/_work`, so clear it if the disk fills up.
+`~/actions-runner/_work`, so clear it if the disk fills up. Chromium's system
+libraries must be installed once by hand, see
+[One-time setup on the VM](#one-time-setup-on-the-vm).
+
+**If the e2e tests fail in CI but pass locally,** download the report under
+_Artifacts_ on the run's page, unzip it and run
+`npx -w frontend playwright show-report <folder>`. If the log says _Host system
+is missing dependencies_, Chromium's system libraries are missing on the VM.
 
 ### What it does not do yet
 
-- There are no end-to-end tests, because we have not chosen the tool yet.
 - It does not run against a database. The API tests that need one
   (`backend/src/schema.db.test.ts`) skip themselves in CI, and the Python import
   script in `backend/data` is not tested by CI.
@@ -143,6 +152,23 @@ sudoers files if it does not.
    sudo a2enconf ufound-it
    sudo systemctl reload apache2
    ```
+
+6. **System libraries for Chromium,** for the end-to-end tests. CI downloads
+   the browser itself, but the libraries it needs come from `apt`, which needs
+   `sudo`. Run this **on the VM** (`ssh your-vm.example.com`), after the
+   workflow has run once, so Node.js and the code are in the runner's work
+   folder. It uses the runner's Node.js, since Node.js is not installed on the
+   VM itself, and stops before `sudo` if either folder is missing:
+
+   ```bash
+   RUNNER=~deploy/actions-runner/_work
+   NODE_BIN=$(ls -d "$RUNNER"/_tool/node/22*/x64/bin | tail -n 1)
+   cd "$RUNNER/T25-Project-2/T25-Project-2" && test -n "$NODE_BIN" &&
+     sudo env PATH="$NODE_BIN:$PATH" npx -w frontend playwright install-deps chromium
+   ```
+
+   Run it again if the e2e step fails with _Host system is missing
+   dependencies_, which can happen after a Playwright upgrade.
 
 ### Database migrations
 

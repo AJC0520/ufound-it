@@ -42,6 +42,30 @@ jobs:
       - run: npm test
       - run: npm run build
 
+      # Chromium only, the one browser the tests use. It stays in the
+      # runner's ~/.cache/ms-playwright between runs, so it is only
+      # downloaded again when Playwright is upgraded. Its system libraries
+      # are installed once by hand, since the runner has no sudo (see
+      # docs/ci-cd.md).
+      - name: Install Playwright's Chromium
+        run: npx -w frontend playwright install chromium
+
+      - name: End-to-end tests
+        id: e2e
+        run: npm run test:e2e
+
+      # The report shows each failed test with a screenshot, and a trace
+      # for retried ones. Only uploaded when the e2e tests fail, and deleted
+      # after a week. upload-artifact@v4 does not work on GitHub Enterprise
+      # Server, which the school's server is, so this uses v3.
+      - name: Upload the e2e report
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
   # A separate job so it can belong to the "production" environment, which
   # makes GitHub list each deploy, which commit is live, and the site URL.
   # A new job starts from a fresh checkout, so it installs and builds again.

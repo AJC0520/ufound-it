@@ -203,9 +203,6 @@ together with the search. The shape and country lists come from the API, and
 the active filters are listed with a button that clears them all. Like the
 search and sort, the filters are kept in the URL and run in the database.
 
-**Not done yet.** The end-to-end tests run locally with `npm run test:e2e`,
-but not yet in CI.
-
 ## GraphQL API Design
 
 The schema is in `backend/src/schema.ts`.
