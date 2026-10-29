@@ -2,3 +2,4 @@ node_modules
 dist
 coverage
 package-lock.json
+backend/data/ne_10m_admin_0_countries.geojson
