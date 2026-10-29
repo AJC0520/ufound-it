@@ -1,34 +1,78 @@
 .search-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-end;
+  gap: 12px;
+  align-items: stretch;
+}
+
+/* The label sits inside the box with its field, so the two read as one
+   control. On wide screens the boxes join into one bar (SearchPage.css). */
+.search-bar__field {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--code-bg);
+  transition: border-color 0.15s;
+
+  &:hover {
+    border-color: var(--accent-border);
+  }
+
+  /* The box shows focus for the field inside it, also when the mouse
+     clicks the field, since the field has no outline of its own. */
+  &:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 
   label {
-    display: block;
-    margin-bottom: 4px;
-    font-size: 15px;
-    color: var(--text-h);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text);
   }
 
   input,
   select {
     width: 100%;
+    height: 30px;
     box-sizing: border-box;
-    padding: 8px 12px;
+    padding: 0;
+    border: 0;
     font: inherit;
+    font-size: 16px;
     color: var(--text-h);
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    background: transparent;
+    outline: none;
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+  input::placeholder {
+    color: var(--text);
+    opacity: 0.8;
   }
 }
 
 .search-bar__field--grow {
   flex: 1 1 280px;
+}
+
+/* Fills its row when it wraps below the search on narrow screens. */
+.search-bar__field:not(.search-bar__field--grow) {
+  flex: 1 1 160px;
+}
+
+/* High-contrast modes drop the background, so the border is what shows
+   where each field is. */
+@media (forced-colors: active) {
+  .search-bar__field {
+    border-color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-bar__field {
+    transition: none;
+  }
 }

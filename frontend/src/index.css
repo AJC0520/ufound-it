@@ -20,6 +20,9 @@
   --accent: light-dark(var(--green), var(--lime));
   --accent-bg: light-dark(rgb(63 122 18 / 0.1), rgb(182 242 74 / 0.12));
   --accent-border: light-dark(rgb(63 122 18 / 0.5), rgb(182 242 74 / 0.5));
+  --accent-bg-strong: light-dark(rgb(63 122 18 / 0.18), rgb(182 242 74 / 0.2));
+  /* Accent text on --accent-bg. The plain green is just under AA there. */
+  --accent-strong: light-dark(#2f5c0d, var(--lime));
   /* Text on an --accent background. White is too faint on lime. */
   --on-accent: light-dark(#fff, var(--night));
   --error: light-dark(#b42318, #ff9b8f);

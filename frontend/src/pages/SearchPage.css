@@ -1,0 +1,71 @@
+/* On wide screens the search, sort and filters join into one bar, so the
+   results start higher up. Narrower screens wrap them as separate boxes. */
+@media (min-width: 1025px) {
+  .search-page__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 4fr);
+  }
+
+  .search-page__controls .search-bar {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .search-page__controls .search-filters {
+    margin: 0;
+  }
+
+  .search-page__controls .search-filters__status {
+    grid-column: 1 / -1;
+  }
+
+  .search-page__controls .search-bar__field--grow,
+  .search-page__controls .search-filters__controls .search-bar__field {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* Sort only needs room for its longest option, which leaves more for
+     the search. */
+  .search-page__controls
+    > .search-bar
+    > .search-bar__field:not(.search-bar__field--grow) {
+    flex: 0 0 auto;
+  }
+
+  /* Neighbours share one border, which works as the divider between
+     them. Only the ends of the bar are rounded. */
+  .search-page__controls .search-bar__field {
+    border-right-width: 0;
+    border-radius: 0;
+
+    &:hover {
+      border-color: var(--border);
+    }
+  }
+
+  .search-page__controls .search-bar__field--grow {
+    border-radius: 12px 0 0 12px;
+  }
+
+  .search-page__controls
+    .search-filters__controls
+    .search-bar__field:last-child {
+    border-right-width: 1px;
+    border-radius: 0 12px 12px 0;
+  }
+
+  /* Each field has its own label, so the legend is only needed by screen
+     readers, which still announce the group as "Filters". */
+  .search-page__controls .search-filters legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

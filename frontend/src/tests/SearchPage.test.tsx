@@ -130,9 +130,9 @@ describe('SearchPage', () => {
     expect(screen.getByLabelText('Country')).toHaveValue('gb')
     expect(screen.getByLabelText('From')).toHaveValue('2010-01-22')
     expect(screen.getByLabelText('To')).toHaveValue('2010-01-22')
-    expect(screen.getByText(/Active filters:/)).toHaveTextContent(
-      'Country: United Kingdom',
-    )
+    expect(
+      screen.getByRole('list', { name: 'Active filters' }),
+    ).toHaveTextContent('Country: United Kingdom')
     expect(await screen.findByText('1 result')).toBeInTheDocument()
     expect(requests[0]).toEqual({
       search: 'london',
@@ -204,8 +204,26 @@ describe('SearchPage', () => {
     expect(screen.getByLabelText('Current URL')).toHaveTextContent(
       '?q=oslo&sort=city-asc',
     )
-    expect(screen.queryByText(/Active filters:/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('list', { name: 'Active filters' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText('Shape')).toHaveValue('')
+  })
+
+  it('removes one filter from its chip and moves focus to its field', async () => {
+    const user = userEvent.setup()
+    const requests = renderSearchPage('/?country=no&shape=light')
+    await screen.findByText('1 result')
+    await user.click(
+      screen.getByRole('button', { name: 'Remove Shape: light' }),
+    )
+    await waitFor(() =>
+      expect(requests.at(-1)?.filter).toEqual({ country: 'no' }),
+    )
+    expect(screen.getByLabelText('Shape')).toHaveFocus()
+    expect(
+      screen.getByRole('button', { name: 'Remove Country: Norway' }),
+    ).toBeInTheDocument()
   })
 
   it('keeps filters on load more and separates filtered pages in the cache', async () => {

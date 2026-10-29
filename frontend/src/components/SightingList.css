@@ -147,12 +147,18 @@
 .sighting-results__button {
   margin-top: 16px;
   border: 0;
-  border-radius: 4px;
-  padding: 11px 18px;
-  color: var(--text-h);
-  background: var(--border);
+  border-radius: 12px;
+  padding: 10px 18px;
+  color: var(--accent-strong);
+  background: var(--accent-bg);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--accent-bg-strong);
+  }
 
   &:focus-visible {
     outline: 3px solid var(--accent);
@@ -161,6 +167,15 @@
 
   &[aria-disabled='true'] {
     cursor: progress;
+  }
+
+  /* High-contrast modes drop the tint, so a border keeps the shape. */
+  @media (forced-colors: active) {
+    border: 1px solid ButtonText;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
