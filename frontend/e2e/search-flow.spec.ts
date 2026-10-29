@@ -28,10 +28,10 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
   const country = page.getByRole('combobox', { name: 'Country' })
   const sort = page.getByRole('combobox', { name: 'Sort by' })
 
-  // "light" matches six fixtures, by shape or in the comments.
-  await search.fill('light')
-  await expect(page.getByText('Showing 2 of 6 results')).toBeVisible()
-  await expect(page).toHaveURL(/[?&]q=light/)
+  // "over" is in the comments of four fixtures.
+  await search.fill('over')
+  await expect(page.getByText('Showing 2 of 4 results')).toBeVisible()
+  await expect(page).toHaveURL(/[?&]q=over/)
 
   // Three of them are in Norway. The list shows country names, the URL
   // and the API use codes.
@@ -52,21 +52,21 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
   await expect(resultTitles(page)).toHaveText([
     locationOf('Oslo'),
     locationOf('Trondheim'),
-    locationOf('Tromsø'),
+    locationOf('Bergen'),
   ])
   // Every match is shown, so there is nothing more to load.
   await expect(page.getByRole('button', { name: 'Load more' })).toBeHidden()
 
-  // Tromsø came with the second page.
-  await page.getByRole('link', { name: locationOf('Tromsø') }).click()
+  // Bergen came with the second page.
+  await page.getByRole('link', { name: locationOf('Bergen') }).click()
   await expect(
-    page.getByRole('heading', { level: 1, name: locationOf('Tromsø') }),
+    page.getByRole('heading', { level: 1, name: locationOf('Bergen') }),
   ).toBeVisible()
-  await expect(page.getByText('Red sphere moving against')).toBeVisible()
-  await expect(page.getByText('sphere', { exact: true })).toBeVisible()
+  await expect(page.getByText('Object kept changing shape')).toBeVisible()
+  await expect(page.getByText('changing', { exact: true })).toBeVisible()
 
   await page.getByRole('link', { name: 'Back to results' }).click()
-  await expect(search).toHaveValue('light')
+  await expect(search).toHaveValue('over')
   await expect(country).toHaveValue('no')
   await expect(sort).toHaveValue('date-asc')
   await expect(resultTitles(page).first()).toHaveText(locationOf('Oslo'))
@@ -91,7 +91,7 @@ test('a backend error shows a message, and retrying recovers', async ({
     status: 500,
     json: { errors: [{ message: 'Internal server error' }] },
   })
-  await page.getByRole('searchbox', { name: 'Search sightings' }).fill('light')
+  await page.getByRole('searchbox', { name: 'Search sightings' }).fill('over')
 
   // The only alert on the page, so no other part failed along with it.
   const alert = page.getByRole('alert')
@@ -99,6 +99,6 @@ test('a backend error shows a message, and retrying recovers', async ({
   await expect(resultTitles(page)).toHaveCount(0)
 
   await alert.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByText('Showing 2 of 6 results')).toBeVisible()
+  await expect(page.getByText('Showing 2 of 4 results')).toBeVisible()
   await expect(page.getByRole('alert')).toBeHidden()
 })

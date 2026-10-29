@@ -21,13 +21,35 @@ const sightingNodes = mockSightings.map((sighting) => ({
  */
 export const MOCK_PAGE_SIZE = 2
 
-// Same rule as the backend: a case-insensitive match on city, shape or
-// comments.
+// MySQL's default InnoDB stopwords, which the backend's FULLTEXT search
+// skips (see backend/src/db/sightings.ts).
+const STOPWORDS = new Set(
+  'a about an are as at be by com de en for from how i in is it la of on or that the this to was what when where who will with und www'.split(
+    ' ',
+  ),
+)
+
+// The words of a text the way the FULLTEXT index sees them: whole words of
+// at least 3 letters, without stopwords. "lights" is not "light".
+function indexedWords(text: string) {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return words.filter((word) => word.length >= 3 && !STOPWORDS.has(word))
+}
+
+// Same rule as the backend: the city or shape starts with the search, or
+// the comments contain every word of it. Case is ignored.
 function matchesSearch(sighting: UfoSighting, search: string) {
-  const term = search.trim().toLowerCase()
-  return [sighting.city, sighting.shape, sighting.comments].some((field) =>
-    field?.toLowerCase().includes(term),
-  )
+  const prefix = search.trim().toLowerCase()
+  if (
+    [sighting.city, sighting.shape].some((field) =>
+      field?.toLowerCase().startsWith(prefix),
+    )
+  ) {
+    return true
+  }
+  const words = indexedWords(search)
+  const commentWords = indexedWords(sighting.comments ?? '')
+  return words.length > 0 && words.every((word) => commentWords.includes(word))
 }
 
 // Same rules as the backend: shape and country match exactly, and the
@@ -116,6 +138,9 @@ export async function mockGraphql(page: Page) {
                 endCursor: pageNodes.at(-1)?.id ?? null,
               },
               totalCount: matches.length,
+              // The backend stops counting at 10,000, far more than the
+              // fixtures, so the count is always exact here.
+              totalCountCapped: false,
             },
           },
         },
