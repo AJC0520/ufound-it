@@ -46,6 +46,8 @@ export interface SightingsQueryData {
     edges: { cursor: string; node: UfoSighting }[]
     pageInfo: { hasNextPage: boolean; endCursor: string | null }
     totalCount: number
+    /** True if the server stopped counting, so there are more than totalCount. */
+    totalCountCapped: boolean
   }
 }
 
@@ -109,6 +111,7 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
         endCursor
       }
       totalCount
+      totalCountCapped
     }
   }
   ${SIGHTING_FIELDS}

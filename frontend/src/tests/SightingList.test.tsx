@@ -72,6 +72,12 @@ describe('SightingList', () => {
     expect(screen.getByText('Showing 1 of 80,328 results')).toBeInTheDocument()
   })
 
+  it('says there are more when the server stopped counting', () => {
+    renderList({ totalCount: 10000, totalCountCapped: true })
+
+    expect(screen.getByText('Showing 1 of 10,000+ results')).toBeInTheDocument()
+  })
+
   it('shows a load more button only when there is another page', () => {
     const { onLoadMore } = renderList({ hasNextPage: true, totalCount: 40 })
 

@@ -15,6 +15,7 @@ function SearchPage() {
     clearFilters,
     results,
     totalCount,
+    totalCountCapped,
     loading,
     error,
     retry,
@@ -45,6 +46,7 @@ function SearchPage() {
       <SightingList
         sightings={results}
         totalCount={totalCount}
+        totalCountCapped={totalCountCapped}
         loading={loading}
         error={Boolean(error)}
         onRetry={retry}

@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import type { NewSighting } from '../validate-sighting.ts'
 import { pool } from './pool.ts'
@@ -16,10 +17,11 @@ export interface SightingsArgs {
   after?: string | null
 }
 
-const FROM = `
-  FROM UFO_SIGHTINGS s
+const JOINS = `
   LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
   LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID`
+
+const FROM = `FROM UFO_SIGHTINGS s ${JOINS}`
 
 const SELECT = `
   SELECT
@@ -45,6 +47,45 @@ const ORDER_BY = {
   SHAPE_ASC: "NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC",
 }
 
+type SightingSort = keyof typeof ORDER_BY
+
+// The column each sort pages on. Dates are always set, so the date sorts
+// stay a plain column the index can serve.
+const SORT_KEYS: Record<
+  SightingSort,
+  {
+    column: string
+    field: 'datetime' | 'city' | 'shape'
+    descending: boolean
+    missingLast: boolean
+  }
+> = {
+  DATE_DESC: {
+    column: 's.SIGHTING_DATETIME',
+    field: 'datetime',
+    descending: true,
+    missingLast: false,
+  },
+  DATE_ASC: {
+    column: 's.SIGHTING_DATETIME',
+    field: 'datetime',
+    descending: false,
+    missingLast: false,
+  },
+  CITY_ASC: {
+    column: 'l.CITY',
+    field: 'city',
+    descending: false,
+    missingLast: true,
+  },
+  SHAPE_ASC: {
+    column: 'sh.NAME',
+    field: 'shape',
+    descending: false,
+    missingLast: true,
+  },
+}
+
 // MySQL gives "2005-01-01 00:30:00"; the API uses ISO 8601 without timezone.
 function toNode(row: RowDataPacket) {
   return {
@@ -57,16 +98,64 @@ function toNode(row: RowDataPacket) {
   }
 }
 
-function buildWhere({ search, filter }: SightingsArgs) {
-  const conditions: string[] = []
-  const params: string[] = []
+// So % and _ typed in the search match themselves instead of anything.
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
-  // The columns use case-insensitive collations, so LIKE ignores case.
-  if (search?.trim()) {
-    const pattern = `%${search.trim()}%`
-    conditions.push('(l.CITY LIKE ? OR sh.NAME LIKE ? OR s.COMMENTS LIKE ?)')
-    params.push(pattern, pattern, pattern)
+// MySQL's default InnoDB stopwords. They and words under 3 letters are not
+// in the FULLTEXT index, so requiring one would make the search find nothing.
+const STOPWORDS = new Set(
+  'a about an are as at be by com de en for from how i in is it la of on or that the this to was what when where who will with und www'.split(
+    ' ',
+  ),
+)
+
+// Requires every word ("+bright +light"). Only letters and digits are kept,
+// so characters like - * " are not read as boolean mode operators.
+function commentWords(search: string) {
+  const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return words
+    .filter((word) => word.length >= 3 && !STOPWORDS.has(word))
+    .map((word) => `+${word}`)
+    .join(' ')
+}
+
+/**
+ * Sightings whose city or shape starts with the search, or whose comments
+ * contain every word, written two ways. `join` finds the matches through
+ * each index and joins them with UNION, which is fast when few match.
+ * `condition` is one OR that MySQL checks row by row, which is fast when
+ * many match, since reading in date order fills a page within a few rows.
+ */
+function searchSql(search: string) {
+  const prefix = `${escapeLike(search.trim())}%`
+  const words = commentWords(search)
+  const params = words ? [prefix, prefix, words] : [prefix, prefix]
+
+  const parts = [
+    `SELECT s.UFO_SIGHTING_ID AS id FROM UFO_SIGHTINGS s
+       JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID WHERE l.CITY LIKE ?`,
+    `SELECT s.UFO_SIGHTING_ID FROM UFO_SIGHTINGS s
+       JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID WHERE sh.NAME LIKE ?`,
+  ]
+  const alternatives = ['l.CITY LIKE ?', 'sh.NAME LIKE ?']
+  if (words) {
+    parts.push(
+      'SELECT UFO_SIGHTING_ID FROM UFO_SIGHTINGS WHERE MATCH(COMMENTS) AGAINST (? IN BOOLEAN MODE)',
+    )
+    alternatives.push('MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE)')
   }
+
+  return {
+    join: `JOIN (${parts.join(' UNION ')}) matches ON matches.id = s.UFO_SIGHTING_ID`,
+    condition: `(${alternatives.join(' OR ')})`,
+    params,
+  }
+}
+
+function buildFilters({ filter }: SightingsArgs) {
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+
   if (filter?.shape) {
     conditions.push('sh.NAME = ?')
     params.push(filter.shape)
@@ -89,45 +178,127 @@ function buildWhere({ search, filter }: SightingsArgs) {
     params.push(filter.dateTo)
   }
 
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-  return { where, params }
+  return { conditions, params }
 }
 
-// The cursor is the offset of the next row, base64 encoded.
-const encodeCursor = (offset: number) =>
-  Buffer.from(String(offset)).toString('base64')
-const decodeCursor = (cursor: string) =>
-  Number(Buffer.from(cursor, 'base64').toString()) || 0
+const toWhere = (conditions: string[]) =>
+  conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+
+// The last row of a page, so the next page can seek past it instead of
+// skipping rows with OFFSET. `value` is null for a missing city or shape.
+interface Cursor {
+  sort: SightingSort
+  value: string | null
+  id: number
+}
+
+function encodeCursor(sort: SightingSort, row: RowDataPacket) {
+  const value: string | null = row[SORT_KEYS[sort].field] || null
+  const cursor: Cursor = { sort, value, id: row.id }
+  return Buffer.from(JSON.stringify(cursor)).toString('base64')
+}
+
+function decodeCursor(text: string, sort: SightingSort): Cursor {
+  let cursor: Partial<Cursor> | null = null
+  try {
+    cursor = JSON.parse(Buffer.from(text, 'base64').toString())
+  } catch {
+    // Rejected below.
+  }
+  const valueIsValid =
+    typeof cursor?.value === 'string' ||
+    (cursor?.value === null && SORT_KEYS[sort].missingLast)
+
+  if (
+    cursor?.sort !== sort ||
+    !valueIsValid ||
+    !Number.isSafeInteger(cursor.id)
+  ) {
+    throw new GraphQLError('after is not a valid cursor for this sort.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+  return cursor as Cursor
+}
+
+// Written out instead of a row comparison so MySQL can use the date index.
+function afterCursor({ sort, value, id }: Cursor) {
+  const { column, descending, missingLast } = SORT_KEYS[sort]
+
+  // Missing values come last, ordered by id.
+  const missing = `NULLIF(${column}, '') IS NULL`
+  if (value === null) {
+    return { condition: `(${missing} AND s.UFO_SIGHTING_ID > ?)`, params: [id] }
+  }
+
+  const op = descending ? '<' : '>'
+  const seek = `${column} ${op} ? OR (${column} = ? AND s.UFO_SIGHTING_ID ${op} ?)`
+  return {
+    condition: missingLast ? `(${missing} OR ${seek})` : `(${seek})`,
+    params: [value, value, id],
+  }
+}
+
+// Counting every match would take longer the more there are, so the count
+// stops here and the API reports that there are more.
+const COUNT_LIMIT = 10_000
 
 export async function findSightings(args: SightingsArgs) {
   const first = Math.min(Math.max(args.first ?? 20, 1), 100)
-  const offset = args.after ? decodeCursor(args.after) : 0
-  const { where, params } = buildWhere(args)
-  const orderBy = ORDER_BY[args.sort ?? 'DATE_DESC']
+  const sort = args.sort ?? 'DATE_DESC'
+  const search = args.search?.trim() ? searchSql(args.search) : null
+  const filters = buildFilters(args)
+  const cursor = args.after ? decodeCursor(args.after, sort) : null
 
-  const [[rows], [[count]]] = await Promise.all([
-    pool.query<RowDataPacket[]>(
-      `${SELECT} ${FROM} ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-      [...params, first, offset],
-    ),
-    pool.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS total ${FROM} ${where}`,
-      params,
-    ),
-  ])
+  // The total covers every page, so it ignores the cursor.
+  const [[{ total }]] = await pool.query<RowDataPacket[]>(
+    `SELECT COUNT(*) AS total FROM (
+       SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+       ${toWhere(filters.conditions)} LIMIT ?) counted`,
+    [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+  )
+  const capped = total > COUNT_LIMIT
 
-  const edges = rows.map((row, i) => ({
-    cursor: encodeCursor(offset + i + 1),
+  // With many matches, the date sorts read in date order and stop after a
+  // page. City and shape cannot be read in order, so they use the join.
+  let from = FROM
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+  if (search && capped && !SORT_KEYS[sort].missingLast) {
+    conditions.push(search.condition)
+    params.push(...search.params)
+  } else if (search) {
+    from = `FROM UFO_SIGHTINGS s ${search.join} ${JOINS}`
+    params.push(...search.params)
+  }
+  conditions.push(...filters.conditions)
+  params.push(...filters.params)
+
+  if (cursor) {
+    const after = afterCursor(cursor)
+    conditions.push(after.condition)
+    params.push(...after.params)
+  }
+
+  // One extra row tells whether there is a next page.
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `${SELECT} ${from} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
+    [...params, first + 1],
+  )
+
+  const edges = rows.slice(0, first).map((row) => ({
+    cursor: encodeCursor(sort, row),
     node: toNode(row),
   }))
 
   return {
     edges,
     pageInfo: {
-      hasNextPage: offset + rows.length < count.total,
+      hasNextPage: rows.length > first,
       endCursor: edges.at(-1)?.cursor ?? null,
     },
-    totalCount: count.total,
+    totalCount: Math.min(total, COUNT_LIMIT),
+    totalCountCapped: capped,
   }
 }
 

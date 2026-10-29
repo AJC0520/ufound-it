@@ -48,6 +48,8 @@ interface SightingListProps {
   sightings: UfoSighting[]
   /** Matches across all pages, not just the sightings shown. */
   totalCount: number
+  /** The server stopped counting, so there are more than totalCount. */
+  totalCountCapped?: boolean
   loading: boolean
   error: boolean
   onRetry: () => void
@@ -60,6 +62,7 @@ interface SightingListProps {
 function SightingList({
   sightings,
   totalCount,
+  totalCountCapped = false,
   loading,
   error,
   onRetry,
@@ -72,11 +75,12 @@ function SightingList({
   // Nothing to show yet, as opposed to refreshing results already shown.
   const initialLoad = loading && sightings.length === 0
 
-  const total = `${totalCount.toLocaleString('en')} ${totalCount === 1 ? 'result' : 'results'}`
+  const count = `${totalCount.toLocaleString('en')}${totalCountCapped ? '+' : ''}`
+  const total = `${count} ${totalCount === 1 ? 'result' : 'results'}`
   // One live region for both the count and paging progress, so screen
   // readers hear "Showing 40 of …" after "load more" and nothing twice.
   let summary =
-    sightings.length < totalCount
+    sightings.length < totalCount || totalCountCapped
       ? `Showing ${sightings.length.toLocaleString('en')} of ${total}`
       : total
   if (error) summary = ''
