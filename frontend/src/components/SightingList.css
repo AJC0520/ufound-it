@@ -169,8 +169,16 @@
   text-transform: capitalize;
 }
 
+/* Cut at three lines so long reports don't stretch the list. The full
+   text is on the detail page, and screen readers still read all of it
+   here, since the cut is only visual. */
 .sighting-list__item article > p {
+  display: -webkit-box;
   max-width: 76ch;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .sighting-results__message {
