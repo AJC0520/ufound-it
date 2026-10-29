@@ -16,6 +16,8 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
+from country_lookup import enrich_location
+
 
 SOURCE_COLUMNS = (
     "datetime",
@@ -182,7 +184,6 @@ def clean_source_row(
 
     for field, value in (
         ("state", state),
-        ("country", country),
         ("shape", shape),
         ("comments", comments),
     ):
@@ -232,6 +233,12 @@ def clean_source_row(
 
     if any(issue["severity"] == "error" for issue in issues):
         return None, issues
+
+    city, country, estimated = enrich_location(city, country, latitude, longitude)
+    if estimated:
+        add("warning", "country", f"Outside country polygons; nearest-border estimate: {country}")
+    elif not country:
+        add("warning", "country", "Missing country and coordinates; stored as NULL")
 
     return (
         Sighting(
@@ -383,6 +390,10 @@ def parse_clean_row(row: list[str], source_row: int) -> Sighting:
     if len(comments.encode("utf-8")) > 65_535:
         raise ValueError(f"row {source_row}: comments exceed the MySQL TEXT limit")
 
+    city, country, estimated = enrich_location(city, country, latitude, longitude)
+    if estimated:
+        print(f"Warning: row {source_row}: nearest-border country estimate: {country}", file=sys.stderr)
+
     return Sighting(
         sighting_datetime,
         city,
@@ -502,6 +513,7 @@ def run_mysql(
         f"--defaults-extra-file={mysql_config}",
         "--default-character-set=utf8mb4",
         "--batch",
+        "--raw",
         "--skip-column-names",
         f"--database={database}",
     ]

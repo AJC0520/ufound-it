@@ -38,7 +38,13 @@ function renderSearchPage(
     failRequest,
     failOptions = false,
     latencyMs = 0,
-  }: { failRequest?: number; failOptions?: boolean; latencyMs?: number } = {},
+    sightings = mockSightings,
+  }: {
+    failRequest?: number
+    failOptions?: boolean
+    latencyMs?: number
+    sightings?: typeof mockSightings
+  } = {},
 ) {
   const requests: SightingsQueryVariables[] = []
   let optionRequests = 0
@@ -52,12 +58,12 @@ function renderSearchPage(
         data: {
           shapes: [
             ...new Set(
-              mockSightings.map((sighting) => sighting.shape).filter(Boolean),
+              sightings.map((sighting) => sighting.shape).filter(Boolean),
             ),
           ].sort(),
           countries: [
             ...new Set(
-              mockSightings.map((sighting) => sighting.country).filter(Boolean),
+              sightings.map((sighting) => sighting.country).filter(Boolean),
             ),
           ].sort(),
         },
@@ -70,7 +76,7 @@ function renderSearchPage(
     }
     const search = (variables.search ?? '').toLowerCase()
     const filter = variables.filter
-    const matches = mockSightings.filter((sighting) => {
+    const matches = sightings.filter((sighting) => {
       const date = sighting.datetime?.slice(0, 10)
       return (
         (!search || sighting.city?.toLowerCase().includes(search)) &&
@@ -119,6 +125,34 @@ function renderSearchPage(
 const DEBOUNCE_MS = 300
 
 describe('SearchPage', () => {
+  it('lists New Zealand from the API and finds an enriched Gisborne sighting', async () => {
+    const requests = renderSearchPage('/', {
+      sightings: [
+        mockSightings[0],
+        {
+          ...mockSightings[0],
+          id: 'gisborne',
+          city: 'Gisborne',
+          state: null,
+          country: 'nz',
+          latitude: -38.662334,
+          longitude: 178.017649,
+        },
+      ],
+    })
+    expect(
+      await screen.findByRole('option', { name: 'New Zealand' }),
+    ).toHaveValue('nz')
+    fireEvent.change(screen.getByLabelText('Country'), {
+      target: { value: 'nz' },
+    })
+    expect(await screen.findByText('1 result')).toBeInTheDocument()
+    expect(await screen.findByText('Gisborne, NZ')).toBeInTheDocument()
+    expect(screen.queryByText('San Marcos, TX, US')).not.toBeInTheDocument()
+    expect(requests.at(-1)?.filter).toEqual({ country: 'nz' })
+    expect(screen.getByLabelText('Current URL')).toHaveTextContent('country=nz')
+  })
+
   it('restores all labeled filters from the URL and displays country names', async () => {
     const requests = renderSearchPage(
       '/?q=london&sort=city-asc&shape=disk&country=gb&from=2010-01-22&to=2010-01-22',

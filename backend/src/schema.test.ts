@@ -77,7 +77,7 @@ describe('filter options', () => {
       field: 'countries',
       column: 'COUNTRY',
       table: 'LOCATIONS',
-      values: ['ca', 'no', 'us'],
+      values: ['ca', 'fr', 'jp', 'no', 'nz', 'us'],
     },
   ]
 
@@ -105,6 +105,26 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
+  it('filters enriched New Zealand sightings in both results and counts', async () => {
+    fakeDatabase([{ ...sightingRow(1), city: 'gisborne', country: 'nz' }])
+    const data = await run(`{
+      sightings(filter: { country: "nz" }) {
+        totalCount edges { node { city country } }
+      }
+    }`)
+
+    assert.equal(data.sightings.totalCount, 1)
+    assert.deepEqual(data.sightings.edges[0].node, {
+      city: 'gisborne',
+      country: 'nz',
+    })
+    assert.equal(calls.length, 2)
+    for (const call of calls) {
+      assert.ok(call.sql.includes('l.COUNTRY = ?'))
+      assert.equal(call.params[0], 'nz')
+    }
+  })
+
   it('matches the start of city and shape, and whole words in comments', async () => {
     fakeDatabase([])
     await run(SIGHTINGS, { search: '  Light ' })

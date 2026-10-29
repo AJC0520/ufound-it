@@ -23,8 +23,8 @@ frontend. The live version runs at http://your-vm.example.com/project2/.
 ### Requirements
 
 - [Node.js](https://nodejs.org/) 22 or newer, with npm.
-- For the database: MySQL 8 and Python 3 on a Linux machine (we use the course
-  VM).
+- For the database: MySQL 8 and Python 3.10 or newer on a Linux machine (we use
+  the course VM), with Shapely from `backend/data/requirements.txt`.
 
 ### 1. Clone and install
 
@@ -45,6 +45,11 @@ root:
 # ~/.config/project_2/mysql.cnf.
 bash backend/db-installation/my-sql-download.sh
 
+# Install the offline country lookup dependency in a Python environment.
+python3 -m venv ~/.venvs/ufound-it-data
+source ~/.venvs/ufound-it-data/bin/activate
+python3 -m pip install -r backend/data/requirements.txt
+
 # Checks and cleans the NUFORC CSV (about 80,000 rows), then imports it.
 python3 backend/data/cleanAndInsertDatatoDb.py verify
 python3 backend/data/cleanAndInsertDatatoDb.py clean
@@ -53,6 +58,37 @@ python3 backend/data/cleanAndInsertDatatoDb.py insert
 
 `insert` reads the password from `~/.config/project_2/mysql.cnf`. Use
 `--mysql-config` to point it at another file.
+
+#### Country enrichment
+
+Missing countries are looked up from latitude/longitude using the bundled
+[Natural Earth 1:10m Admin 0 country borders](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/).
+The import stores lowercase two-letter codes such as `nz`, matching the original
+`us`, `ca`, `gb`, `au` and `de` codes, which are preserved. Matching country notes
+are removed from city names: `gisborne (new zealand)` becomes `gisborne`, while
+local notes such as `(nsw)` remain. Both `clean` and `insert` apply this step,
+so previously cleaned CSVs also receive country codes on import.
+
+Lookup runs locally, without AI guesses, network requests or a geocoding API.
+Points outside the polygons receive a **nearest-border estimate**, reported as
+a country warning in the issues CSV (or on stderr when importing an older clean
+file). This uses longitude/latitude distance, including wraparound at the
+dateline, not territorial waters or geodesic distance. Such estimates and
+incorrect source coordinates need human review; country codes are not proof of
+jurisdiction. Natural Earth's disputed areas without two-letter codes use this
+fallback too. Its `ISO_A2_EH` field supplies codes including `fr` and `no` where
+the primary ISO field is unset, and the conventional `xk` code for Kosovo.
+Without coordinates a missing country stays blank.
+
+The bundled `backend/data/ne_10m_admin_0_countries.geojson` is the unmodified
+[Natural Earth v5.1.2 release file](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson).
+Natural Earth data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
+SHA-256: `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`.
+The borders are used only by the Python data tools, not shipped in the frontend.
+
+For an existing database, run the data-only country backfill described in
+[Database migrations](docs/ci-cd.md#database-migrations). Do not reimport the
+dataset: the migration preserves sighting IDs, submissions and favorites.
 
 ### 3. Start the backend
 
@@ -103,6 +139,19 @@ so Vite forwards requests to the correct backend port.
 The API tests that run against the real database are described in
 [AGENTS.md](AGENTS.md#commands). Before the first `npm run test:e2e`, install
 the browser it uses with `npx -w frontend playwright install chromium`.
+
+Run the Python import and country-migration tests separately, with the Python
+environment above active:
+
+```bash
+python3 -m unittest discover -s backend/data -p 'test_*.py'
+```
+
+They cover country polygons, offshore estimates, country-note cleanup, safe
+migration planning, and every accepted row of the real CSV. The current source
+produces 80,328 accepted sightings, 165 country codes and 322 estimated country
+assignments. Four malformed rows are rejected by the existing import validation;
+inspect the rejected-row report rather than silently importing them.
 
 ### Starting the backend on the VM
 
