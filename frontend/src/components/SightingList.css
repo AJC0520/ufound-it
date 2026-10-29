@@ -50,6 +50,39 @@
   min-height: 180px;
 }
 
+.sighting-list__item .sighting-map {
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+/* The tiles cover a border on the map itself, so the edge is drawn on
+   top of them. Leaflet's panes use z-index up to 400 and its controls
+   1000. It turns green while the sighting is hovered. */
+.sighting-list__item .sighting-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  pointer-events: none;
+  transition: box-shadow 0.15s;
+}
+
+.sighting-list__item:hover .sighting-map::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.sighting-list__item .leaflet-control-attribution {
+  border-top-left-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sighting-list__item .sighting-map::after {
+    transition: none;
+  }
+}
+
 .sighting-list__map-placeholder {
   background: var(--code-bg);
 }
