@@ -230,7 +230,7 @@ rather than only a color or icon, so it is read by screen readers too.
 
 ## Accessibility
 
-We aim for WCAG 2.2 AA.
+We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
 
 - **Structure.** Pages use semantic HTML: one `h1` per page, real links and
   buttons, a labelled search form, and a `<label>` for every form field.
@@ -249,9 +249,16 @@ We aim for WCAG 2.2 AA.
 - **Contrast.** Text and focus rings meet AA contrast in both light and dark
   mode.
 
-**How we check it.** axe (through Playwright) on every page at 1280 px and
-375 px wide, in light and dark mode, plus a keyboard-only pass. The pages also
-fit 320 px without scrolling sideways.
+**How we check it.** `npm run test:e2e` includes
+`frontend/e2e/accessibility.spec.ts`, which runs
+[axe](https://github.com/dequelabs/axe-core) with its WCAG 2.0–2.2 A and AA
+rules on the search page, a detail page and the submit form (also with its
+errors showing). Each runs at 1280 px and 375 px wide, in light and dark mode,
+and the test fails on any violation. It also checks that each page fits
+320 px without scrolling sideways. Other e2e tests fill in and submit the form
+using only the keyboard. Automated checks don't catch everything: axe can't
+work out the contrast of text that overlaps the maps and leaves it for manual
+review.
 
 **Known gaps.** The marker on the submit page's map can only be placed with a
 mouse or touch, so keyboard users type the latitude and longitude instead.
