@@ -9,10 +9,13 @@
   --bg: light-dark(#fff, #16171d);
   --border: light-dark(#e5e4e7, #2e303a);
   --code-bg: light-dark(#f4f3ec, #1f2028);
-  --accent: light-dark(#aa3bff, #c084fc);
-  --accent-bg: light-dark(rgba(170, 59, 255, 0.1), rgba(192, 132, 252, 0.15));
+  /* Links use it as text color, and white text sits on it, so the light
+     one must stay dark enough for 4.5:1 on white (WCAG AA). #9d34f5 gives
+     4.95:1. Vite's default #aa3bff only gives 4.39:1. */
+  --accent: light-dark(#9d34f5, #c084fc);
+  --accent-bg: light-dark(rgba(157, 52, 245, 0.1), rgba(192, 132, 252, 0.15));
   --accent-border: light-dark(
-    rgba(170, 59, 255, 0.5),
+    rgba(157, 52, 245, 0.5),
     rgba(192, 132, 252, 0.5)
   );
   /* Text on an --accent background. White is too faint on the lighter
