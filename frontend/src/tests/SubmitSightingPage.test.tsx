@@ -164,6 +164,7 @@ function renderWithFakeDatabase(
             endCursor: null,
           },
           totalCount: database.length,
+          totalCountCapped: false,
         },
       },
     }).pipe(delay(latencyMs))
@@ -277,6 +278,7 @@ describe('SubmitSightingPage', () => {
           edges: [],
           pageInfo: { hasNextPage: false, endCursor: null },
           totalCount: 0,
+          totalCountCapped: false,
         },
       },
     })

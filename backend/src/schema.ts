@@ -63,8 +63,10 @@ export const typeDefs = `#graphql
   type SightingConnection {
     edges: [SightingEdge!]!
     pageInfo: PageInfo!
-    "Number of matches across all pages."
+    "Number of matches across all pages, counted up to 10000."
     totalCount: Int!
+    "True if there are more than 10000 matches, so totalCount is a lower bound."
+    totalCountCapped: Boolean!
   }
 
   "A new sighting from a user. Validated on the server, see createSighting."
