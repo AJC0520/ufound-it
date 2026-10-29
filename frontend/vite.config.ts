@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // Matches the backend's PORT, so `BACKEND_PORT=3002 npm run dev` works
 // when the backend runs with `PORT=3002`.
@@ -24,5 +24,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
+    // e2e/ holds Playwright tests, run with `npm run test:e2e`.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })
