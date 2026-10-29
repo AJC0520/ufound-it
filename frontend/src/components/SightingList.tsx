@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Link, useLocation } from 'react-router'
+import { useInView } from '../hooks/use-in-view'
 import type { UfoSighting } from '../types/ufo-sighting'
 import {
   formatDate,
@@ -13,6 +14,35 @@ import './SightingList.css'
 // Leaflet is the largest part of the landing page's JavaScript, so it is
 // fetched after the text of the results is already on screen.
 const SightingMap = lazy(() => import('./SightingMap'))
+
+// Starts loading a map shortly before its row scrolls into view, so it is
+// usually ready when the user gets there.
+const MAP_PRELOAD_MARGIN = '200px'
+
+/**
+ * Each map loads several tiles from OpenStreetMap, so a page of 20 results
+ * would fetch about 100 tiles, mostly for rows the user never scrolls to.
+ * Mounting the map only when its row is near the viewport avoids that.
+ */
+function ListItemMap({ sighting }: { sighting: UfoSighting }) {
+  const [ref, inView] = useInView<HTMLDivElement>(MAP_PRELOAD_MARGIN)
+
+  // Has the map's size, so the text doesn't move when the map arrives.
+  const placeholder = (
+    <div
+      ref={ref}
+      className="sighting-map sighting-list__map-placeholder"
+      aria-hidden="true"
+    />
+  )
+
+  if (!inView) return placeholder
+  return (
+    <Suspense fallback={placeholder}>
+      <SightingMap sighting={sighting} />
+    </Suspense>
+  )
+}
 
 interface SightingListProps {
   sightings: UfoSighting[]
@@ -83,18 +113,7 @@ function SightingList({
         <ul className="sighting-list" aria-busy={loading}>
           {sightings.map((sighting) => (
             <li className="sighting-list__item" key={sighting.id}>
-              {/* The placeholder has the map's size, so the text doesn't
-                  move when the map arrives. */}
-              <Suspense
-                fallback={
-                  <div
-                    className="sighting-map sighting-list__map-placeholder"
-                    aria-hidden="true"
-                  />
-                }
-              >
-                <SightingMap sighting={sighting} />
-              </Suspense>
+              <ListItemMap sighting={sighting} />
               <article className="sighting-list__content">
                 <div className="sighting-list__topline">
                   <div className="sighting-list__heading">
