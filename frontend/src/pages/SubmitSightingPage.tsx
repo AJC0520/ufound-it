@@ -1,13 +1,14 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
-import { useMutation } from '@apollo/client/react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useMutation, useQuery } from '@apollo/client/react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   CREATE_SIGHTING_MUTATION,
   type SightingFieldError,
 } from '../graphql/mutations'
 import LocationPicker from '../components/LocationPicker'
-import { useDocumentTitle } from '../hooks/use-document-title'
+import { SHAPES_QUERY } from '../graphql/queries'
+
 import { useReverseGeocode } from '../hooks/use-reverse-geocode'
 import {
   countries,
@@ -15,7 +16,21 @@ import {
   countryNameFromCode,
 } from '../utils/countries'
 import type { Place } from '../utils/reverse-geocode'
+import { useDocumentTitle } from '../hooks/use-document-title'
 import './SubmitSightingPage.css'
+
+const fallbackShapes = [
+  'circle',
+  'cylinder',
+  'disk',
+  'fireball',
+  'formation',
+  'light',
+  'rectangle',
+  'sphere',
+  'triangle',
+  'other',
+]
 
 interface FormValues {
   datetime: string
@@ -111,6 +126,14 @@ function SubmitSightingPage() {
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  const {
+    data: shapeData,
+    loading: shapesLoading,
+    error: shapesError,
+  } = useQuery(SHAPES_QUERY)
+  const shapes = shapeData?.shapes.length ? shapeData.shapes : fallbackShapes
+  const shapesUnavailable =
+    Boolean(shapesError) || shapeData?.shapes.length === 0
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
   const hasErrors = Object.values(errors).some(Boolean)
@@ -125,24 +148,18 @@ function SubmitSightingPage() {
     setErrors((previous) => ({ ...previous, [field]: undefined }))
   }
 
-  // What the last lookup filled in. A field that still holds that value
-  // hasn't been edited, so a new pin may replace it. Anything the user
-  // typed is left alone.
-  const autofilled = useRef<Partial<Record<PlaceField, string>>>({})
-
-  function fillPlace(place: Place) {
+  // The pin decides the place. Whatever the fields held before, typed or
+  // from an earlier pin, belongs to the old location, so every field is
+  // replaced, and emptied where the lookup found nothing (e.g. at sea).
+  // The user can still edit the fields after the pin.
+  function fillPlace(place: Place | null) {
     const found: Record<PlaceField, string> = {
-      city: place.city ?? '',
-      state: place.state ?? '',
-      country: (place.country && countryNameFromCode(place.country)) ?? '',
+      city: place?.city ?? '',
+      state: place?.state ?? '',
+      country: (place?.country && countryNameFromCode(place.country)) ?? '',
     }
     for (const field of placeFields) {
-      const current = values[field]
-      if (current !== '' && current !== autofilled.current[field]) continue
-      // Also clears what an earlier pin filled in if this one has nothing,
-      // so a city from the last spot isn't left next to a new country.
-      autofilled.current[field] = found[field]
-      if (current !== found[field]) updateValue(field, found[field])
+      if (values[field] !== found[field]) updateValue(field, found[field])
     }
   }
 
@@ -221,7 +238,6 @@ function SubmitSightingPage() {
             type="button"
             onClick={() => {
               setValues(initialValues)
-              autofilled.current = {}
               lookup.reset()
               setSubmittedId(undefined)
             }}
@@ -344,29 +360,30 @@ function SubmitSightingPage() {
               value={values.shape}
               onChange={(event) => updateValue('shape', event.target.value)}
               aria-invalid={Boolean(errors.shape)}
+              aria-busy={shapesLoading}
+              disabled={shapesLoading}
               aria-describedby={
-                errors.shape ? 'sighting-shape-error' : undefined
+                [
+                  errors.shape && 'sighting-shape-error',
+                  shapesUnavailable && 'sighting-shape-status',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               }
               required
             >
               <option value="">Select a shape</option>
-              {[
-                'circle',
-                'cylinder',
-                'disk',
-                'fireball',
-                'formation',
-                'light',
-                'rectangle',
-                'sphere',
-                'triangle',
-                'other',
-              ].map((shape) => (
+              {shapes.map((shape) => (
                 <option key={shape} value={shape}>
                   {shape}
                 </option>
               ))}
             </select>
+            {shapesUnavailable && (
+              <p id="sighting-shape-status" role="status">
+                Could not load shapes. Showing default shapes instead.
+              </p>
+            )}
             {errors.shape && (
               <p className="submit-sighting__error" id="sighting-shape-error">
                 {errors.shape}

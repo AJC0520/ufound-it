@@ -57,7 +57,8 @@ describe('SightingDetailPage', () => {
   it('renders sighting details and preserves the originating search link', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const { container } = renderDetailPage('/sightings/1', [found], {
-      fromSearch: '?q=San+Marcos',
+      fromSearch:
+        '?q=San+Marcos&sort=city-asc&shape=disk&country=us&from=1990-01-01&to=2020-12-31',
     })
     const announcement = container.querySelector('[aria-live="polite"]')
     const content = screen.getByRole('article')
@@ -82,7 +83,10 @@ describe('SightingDetailPage', () => {
     expect(screen.getByText(/This event took place/)).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'Back to results' }),
-    ).toHaveAttribute('href', '/?q=San+Marcos')
+    ).toHaveAttribute(
+      'href',
+      '/?q=San+Marcos&sort=city-asc&shape=disk&country=us&from=1990-01-01&to=2020-12-31',
+    )
     expect(screen.getByTestId('detail-map')).toHaveAttribute(
       'data-interactive',
       'true',

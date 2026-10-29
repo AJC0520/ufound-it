@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { SIGHTINGS_QUERY } from '../graphql/queries'
+import { SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 import { mockSightings } from './mock-sightings'
@@ -87,9 +87,13 @@ const created = {
 function renderPage(
   mocks: MockedProviderProps['mocks'],
   cache?: InMemoryCache,
+  shapesMock: NonNullable<MockedProviderProps['mocks']>[number] = {
+    request: { query: SHAPES_QUERY },
+    result: { data: { shapes: ['chevron', 'light', 'teardrop'] } },
+  },
 ) {
   return render(
-    <MockedProvider mocks={mocks} cache={cache}>
+    <MockedProvider mocks={[shapesMock, ...(mocks ?? [])]} cache={cache}>
       <MemoryRouter>
         <SubmitSightingPage />
       </MemoryRouter>
@@ -133,6 +137,11 @@ function renderWithFakeDatabase(
   const database = [...mockSightings]
 
   const link = new ApolloLink((operation) => {
+    if (operation.operationName === 'Shapes') {
+      return of({ data: { shapes: ['chevron', 'light', 'teardrop'] } }).pipe(
+        delay(latencyMs),
+      )
+    }
     operations.push(operation.operationName ?? 'unknown')
 
     if (operation.operationName === 'CreateSighting') {
@@ -176,6 +185,67 @@ function renderWithFakeDatabase(
 }
 
 describe('SubmitSightingPage', () => {
+  it('shows and submits shapes returned by the API rather than the fallback list', async () => {
+    renderPage([
+      {
+        request: {
+          query: CREATE_SIGHTING_MUTATION,
+          variables: { input: { ...input, shape: 'teardrop' } },
+        },
+        result: { data: { createSighting: { ...created, shape: 'teardrop' } } },
+      },
+    ])
+
+    expect(await screen.findByRole('option', { name: 'teardrop' })).toHaveValue(
+      'teardrop',
+    )
+    expect(
+      screen.queryByRole('option', { name: 'circle' }),
+    ).not.toBeInTheDocument()
+    fillFields()
+    fireEvent.change(screen.getByLabelText('Shape *'), {
+      target: { value: 'teardrop' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Sighting submitted' }),
+    ).toBeInTheDocument()
+  })
+
+  it('can submit with fallback shapes when the shapes query fails', async () => {
+    renderPage(
+      [
+        {
+          request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+          result: { data: { createSighting: created } },
+        },
+      ],
+      undefined,
+      { request: { query: SHAPES_QUERY }, error: new Error('Network down') },
+    )
+
+    await screen.findByText(/Showing default shapes instead/)
+    expect(screen.getByLabelText('Shape *')).toBeEnabled()
+    expect(screen.getByLabelText('Shape *')).toHaveAccessibleDescription(
+      'Could not load shapes. Showing default shapes instead.',
+    )
+    expect(screen.getByRole('option', { name: 'circle' })).toBeInTheDocument()
+    fillForm()
+    expect(
+      await screen.findByRole('heading', { name: 'Sighting submitted' }),
+    ).toBeInTheDocument()
+  })
+
+  it('uses fallback shapes when the API returns no shapes', async () => {
+    renderPage([], undefined, {
+      request: { query: SHAPES_QUERY },
+      result: { data: { shapes: [] } },
+    })
+    await screen.findByText(/Showing default shapes instead/)
+    expect(screen.getByRole('option', { name: 'light' })).toHaveValue('light')
+    expect(screen.getByLabelText('Shape *')).toBeEnabled()
+  })
+
   it('sends the sighting to the backend and links to the stored one', async () => {
     renderPage([
       {
@@ -190,7 +260,9 @@ describe('SubmitSightingPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Sighting submitted' }),
     ).toBeInTheDocument()
-    expect(document.title).toBe('Sighting submitted · UFOund it')
+    await waitFor(() =>
+      expect(document.title).toBe('Sighting submitted · UFOund it'),
+    )
     expect(
       screen.getByRole('link', { name: 'View your sighting' }),
     ).toHaveAttribute('href', '/sightings/90001')
@@ -468,7 +540,25 @@ describe('SubmitSightingPage', () => {
       expect(screen.getByLabelText('Country *')).toHaveValue('United States')
     })
 
-    it('keeps what the user typed', async () => {
+    it('replaces what the user changed after the last pin', async () => {
+      renderWithFakeDatabase()
+      pin('Trondheim')
+      await waitFor(() =>
+        expect(screen.getByLabelText('Country *')).toHaveValue('Norway'),
+      )
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Sweden' },
+      })
+
+      pin('Houston')
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Country *')).toHaveValue('United States'),
+      )
+      expect(screen.getByLabelText('City *')).toHaveValue('Houston')
+    })
+
+    it('replaces what the user typed before pinning', async () => {
       renderWithFakeDatabase()
       fireEvent.change(screen.getByLabelText('City *'), {
         target: { value: 'Byneset' },
@@ -477,8 +567,22 @@ describe('SubmitSightingPage', () => {
       pin('Trondheim')
 
       await waitFor(() =>
-        expect(screen.getByLabelText('Country *')).toHaveValue('Norway'),
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
       )
+      expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
+    })
+
+    it('lets the user edit the fields after a pin', async () => {
+      renderWithFakeDatabase()
+      pin('Trondheim')
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
+      )
+
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+
       expect(screen.getByLabelText('City *')).toHaveValue('Byneset')
     })
 
@@ -540,9 +644,17 @@ describe('SubmitSightingPage', () => {
       ).toBeInTheDocument()
     })
 
-    it('asks the user to fill in the fields where no place is found', async () => {
-      reverseGeocode.mockResolvedValue(null)
+    it('empties the fields and asks the user to fill them in where no place is found', async () => {
       renderWithFakeDatabase()
+      pin('Houston')
+      await waitFor(() =>
+        expect(screen.getByLabelText('State')).toHaveValue('TX'),
+      )
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Pasadena' },
+      })
+      // Pinning the sea, where Nominatim has no place.
+      reverseGeocode.mockResolvedValue(null)
 
       pin('Trondheim')
 
@@ -551,6 +663,24 @@ describe('SubmitSightingPage', () => {
           "Couldn't find the place. Fill in the fields manually.",
         ),
       ).toBeInTheDocument()
+      expect(screen.getByLabelText('City *')).toHaveValue('')
+      expect(screen.getByLabelText('Country *')).toHaveValue('')
+      expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+    })
+
+    it('keeps the fields when the lookup fails', async () => {
+      reverseGeocode.mockRejectedValue(new Error('Nominatim is down'))
+      renderWithFakeDatabase()
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+
+      pin('Trondheim')
+
+      await screen.findByText(
+        "Couldn't find the place. Fill in the fields manually.",
+      )
+      expect(screen.getByLabelText('City *')).toHaveValue('Byneset')
     })
 
     it('does not look up typed coordinates', () => {
