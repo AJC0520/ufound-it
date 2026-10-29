@@ -11,8 +11,9 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 5. [GraphQL API Design](#graphql-api-design)
 6. [Stored User-Generated Data](#stored-user-generated-data)
 7. [Accessibility](#accessibility)
-8. [Technology Choices](#technology-choices)
-9. [AI Usage](#ai-usage)
+8. [Sustainability](#sustainability)
+9. [Technology Choices](#technology-choices)
+10. [AI Usage](#ai-usage)
 
 ## Running the Project
 
@@ -308,6 +309,91 @@ review.
 
 **Known gaps.** The marker on the submit page's map can only be placed with a
 mouse or touch, so keyboard users type the latitude and longitude instead.
+
+## Sustainability
+
+### What we do
+
+- **Debounced search.** A search is sent 300 ms after the last keystroke.
+  Typing "bright light" (12 keystrokes) sends one request.
+- **Search, filter, sort and paging in the database.** The client gets 20
+  sightings per page. "Load more" fetches the next 20. The total count stops
+  at 10,000, so a broad search doesn't count every row. Comments are searched
+  through a FULLTEXT index.
+- **Code splitting.** The detail and submit pages are separate files, loaded
+  when first visited. Leaflet (50 kB gzipped) is a separate file, loaded after
+  the result text is on screen.
+- **Fewer map tiles.** A map in the result list is only created when its row
+  is within 200 px of the screen. The first load fetches 10 tiles (137 kB)
+  instead of 72 (about 2 MB) for all 20 maps. List maps can't be zoomed or
+  dragged, so they fetch no more tiles after that.
+- **Cache.** Apollo Client keeps each search, filter and sort in memory.
+  Going back from a detail page sends no new request for the list, and "Load
+  more" adds to the cached list. On a reload the browser reuses the JS, CSS
+  and map tiles it already has.
+- **Compression.** Apache gzips text files. The main JS file is 470 kB, 145 kB
+  transferred.
+- **Dark mode.** Follows the system setting, with a toggle in the header.
+  Dark pixels use less power on OLED screens. The map tiles stay light.
+- **At most one geocoding request per pin.** Pinning a location on the submit
+  page sends one request to Nominatim. Positions are rounded to 3 decimals
+  (about 100 m) and cached for the visit, so pinning the same spot again
+  sends none. A new pin cancels an unfinished lookup, requests are at least
+  1 s apart, and typed coordinates send none.
+
+### Measurements
+
+Measured on the deployed site (commit `4576eed`) on 29 October 2026 in
+Chromium. Sizes are as transferred (compressed, with headers), as in the
+DevTools Network tab.
+
+**First visit** (empty cache, 1280 × 800 window):
+
+| Type       | Search page             | Detail page (`#/sightings/46300`) |
+| ---------- | ----------------------- | --------------------------------- |
+| HTML       | 1 request, 1 kB         | 1 request, 1 kB                   |
+| JavaScript | 3 requests, 195 kB      | 4 requests, 197 kB                |
+| CSS        | 3 requests, 10 kB       | 4 requests, 11 kB                 |
+| GraphQL    | 2 requests, 11 kB       | 1 request, 0.7 kB                 |
+| Map tiles  | 10 requests, 137 kB     | 18 requests, 166 kB               |
+| **Total**  | **19 requests, 354 kB** | **28 requests, 375 kB**           |
+
+**After the first visit**, on the search page:
+
+| Action                        | Requests | Transferred                  |
+| ----------------------------- | -------- | ---------------------------- |
+| Reload                        | 21       | 12 kB (11 kB is GraphQL)     |
+| Open a result, then go back   | 20       | 122 kB (119 kB is map tiles) |
+| Scroll through all 20 results | 62       | 1.86 MB (all map tiles)      |
+
+**JavaScript bundle** (`npm run build`):
+
+| File                                    | Loaded             | Size     | Gzipped  |
+| --------------------------------------- | ------------------ | -------- | -------- |
+| `index` (React, Router, Apollo, search) | On every page      | 469.6 kB | 144.7 kB |
+| Leaflet and react-leaflet               | With the first map | 159.0 kB | 50.0 kB  |
+| `SightingMap`                           | With the first map | 1.6 kB   | 0.9 kB   |
+| `SightingDetailPage`                    | On the detail page | 2.7 kB   | 1.1 kB   |
+| `SubmitSightingPage`                    | On the submit page | 15.5 kB  | 5.4 kB   |
+
+**Lighthouse 13.5.0**, median of 3 runs. Mobile simulates a mid-range phone
+on slow 4G.
+
+| Page   | Device  | Performance | LCP   | Total blocking time | Total size | Requests |
+| ------ | ------- | ----------- | ----- | ------------------- | ---------- | -------- |
+| Search | Mobile  | 85          | 3.8 s | 200 ms              | 383 KiB    | 24       |
+| Search | Desktop | 98          | 0.6 s | 0 ms                | 456 KiB    | 26       |
+| Detail | Mobile  | 91          | 3.3 s | 60 ms               | 244 KiB    | 16       |
+| Detail | Desktop | 99          | 0.9 s | 0 ms                | 366 KiB    | 30       |
+
+### Known gaps
+
+- Map tiles are the largest cost: 39 % of the search page's first load, and
+  1.86 MB more when scrolling through one page of results.
+- The `index` file (145 kB gzipped) is loaded on every page, also for users
+  who only open a detail page.
+- Apache sends no `Cache-Control` header, so how long files are reused is up
+  to the browser.
 
 ## Technology Choices
 
