@@ -362,6 +362,18 @@ mouse or touch, so keyboard users type the latitude and longitude instead.
   cached for the visit, and pinning the same spot again sends nothing. A new
   pin cancels an unfinished lookup, requests are at least 1 s apart, and typed
   coordinates send nothing.
+- **CI does each thing once.** Every CI run uses CPU and network on the VM,
+  so it skips work that was already done:
+  - A pull request run is cancelled when a newer commit replaces it.
+  - The runner is our own VM and keeps its files between runs, so npm
+    packages, Node.js and Playwright's Chromium are downloaded once and
+    reused.
+  - ESLint and Prettier only check files that changed since the last run.
+    Locally, linting took 7.9 s without the cache and 1.6 s with it.
+  - On a merge to `main`, the deploy job uses the build that was just tested,
+    instead of installing and building a second time.
+
+  See [docs/ci-cd.md](docs/ci-cd.md) for the details.
 
 ### Measurements
 
