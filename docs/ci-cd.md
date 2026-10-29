@@ -154,8 +154,146 @@ the code that needs it. The app user cannot change tables, so it runs as root:
 sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
 ```
 
-`create-tables.sql` already includes every migration, so a new database needs
-none of them.
+`create-tables.sql` includes schema migrations. Data backfills are separate;
+a new import already performs the country enrichment described below.
+
+#### 002: Fill countries and clean city names
+
+`backend/db-design/migrations/002-fill-countries.py` generates SQL from the
+**live database**, using the same offline Natural Earth lookup as new imports.
+It is a data-only migration, not a schema change. Run from a checkout containing
+this change, before merging. CI does not apply it or deploy the Python tools.
+
+```bash
+python3 -m venv ~/.venvs/ufound-it-data
+source ~/.venvs/ufound-it-data/bin/activate
+python3 -m pip install -r backend/data/requirements.txt
+python3 -m unittest discover -s backend/data -p 'test_*.py'
+
+# Take a backup before applying changes. Keep it private: it includes user data.
+umask 077
+sudo mysqldump --single-transaction project_2_db > ~/project_2_db-before-countries.sql
+
+# Reads with the install script's client config; does not modify the database.
+python3 backend/db-design/migrations/002-fill-countries.py --output /tmp/002-fill-countries.sql
+```
+
+Use `--mysql-config` if the account's client config is elsewhere. Review the
+generated SQL and `/tmp/002-fill-countries.csv`. The CSV records each sighting's
+old location, old city/country, coordinates, new city/country, and whether the
+country is an estimate. Pay particular attention to `estimated=True`: offshore
+points and uncoded disputed areas use nearest-border longitude/latitude
+distance, not a determination of jurisdiction. Existing country codes are kept.
+
+After review, apply the SQL using a privileged account, without `--force`:
+
+```bash
+sudo mysql --default-character-set=utf8mb4 project_2_db < /tmp/002-fill-countries.sql
+```
+
+The script inserts or reuses locations and updates only sightings' `LOCATION_ID`
+in one transaction. It does not change sighting IDs, comments, submissions,
+favorites or users, and it does not overwrite shared location rows. Sightings
+that shared a location can therefore receive different countries based on their
+own coordinates. Matching country notes are removed from city names, preserving
+other parenthetical notes. Old unused locations are retained.
+
+The SQL reports `updated_sightings` and `unresolved_with_coordinates`. The latter
+must be **0**. Rows whose location or coordinates changed after SQL generation
+are skipped to avoid overwriting concurrent edits. If counts differ from the
+plan, regenerate to a new output file, review and apply again. Repeating the
+migration is safe; after successful application a new plan should contain no
+changes. Generation refuses to overwrite an existing SQL file or audit CSV.
+
+Verify through the deployed GraphQL endpoint:
+
+```bash
+curl -fsS http://localhost/project2/graphql \
+   -H 'content-type: application/json' \
+   --data '{"query":"{ countries sightings(filter: {country: \"nz\"}, search: \"gisborne\", first: 5) { totalCount edges { node { id city country } } } }"}'
+```
+
+`countries` should contain `nz` and all other stored codes, and the filtered
+results should include `gisborne` with country `nz`. The filter already reads
+distinct codes from MySQL and displays country names; no hardcoded list needs
+updating. Refresh the browser to reload its cached filter options. Keep the
+backup and audit CSV until the migration is verified; a code rollback does not
+undo these data changes.
+
+##### Alternative: Backend-only VM copy
+
+The manual copy at `/home/user/project-2` contains `data/`,
+`db-design/` and `db-installation/` directly, without a `backend/` directory.
+Use the following paths instead of the full-checkout paths above. These are
+alternative instructions for the same migration, not a second migration to run.
+
+**Transfer the files from local PowerShell**, from the repository root. Each
+`scp` command copies one file; the full VM hostname works outside the VM too
+when connected to the NTNU network or VPN.
+
+```powershell
+ssh user@your-vm.example.com "mkdir -p /home/user/project-2/db-design/migrations"
+scp backend/db-design/migrations/002-fill-countries.py user@your-vm.example.com:/home/user/project-2/db-design/migrations/
+scp backend/data/country_lookup.py user@your-vm.example.com:/home/user/project-2/data/
+scp backend/data/requirements.txt user@your-vm.example.com:/home/user/project-2/data/
+scp backend/data/ne_10m_admin_0_countries.geojson user@your-vm.example.com:/home/user/project-2/data/
+scp backend/data/cleanAndInsertDatatoDb.py user@your-vm.example.com:/home/user/project-2/data/
+scp backend/data/test_cleanAndInsertDatatoDb.py user@your-vm.example.com:/home/user/project-2/data/
+```
+
+**Then run on the VM**, one step at a time:
+
+1. Install the dependency and run the Python tests:
+
+   ```bash
+   cd /home/user/project-2
+   python3 -m venv ~/.venvs/ufound-it-data
+   source ~/.venvs/ufound-it-data/bin/activate
+   python3 -m pip install -r data/requirements.txt
+   python3 -m unittest discover -s data -p 'test_*.py'
+   ```
+
+   Keep the virtual environment active for all remaining steps. The Python
+   generator needs Shapely from it; it does not interfere with MySQL or `less`.
+
+2. Back up the database. Proceed only if this command succeeds, and choose a
+   different backup filename if one already exists:
+
+   ```bash
+   umask 077
+   sudo mysqldump --single-transaction project_2_db > ~/project_2_db-before-countries.sql
+   ```
+
+3. Generate the SQL and audit CSV. This does not change the database:
+
+   ```bash
+   python3 db-design/migrations/002-fill-countries.py --output /tmp/002-fill-countries.sql
+   ```
+
+   If the SQL or audit CSV already exists, choose a new output filename rather
+   than overwriting the earlier plan.
+
+4. Review the audit report, especially `estimated=True` assignments:
+
+   ```bash
+   less -S /tmp/002-fill-countries.csv
+   ```
+
+   Press **q** to exit `less` and return to the terminal prompt.
+
+5. After review, apply the migration:
+
+   ```bash
+   sudo mysql --default-character-set=utf8mb4 project_2_db < /tmp/002-fill-countries.sql
+   ```
+
+   Check that `updated_sightings` matches the plan and
+   `unresolved_with_coordinates` is **0**. Refresh the app and confirm that the
+   New Zealand filter finds Gisborne. The GraphQL verification command above
+   works with either directory layout.
+
+When finished, exit the Python environment with `deactivate`. Do not rerun the
+database installation script or reimport the dataset to apply this migration.
 
 ### If a deploy fails
 
