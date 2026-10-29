@@ -1,7 +1,5 @@
 .banner {
   padding: 16px 16px 0;
-  text-align: center;
-  margin-top: 16px;
 }
 
 .banner__content {
@@ -13,8 +11,11 @@
   margin: 0 auto;
 }
 
+/* Wraps the link below the logo on narrow screens, instead of breaking
+   the wordmark or the link over two lines. */
 .banner__nav {
   display: flex;
+  flex-wrap: wrap;
   flex: 1;
   align-items: center;
   justify-content: space-between;
@@ -22,21 +23,89 @@
 }
 
 .banner__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--text-h);
-  font-size: 1.5rem;
+  font-family: var(--logo-font);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
   text-decoration: none;
+  white-space: nowrap;
   margin: 0;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
 }
 
+.banner__title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.banner__logo {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 40px;
+}
+
+/* A link, since it opens a page, styled as the header's main action. */
 .banner__submit {
-  color: var(--accent);
-  text-underline-offset: 4px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s;
 }
 
+/* Darker on the light page and lighter on the dark one, so it stands out
+   more either way. */
+.banner__submit:hover {
+  background: light-dark(
+    color-mix(in srgb, var(--accent), black 15%),
+    color-mix(in srgb, var(--accent), white 20%)
+  );
+}
+
+.banner__submit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* High-contrast modes drop background colors, so a border keeps the
+   button's shape. */
+@media (forced-colors: active) {
+  .banner__submit {
+    border: 1px solid LinkText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner__submit {
+    transition: none;
+  }
+}
+
+/* "UFO" in the accent color and "und it" in the text color, as in the
+   logo. */
 .banner__ufo {
   color: var(--accent);
-  font-weight: 800;
+}
+
+@media (max-width: 480px) {
+  .banner__title {
+    gap: 8px;
+    font-size: 1.3rem;
+  }
+
+  .banner__logo {
+    width: 36px;
+    height: 32px;
+  }
 }
 
 /* A pill with a moon on the left and a sun on the right. The thumb slides

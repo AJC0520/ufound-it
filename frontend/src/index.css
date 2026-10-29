@@ -4,21 +4,25 @@
  * from the toggle in the header, which sets data-theme on <html>.
  */
 :root {
-  --text: light-dark(#6b6375, #9ca3af);
-  --text-h: light-dark(#08060d, #f3f4f6);
-  --bg: light-dark(#fff, #16171d);
-  --border: light-dark(#e5e4e7, #2e303a);
-  --code-bg: light-dark(#f4f3ec, #1f2028);
-  --accent: light-dark(#aa3bff, #c084fc);
-  --accent-bg: light-dark(rgba(170, 59, 255, 0.1), rgba(192, 132, 252, 0.15));
-  --accent-border: light-dark(
-    rgba(170, 59, 255, 0.5),
-    rgba(192, 132, 252, 0.5)
-  );
-  /* Text on an --accent background. White is too faint on the lighter
-     dark-mode accent. */
-  --on-accent: light-dark(#fff, #16171d);
-  --error: light-dark(#b42318, #f97066);
+  /* The logo's colors. Light mode uses a pale blue taken from the saucer,
+     dark mode the logo's night background. */
+  --night: #0e1430;
+  --cream: #f4f1ea;
+  --lime: #b6f24a;
+  --green: #3f7a12;
+
+  --text: light-dark(#3d4460, #c3c9db);
+  --text-h: light-dark(var(--night), var(--cream));
+  --bg: light-dark(#f5f8fc, var(--night));
+  --border: light-dark(#dce3ee, #2a3354);
+  --code-bg: light-dark(#e9eff7, #1a2142);
+  /* Dark green on light backgrounds and lime on dark, as in the logo. */
+  --accent: light-dark(var(--green), var(--lime));
+  --accent-bg: light-dark(rgb(63 122 18 / 0.1), rgb(182 242 74 / 0.12));
+  --accent-border: light-dark(rgb(63 122 18 / 0.5), rgb(182 242 74 / 0.5));
+  /* Text on an --accent background. White is too faint on lime. */
+  --on-accent: light-dark(#fff, var(--night));
+  --error: light-dark(#b42318, #ff9b8f);
   --social-bg: light-dark(rgba(244, 243, 236, 0.5), rgba(47, 48, 58, 0.5));
   --shadow:
     light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.4)) 0 10px 15px -3px,
@@ -26,6 +30,8 @@
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Only loaded in weight 800, for the wordmark. */
+  --logo-font: 'Bricolage Grotesque', system-ui, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
