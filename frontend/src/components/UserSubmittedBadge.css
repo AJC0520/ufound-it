@@ -1,11 +1,11 @@
 .user-submitted-badge {
   display: inline-block;
   flex: 0 0 auto;
-  border: 1px solid #3f7a12;
+  border: 1px solid light-dark(#3f7a12, #65a30d);
   border-radius: 999px;
   padding: 2px 10px;
-  color: #0e1430;
-  background: #f0fcdb;
+  color: light-dark(#0e1430, #d9f99d);
+  background: light-dark(#f0fcdb, #1a2e05);
   font-size: 14px;
   line-height: 1.2;
   white-space: nowrap;

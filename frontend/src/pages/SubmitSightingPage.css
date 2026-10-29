@@ -37,7 +37,7 @@
 }
 
 .submit-sighting__lookup--failed {
-  color: #b42318;
+  color: var(--error);
 }
 
 .submit-sighting__attribution a {
@@ -93,13 +93,13 @@
 }
 
 .submit-sighting__field [aria-invalid='true'] {
-  border-color: #b42318;
+  border-color: var(--error);
 }
 
 .submit-sighting__error,
 .submit-sighting__summary {
   margin: 0;
-  color: #b42318;
+  color: var(--error);
   font-size: 0.9em;
 }
 
@@ -113,7 +113,7 @@
   border: 0;
   border-radius: 4px;
   padding: 11px 18px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   font: inherit;
   cursor: pointer;
