@@ -314,32 +314,54 @@ mouse or touch, so keyboard users type the latitude and longitude instead.
 
 ### What we do
 
-- **Debounced search.** A search is sent 300 ms after the last keystroke.
-  Typing "bright light" (12 keystrokes) sends one request.
-- **Search, filter, sort and paging in the database.** The client gets 20
-  sightings per page. "Load more" fetches the next 20. The total count stops
-  at 10,000, so a broad search doesn't count every row. Comments are searched
-  through a FULLTEXT index.
+- **Debounced search.** A search is sent 300 ms after the last keystroke, so
+  typing "bright light" (12 keystrokes) sends one request instead of 12. Each
+  request costs a database query and a response the user never sees.
+- **Search, filter and sort in the database.** The server sends 20 sightings
+  per page, not the whole dataset (about 15 MB as CSV). The browser only
+  downloads what it shows: the first page and the filter lists are 11 kB.
+- **Paging with cursors.** "Load more" asks for the 20 sightings after the
+  last one shown. With page numbers (`OFFSET`), MySQL reads and throws away
+  every earlier row, so each page costs more than the one before. With a
+  cursor, a later page costs the same as the first (for the date sorts).
+- **Capped count.** The total stops at 10,000 ("10,000+ results"). Counting
+  every match of a broad search means reading every matching row, for a
+  number nobody needs exactly.
+- **FULLTEXT index on comments.** It works like the index at the back of a
+  book: MySQL looks up the word and goes straight to the sightings that
+  contain it. Without it, `LIKE '%word%'` reads the comment of every sighting
+  on every search, and gets slower as the dataset grows. Together with the
+  other search changes, a search for "hovering" went from 358 ms to 60 ms on
+  the server (see [GraphQL API Design](#graphql-api-design)). Less time on
+  the server means less CPU, and so less energy, per search.
 - **Code splitting.** The detail and submit pages are separate files, loaded
-  when first visited. Leaflet (50 kB gzipped) is a separate file, loaded after
-  the result text is on screen.
+  when first visited, so someone who only searches never downloads the submit
+  page. Leaflet (50 kB gzipped) is also a separate file. The search page still
+  needs it, but the results appear before it arrives.
 - **Fewer map tiles.** A map in the result list is only created when its row
   is within 200 px of the screen. The first load fetches 10 tiles (137 kB)
-  instead of 72 (about 2 MB) for all 20 maps. List maps can't be zoomed or
-  dragged, so they fetch no more tiles after that.
-- **Cache.** Apollo Client keeps each search, filter and sort in memory.
-  Going back from a detail page sends no new request for the list, and "Load
-  more" adds to the cached list. On a reload the browser reuses the JS, CSS
-  and map tiles it already has.
-- **Compression.** Apache gzips text files. The main JS file is 470 kB, 145 kB
-  transferred.
-- **Dark mode.** Follows the system setting, with a toggle in the header.
-  Dark pixels use less power on OLED screens. The map tiles stay light.
+  instead of 72 (about 2 MB) for all 20 maps. Tiles are the largest thing the
+  app downloads, and most users don't scroll through every result. They also
+  come from OpenStreetMap's volunteer-run servers, which ask apps to limit
+  their use. List maps can't be zoomed or dragged, so they fetch no more tiles
+  after that.
+- **Cache.** Apollo Client keeps each search, filter and sort in memory, and
+  the browser keeps the files it has downloaded. Data the browser already has
+  is not sent again: going back from a detail page sends no request for the
+  list, and a reload transfers 12 kB instead of 354 kB.
+- **Compression.** Apache gzips text files. The main JS file is 470 kB, but
+  only 145 kB is sent, about 70 % less data to transfer.
+- **Dark mode.** Follows the system setting, with a toggle in the header. On
+  OLED screens, used in many phones, dark pixels use less power, so the
+  battery lasts longer. The map tiles stay light, so the saving is smaller on
+  pages with maps.
 - **At most one geocoding request per pin.** Pinning a location on the submit
-  page sends one request to Nominatim. Positions are rounded to 3 decimals
-  (about 100 m) and cached for the visit, so pinning the same spot again
-  sends none. A new pin cancels an unfinished lookup, requests are at least
-  1 s apart, and typed coordinates send none.
+  page sends one request to Nominatim, a free service run by volunteers. Its
+  usage policy allows at most one request per second and asks apps not to
+  repeat a query. So positions are rounded to 3 decimals (about 100 m) and
+  cached for the visit, and pinning the same spot again sends nothing. A new
+  pin cancels an unfinished lookup, requests are at least 1 s apart, and typed
+  coordinates send nothing.
 
 ### Measurements
 
