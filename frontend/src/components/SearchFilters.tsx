@@ -40,93 +40,135 @@ export default function SearchFilters({
   ]
     .map((code) => ({ code, name: countryName(code) }))
     .sort((left, right) => left.name.localeCompare(right.name, 'en'))
-  const active = [
-    filters.shape && `Shape: ${filters.shape}`,
-    filters.country && `Country: ${countryName(filters.country)}`,
-    filters.from && `From: ${filters.from}`,
-    filters.to && `To: ${filters.to}`,
-  ].filter(Boolean)
+  const chips: { key: keyof SearchFiltersValue; label: string }[] = [
+    {
+      key: 'shape',
+      label: filters.shape && `Shape: ${filters.shape}`,
+    },
+    {
+      key: 'country',
+      label: filters.country && `Country: ${countryName(filters.country)}`,
+    },
+    { key: 'from', label: filters.from && `From: ${filters.from}` },
+    { key: 'to', label: filters.to && `To: ${filters.to}` },
+  ]
+  const active = chips.filter((filter) => filter.label)
 
+  // The removed chip, or the whole row of them, disappears, so focus moves
+  // to the filter's own field instead of being lost.
+  function remove(key: keyof SearchFiltersValue) {
+    onChange(key, '')
+    document.getElementById(`filter-${key}`)?.focus()
+  }
+
+  function clear() {
+    onClear()
+    document.getElementById('filter-shape')?.focus()
+  }
+
+  // The messages are outside the fieldset, so on wide screens the fields
+  // can form one bar with the search and the messages go below it.
   return (
-    <fieldset className="search-filters" aria-busy={loading}>
-      <legend>Filters</legend>
-      <div className="search-bar search-filters__controls">
-        <div className="search-bar__field">
-          <label htmlFor="filter-shape">Shape</label>
-          <select
-            id="filter-shape"
-            value={filters.shape}
-            onChange={(event) => onChange('shape', event.target.value)}
-          >
-            <option value="">All shapes</option>
-            {shapes.map((shape) => (
-              <option key={shape} value={shape}>
-                {shape}
-              </option>
-            ))}
-          </select>
+    <>
+      <fieldset className="search-filters" aria-busy={loading}>
+        <legend>Filters</legend>
+        <div className="search-bar search-filters__controls">
+          <div className="search-bar__field">
+            <label htmlFor="filter-shape">Shape</label>
+            <select
+              id="filter-shape"
+              value={filters.shape}
+              onChange={(event) => onChange('shape', event.target.value)}
+            >
+              <option value="">All shapes</option>
+              {shapes.map((shape) => (
+                <option key={shape} value={shape}>
+                  {shape}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="search-bar__field">
+            <label htmlFor="filter-country">Country</label>
+            <select
+              id="filter-country"
+              value={filters.country}
+              onChange={(event) => onChange('country', event.target.value)}
+            >
+              <option value="">All countries</option>
+              {countries.map(({ code, name }) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="search-bar__field">
+            <label htmlFor="filter-from">From</label>
+            <input
+              id="filter-from"
+              type="date"
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(event) => onChange('from', event.target.value)}
+            />
+          </div>
+          <div className="search-bar__field">
+            <label htmlFor="filter-to">To</label>
+            <input
+              id="filter-to"
+              type="date"
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(event) => onChange('to', event.target.value)}
+            />
+          </div>
         </div>
-        <div className="search-bar__field">
-          <label htmlFor="filter-country">Country</label>
-          <select
-            id="filter-country"
-            value={filters.country}
-            onChange={(event) => onChange('country', event.target.value)}
-          >
-            <option value="">All countries</option>
-            {countries.map(({ code, name }) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </select>
+      </fieldset>
+      {(loading || error || active.length > 0) && (
+        <div className="search-filters__status">
+          {loading && <p role="status">Loading filter options...</p>}
+          {error && (
+            <p role="alert">
+              Could not load filter options.{' '}
+              <button
+                type="button"
+                className="sighting-results__button"
+                onClick={createRetry(refetch)}
+              >
+                Retry filter options
+              </button>
+            </p>
+          )}
+          {active.length > 0 && (
+            <div className="search-filters__active">
+              <p id="active-filters-label">Active filters</p>
+              <ul aria-labelledby="active-filters-label">
+                {active.map(({ key, label }) => (
+                  <li key={key}>
+                    <button
+                      type="button"
+                      className="search-filters__chip"
+                      aria-label={`Remove ${label}`}
+                      onClick={() => remove(key)}
+                    >
+                      {label}
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="sighting-results__button"
+                onClick={clear}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
         </div>
-        <div className="search-bar__field">
-          <label htmlFor="filter-from">From</label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.from}
-            max={filters.to || undefined}
-            onChange={(event) => onChange('from', event.target.value)}
-          />
-        </div>
-        <div className="search-bar__field">
-          <label htmlFor="filter-to">To</label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.to}
-            min={filters.from || undefined}
-            onChange={(event) => onChange('to', event.target.value)}
-          />
-        </div>
-      </div>
-      {loading && <p role="status">Loading filter options...</p>}
-      {error && (
-        <p role="alert">
-          Could not load filter options.{' '}
-          <button
-            type="button"
-            className="sighting-results__button"
-            onClick={createRetry(refetch)}
-          >
-            Retry filter options
-          </button>
-        </p>
       )}
-      {active.length > 0 && (
-        <div className="search-filters__active">
-          <p aria-live="polite">Active filters: {active.join('; ')}</p>
-          <button
-            type="button"
-            className="sighting-results__button"
-            onClick={onClear}
-          >
-            Clear filters
-          </button>
-        </div>
-      )}
-    </fieldset>
+    </>
   )
 }

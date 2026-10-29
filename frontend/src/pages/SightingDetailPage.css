@@ -15,14 +15,35 @@
   border: 0;
 }
 
+/* A link styled like the other secondary buttons (Load more, Clear
+   filters). */
 .sighting-detail__back {
   justify-self: start;
-  color: var(--accent);
-  text-underline-offset: 4px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  color: var(--accent-strong);
+  background: var(--accent-bg);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--accent-bg-strong);
+  }
 
   &:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  /* High-contrast modes drop the tint, so a border keeps the shape. */
+  @media (forced-colors: active) {
+    border: 1px solid LinkText;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -37,40 +58,111 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-top: 8px;
+  margin-top: 16px;
 }
 
-.sighting-detail__map,
-.sighting-detail__map .leaflet-container {
-  height: 420px;
-  border-radius: 8px;
+.sighting-detail__layout {
+  display: grid;
+  gap: 32px;
+  align-items: start;
 }
 
-.sighting-detail__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  margin: 0;
+.sighting-detail__text {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
 
-  div {
-    display: flex;
-    gap: 6px;
+/* The report is the most telling part, so it comes right below the
+   title in a tinted box. */
+.sighting-detail__report {
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--code-bg);
+
+  h2 {
+    margin: 0 0 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
+
+  p {
+    color: var(--text-h);
+    font-size: 19px;
+    line-height: 1.55;
+  }
+}
+
+/* The same readout as in the list: a small label above each value. */
+.sighting-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0;
 
   dt {
     color: var(--text);
+    font-size: 13px;
   }
 
   dd {
     margin: 0;
     color: var(--text-h);
+    font-size: 17px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  div:first-child dd {
     text-transform: capitalize;
   }
 }
 
-.sighting-detail__comments {
-  max-width: 76ch;
-  color: var(--text-h);
+.sighting-detail__map {
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+/* Drawn above the tiles, which cover a border on the map itself. */
+.sighting-detail__map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  pointer-events: none;
+}
+
+.sighting-detail__map,
+.sighting-detail__map .leaflet-container {
+  height: 360px;
+}
+
+.sighting-detail__map .leaflet-control-attribution {
+  border-top-left-radius: 8px;
+}
+
+/* Side by side on wide screens. The map stays in view while a long
+   report scrolls. */
+@media (min-width: 900px) {
+  .sighting-detail__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+
+  .sighting-detail__map {
+    position: sticky;
+    top: 24px;
+  }
+
+  .sighting-detail__map,
+  .sighting-detail__map .leaflet-container {
+    height: 480px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -80,6 +172,14 @@
 
   .sighting-detail h1 {
     font-size: 28px;
+  }
+
+  .sighting-detail__report {
+    padding: 16px 18px;
+
+    p {
+      font-size: 17px;
+    }
   }
 
   .sighting-detail__map,
