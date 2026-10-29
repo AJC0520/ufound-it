@@ -40,7 +40,7 @@ export default function SearchFilters({
   ]
     .map((code) => ({ code, name: countryName(code) }))
     .sort((left, right) => left.name.localeCompare(right.name, 'en'))
-  const active: { key: keyof SearchFiltersValue; label: string }[] = [
+  const chips: { key: keyof SearchFiltersValue; label: string }[] = [
     {
       key: 'shape',
       label: filters.shape && `Shape: ${filters.shape}`,
@@ -51,7 +51,8 @@ export default function SearchFilters({
     },
     { key: 'from', label: filters.from && `From: ${filters.from}` },
     { key: 'to', label: filters.to && `To: ${filters.to}` },
-  ].filter((filter) => filter.label)
+  ]
+  const active = chips.filter((filter) => filter.label)
 
   // The removed chip, or the whole row of them, disappears, so focus moves
   // to the filter's own field instead of being lost.
