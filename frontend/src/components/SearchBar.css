@@ -63,6 +63,67 @@
   flex: 1 1 160px;
 }
 
+/* Browsers with the customizable <select> (Chrome and Edge for now) get
+   an open list in the page's colors. It stays a native <select>, so
+   keyboard use and screen readers work as before, and other browsers
+   show their usual list. */
+@supports (appearance: base-select) {
+  .search-bar__field select,
+  .search-bar__field select::picker(select) {
+    appearance: base-select;
+  }
+
+  .search-bar__field select {
+    gap: 12px;
+  }
+
+  /* A thin chevron instead of the default filled triangle. */
+  .search-bar__field select::picker-icon {
+    content: '';
+    width: 6px;
+    height: 6px;
+    align-self: center;
+    margin: 0 4px 0 auto;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    /* Rotating the corner moves its visible point down, so it is lifted
+       back to sit level with the text and the date fields' icons. */
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .search-bar__field select::picker(select) {
+    max-block-size: 320px;
+    margin-top: 8px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+
+  .search-bar__field option {
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: var(--text-h);
+
+    &:hover,
+    &:focus-visible {
+      background: var(--accent-bg);
+      outline: none;
+    }
+
+    /* Bold and green mark the chosen option instead of a checkmark. */
+    &:checked {
+      color: var(--accent-strong);
+      font-weight: 600;
+    }
+
+    &::checkmark {
+      display: none;
+    }
+  }
+}
+
 /* High-contrast modes drop the background, so the border is what shows
    where each field is. */
 @media (forced-colors: active) {
