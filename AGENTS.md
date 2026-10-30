@@ -5,7 +5,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), approx 80,000 reports, approx 15mb.
-- **Current state:** The backend is an Apollo Server with `sightings`, `sighting` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, sort and "load more" pagination done in the database. Each page shows its own loading and error states.
+- **Current state:** The backend is an Apollo Server with `sightings`, `sighting`, `shapes`, `countries`, `health` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, filters (shape, country, date range), sort and "load more" pagination done in the database. Users can report sightings through a form with a map. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. User profiles and favorites are planned, not built.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -33,7 +33,7 @@ npm install
 npm run dev
 
 # Set up the database on the VM (once). Installs MySQL, creates the tables and
-# imports the dataset. Full steps are in README.md.
+# imports the dataset. Full steps are in docs/database.md.
 bash backend/db-installation/my-sql-download.sh
 
 # Install the offline country lookup dependency in a Python environment.
@@ -91,10 +91,10 @@ npm run test:e2e
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SightingList, SightingMap, LocationPicker, MapLabel)
+    components/   Reusable UI (Banner, SearchBar, SearchFilters, SightingList, SightingMap, LocationPicker, MapLabel, SkipLink, UserSubmittedBadge)
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
-    hooks/        Custom hooks (debounce, sighting search, single sighting)
-    utils/        Pure helpers (formatting)
+    hooks/        Custom hooks (debounce, sighting search, single sighting, in view, reverse geocoding, document title, theme)
+    utils/        Pure helpers (formatting, countries, retry, reverse geocoding)
     types/        Shared TypeScript types
     tests/        Vitest tests and the mock sightings they use as fixtures
     graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
@@ -106,13 +106,14 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
     validate-sighting.ts  Server-side validation for createSighting
     schema.test.ts, schema.db.test.ts  API tests (faked and real database)
     db/           MySQL connection pool and sighting queries
-  db-design/      create-tables.sql, the database schema
+  db-design/      create-tables.sql, the database schema, and migrations/ for existing databases
   db-installation/  Script that installs MySQL on the VM
-  data/           NUFORC CSV and the script that cleans and imports it
+  data/           NUFORC CSV, the script that cleans and imports it, and the offline country lookup (Natural Earth borders)
   dist/           Build output from `npm run build` (git-ignored)
 .github/workflows/  CI/CD (checks, then deploy on merge to main)
 deploy/           Apache, systemd and sudoers files for the VM
-docs/             ci-cd.md: CI, deploy, VM setup and rollback
+docs/             api.md, database.md, sustainability.md, ai-usage.md, and ci-cd.md (CI, deploy, VM setup and rollback)
+assets/           README banner
 ```
 
 ## Code style
@@ -142,7 +143,7 @@ docs/             ci-cd.md: CI, deploy, VM setup and rollback
 - Work on feature branches. Never push directly to `main`.
 - One issue per branch, small and focused pull requests, linked to the issue (`Closes #123`).
 - Every pull request needs at least one review from another group member.
-- Commit message style: @CONTRIBUTING.MD
+- Commit message style: @CONTRIBUTING.md
 
 ## Boundaries
 

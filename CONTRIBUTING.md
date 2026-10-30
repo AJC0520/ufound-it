@@ -58,8 +58,10 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 - `Refactor`: code changes that don't affect behavior
 - `Test`: adding or fixing tests
 - `Chore`: build or maintenance tasks
+- `Perf`: makes the app faster or lighter, without changing what it does
 - `Wip`: work in progress
-  **Example**
+
+**Example**
 
 ```
 Feat: add favorite button to resource card

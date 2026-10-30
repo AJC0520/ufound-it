@@ -1,3 +1,5 @@
+![UFOund it](assets/readme_banner.svg)
+
 # T25-Project-2
 
 Group project from the NTNU course IT2810 (Web Development), autumn 2026.
@@ -9,11 +11,22 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 3. [Project Description](#project-description)
 4. [Functionality](#functionality)
 5. [GraphQL API Design](#graphql-api-design)
-6. [Stored User-Generated Data](#stored-user-generated-data)
-7. [Accessibility](#accessibility)
-8. [Sustainability](#sustainability)
-9. [Technology Choices](#technology-choices)
-10. [AI Usage](#ai-usage)
+6. [Database Schema](#database-schema)
+7. [Stored User-Generated Data](#stored-user-generated-data)
+8. [Accessibility](#accessibility)
+9. [Sustainability](#sustainability)
+10. [Technology Choices](#technology-choices)
+11. [AI Usage](#ai-usage)
+
+More details are in `docs/`:
+
+- [docs/api.md](docs/api.md): the GraphQL API, paging and search
+- [docs/database.md](docs/database.md): database setup, data import,
+  migrations and schema
+- [docs/sustainability.md](docs/sustainability.md): everything we do and
+  the measurements
+- [docs/ci-cd.md](docs/ci-cd.md): CI, deployment, VM setup and rollback
+- [docs/ai-usage.md](docs/ai-usage.md): how we use AI, with examples
 
 ## Running the Project
 
@@ -36,59 +49,10 @@ npm install
 
 ### 2. Set up the database (once, on the VM)
 
-The scripts need `sudo` and the `mysql` client. Run them from the repository
-root:
-
-```bash
-# Installs MySQL, creates the database project_2_db and the user project_2_app
-# with a random password, and creates the tables. The password is saved in
-# ~/.config/project_2/mysql.cnf.
-bash backend/db-installation/my-sql-download.sh
-
-# Install the offline country lookup dependency in a Python environment.
-python3 -m venv ~/.venvs/ufound-it-data
-source ~/.venvs/ufound-it-data/bin/activate
-python3 -m pip install -r backend/data/requirements.txt
-
-# Checks and cleans the NUFORC CSV (about 80,000 rows), then imports it.
-python3 backend/data/cleanAndInsertDatatoDb.py verify
-python3 backend/data/cleanAndInsertDatatoDb.py clean
-python3 backend/data/cleanAndInsertDatatoDb.py insert
-```
-
-`insert` reads the password from `~/.config/project_2/mysql.cnf`. Use
-`--mysql-config` to point it at another file.
-
-#### Country enrichment
-
-Missing countries are looked up from latitude/longitude using the bundled
-[Natural Earth 1:10m Admin 0 country borders](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/).
-The import stores lowercase two-letter codes such as `nz`, matching the original
-`us`, `ca`, `gb`, `au` and `de` codes, which are preserved. Matching country notes
-are removed from city names: `gisborne (new zealand)` becomes `gisborne`, while
-local notes such as `(nsw)` remain. Both `clean` and `insert` apply this step,
-so previously cleaned CSVs also receive country codes on import.
-
-Lookup runs locally, without AI guesses, network requests or a geocoding API.
-Points outside the polygons receive a **nearest-border estimate**, reported as
-a country warning in the issues CSV (or on stderr when importing an older clean
-file). This uses longitude/latitude distance, including wraparound at the
-dateline, not territorial waters or geodesic distance. Such estimates and
-incorrect source coordinates need human review; country codes are not proof of
-jurisdiction. Natural Earth's disputed areas without two-letter codes use this
-fallback too. Its `ISO_A2_EH` field supplies codes including `fr` and `no` where
-the primary ISO field is unset, and the conventional `xk` code for Kosovo.
-Without coordinates a missing country stays blank.
-
-The bundled `backend/data/ne_10m_admin_0_countries.geojson` is the unmodified
-[Natural Earth v5.1.2 release file](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson).
-Natural Earth data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
-SHA-256: `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`.
-The borders are used only by the Python data tools, not shipped in the frontend.
-
-For an existing database, run the data-only country backfill described in
-[Database migrations](docs/ci-cd.md#database-migrations). Do not reimport the
-dataset: the migration preserves sighting IDs, submissions and favorites.
+Installing MySQL, creating the tables and importing the dataset is described
+in [docs/database.md](docs/database.md#setup-once-on-the-vm). To run locally
+without your own MySQL, use the VM's database through an SSH tunnel (see
+below).
 
 ### 3. Start the backend
 
@@ -137,21 +101,33 @@ so Vite forwards requests to the correct backend port.
 | `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
 
 The API tests that run against the real database are described in
-[AGENTS.md](AGENTS.md#commands). Before the first `npm run test:e2e`, install
-the browser it uses with `npx -w frontend playwright install chromium`.
+[AGENTS.md](AGENTS.md#commands).
 
-Run the Python import and country-migration tests separately, with the Python
-environment above active:
+### End-to-end tests
+
+The end-to-end tests in `frontend/e2e/` use Playwright to click through the
+app in Chromium: search, filters, sorting, the detail page, the submit form
+and the accessibility checks. GraphQL and the map's place lookup are mocked in
+the browser, so they need no backend, database or network.
 
 ```bash
-python3 -m unittest discover -s backend/data -p 'test_*.py'
+# Once: download the browser Playwright uses
+npx -w frontend playwright install chromium
+
+# Run all of them. Starts the Vite dev server on port 5173 by itself,
+# or reuses one that is already running.
+npm run test:e2e
+
+# Run one file, or watch the tests in a visible browser
+npm run test:e2e -- e2e/search-flow.spec.ts
+npm run test:e2e -- --headed
 ```
 
-They cover country polygons, offshore estimates, country-note cleanup, safe
-migration planning, and every accepted row of the real CSV. The current source
-produces 80,328 accepted sightings, 165 country codes and 322 estimated country
-assignments. Four malformed rows are rejected by the existing import validation;
-inspect the rejected-row report rather than silently importing them.
+CI runs them on every pull request. When they fail there, the HTML report with
+screenshots and traces is attached to the run as `playwright-report`.
+
+The tests for the Python import script are described in
+[docs/database.md](docs/database.md#testing-the-import).
 
 ### Starting the backend on the VM
 
@@ -225,12 +201,13 @@ before it runs, so it does not send a request for every keystroke. City and
 shape match from the start ("tri" finds triangle), while comments match whole
 words, and every word must be there ("bright light"). Comments use a MySQL
 `FULLTEXT` index, so a search does not read every row, and "ball" does not
-match "fireball". MySQL leaves out very short words and common ones like "the"
-from that index, so those only match city and shape.
+match "fireball". MySQL leaves words under three letters and common ones like
+"the" out of that index, so those only match city and shape.
 
 **List view.** Search results are shown as a list where each sighting has a
 small map, the location, date, shape, duration and comment. The list loads 20
-sightings at a time, and a "Load more" button fetches the next page. Clicking
+sightings at a time, and a "Load more" button fetches the next page. Long
+comments are cut at three lines; the full text is on the detail page. Clicking
 anywhere on a sighting opens its detail page.
 
 **Detail view.** Each sighting has its own page with a larger map that can be
@@ -250,8 +227,9 @@ dataset, with a "User submitted" label in the list and on its detail page.
 
 **Filtering.** Results can be filtered by shape, country and a date range,
 together with the search. The shape and country lists come from the API, and
-the active filters are listed with a button that clears them all. Like the
-search and sort, the filters are kept in the URL and run in the database.
+each active filter is shown as a chip that removes it, with a button that
+clears them all. Like the search and sort, the filters are kept in the URL and
+run in the database.
 
 ## GraphQL API Design
 
@@ -259,55 +237,24 @@ The schema is in `backend/src/schema.ts`.
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
-  with `totalCount`, `totalCountCapped` and `pageInfo`. Search matches city,
-  shape and comments.
-  Filters are shape, country, state and a date range. Sort is date (newest or
-  oldest), city or shape. All of it runs in the database.
-- `createSighting(input)` stores a user-submitted sighting and returns it with
-  `userSubmitted: true`. The server checks required fields, text length,
-  coordinate ranges and that the date is real and not in the future. Invalid
-  input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
-  can show each message next to its field.
+  with `totalCount`, `totalCountCapped` and `pageInfo`. Search, filters and
+  sort all run in the database.
+- `createSighting(input)` stores a user-submitted sighting. The server
+  validates it and returns an error for each invalid field.
+- `shapes` and `countries` return the options for the filters, and `health`
+  returns "ok" when the server is up (used by the deploy check).
 
-**Pagination: keyset cursors and "load more".** With `LIMIT/OFFSET`, the
-database reads and throws away every earlier row before the page it returns,
-so each "load more" gets slower the further you go. Instead, the cursor holds
-the sort value and id of the last sighting on the page, and the next page asks
-for the rows after it, e.g. `WHERE datetime < ? OR (datetime = ? AND id < ?)`
-for newest first. For the date sorts MySQL can use the date index to jump
-straight there. The id breaks ties, so no sighting is shown twice or skipped
-when several share a date, city or shape. Sightings without a city or shape
-come last, so their cursor also records that the last row had no value.
+Pages use keyset cursors behind a "Load more" button, so every page is as
+fast as the first, and the count stops at 10,000 so it stays fast for broad
+searches. Why, and how search uses the indexes, with measurements, is in
+[docs/api.md](docs/api.md).
 
-It fits a "load more" button, so the client only downloads what it shows, and
-Apollo Client merges the pages into one list. The trade-offs are that users
-cannot jump to a specific page, and that a cursor only works with the sort it
-came from (the server rejects others with `BAD_USER_INPUT`).
+## Database Schema
 
-**Counting stops at 10,000.** An exact count takes longer the more sightings
-match, however the page itself is found. So `totalCount` stops at 10,000,
-`totalCountCapped` tells the client there are more, and the list says "10,000+
-results". Nobody pages through 10,000 sightings, and it keeps the count fast
-for any size of dataset.
-
-**Search uses the indexes.** One `OR` across city, shape and comments makes
-MySQL read every row. Instead, each part finds its matches through its own
-index (the city and shape indexes and the `FULLTEXT` index on comments) and
-`UNION` joins them. That is fast when few sightings match. When very many
-match, it is faster to read in date order and stop after one page, so for the
-date sorts the server does that once the count shows more than 10,000. City and
-shape cannot be read in sorted order, so they always use the indexes.
-
-Measured on the VM database, time on the server for a page and its count:
-
-| Search                     | Before   | After  |
-| -------------------------- | -------- | ------ |
-| None (front page)          | 231 ms   | 32 ms  |
-| "light", newest first      | 336 ms   | 99 ms  |
-| "light", city A–Z          | 1,562 ms | 324 ms |
-| "hovering" (3,474 matches) | 358 ms   | 60 ms  |
-| "phoenix" (638 matches)    | 415 ms   | 8 ms   |
-| No matches                 | 1,559 ms | 0 ms   |
+Sightings, locations and shapes are separate tables, with indexes for the
+sorts, filters and word search. Tables for users and favorites are there for
+the planned profiles. The diagram and the reasons are in
+[docs/database.md](docs/database.md#schema).
 
 ## Stored User-Generated Data
 
@@ -320,6 +267,26 @@ There are no user accounts, so reports are stored without being tied to a
 user. They are marked as user submitted, to tell them apart from the dataset,
 and the interface shows this as a "User submitted" label. The label is text
 rather than only a color or icon, so it is read by screen readers too.
+
+### Planned: user profiles
+
+Planned for iteration 4 and not built yet. The database already has tables
+for users and favorites (see [Database Schema](#database-schema)).
+
+- **Profiles without login**
+  ([#128](https://github.com/AJC0520/ufound-it/issues/128)).
+  There is no sign-up or password. Each user is anonymous and recognised by a
+  secret key ([#129](https://github.com/AJC0520/ufound-it/issues/129)).
+- **Own sightings.** New sightings are linked to the user who reported them
+  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). A profile page lists them
+  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and users can edit
+  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and delete
+  ([#133](https://github.com/AJC0520/ufound-it/issues/133)) their own sightings.
+- **Favorites** ([#134](https://github.com/AJC0520/ufound-it/issues/134)). A favorite
+  button saves a sighting ([#136](https://github.com/AJC0520/ufound-it/issues/136)),
+  the favorites are stored in the database
+  ([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they are listed on the
+  profile.
 
 ## Accessibility
 
@@ -358,127 +325,30 @@ mouse or touch, so keyboard users type the latitude and longitude instead.
 
 ## Sustainability
 
-### What we do
+The app only downloads and computes what the user sees:
 
-- **Debounced search.** A search is sent 300 ms after the last keystroke, so
-  typing "bright light" (12 keystrokes) sends one request instead of 12. Each
-  request costs a database query and a response the user never sees.
-- **Search, filter and sort in the database.** The server sends 20 sightings
-  per page, not the whole dataset (about 15 MB as CSV). The browser only
-  downloads what it shows: the first page and the filter lists are 11 kB.
-- **Paging with cursors.** "Load more" asks for the 20 sightings after the
-  last one shown. With page numbers (`OFFSET`), MySQL reads and throws away
-  every earlier row, so each page costs more than the one before. With a
-  cursor, a later page costs the same as the first (for the date sorts).
-- **Capped count.** The total stops at 10,000 ("10,000+ results"). Counting
-  every match of a broad search means reading every matching row, for a
-  number nobody needs exactly.
-- **FULLTEXT index on comments.** It works like the index at the back of a
-  book: MySQL looks up the word and goes straight to the sightings that
-  contain it. Without it, `LIKE '%word%'` reads the comment of every sighting
-  on every search, and gets slower as the dataset grows. Together with the
-  other search changes, a search for "hovering" went from 358 ms to 60 ms on
-  the server (see [GraphQL API Design](#graphql-api-design)). Less time on
-  the server means less CPU, and so less energy, per search.
-- **Code splitting.** The detail and submit pages are separate files, loaded
-  when first visited, so someone who only searches never downloads the submit
-  page. Leaflet (50 kB gzipped) is also a separate file. The search page still
-  needs it, but the results appear before it arrives.
-- **Fewer map tiles.** A map in the result list is only created when its row
-  is within 200 px of the screen. The first load fetches 10 tiles (137 kB)
-  instead of 72 (about 2 MB) for all 20 maps. Tiles are the largest thing the
-  app downloads, and most users don't scroll through every result. They also
-  come from OpenStreetMap's volunteer-run servers, which ask apps to limit
-  their use. List maps can't be zoomed or dragged, so they fetch no more tiles
-  after that.
-- **Cache.** Apollo Client keeps each search, filter and sort in memory, and
-  the browser keeps the files it has downloaded. Data the browser already has
-  is not sent again: going back from a detail page sends no request for the
-  list, and a reload transfers 12 kB instead of 354 kB.
-- **Compression.** Apache gzips text files. The main JS file is 470 kB, but
-  only 145 kB is sent, about 70 % less data to transfer.
-- **Dark mode.** Follows the system setting, with a toggle in the header. On
-  OLED screens, used in many phones, dark pixels use less power, so the
-  battery lasts longer. The map tiles stay light, so the saving is smaller on
-  pages with maps.
-- **At most one geocoding request per pin.** Pinning a location on the submit
-  page sends one request to Nominatim, a free service run by volunteers. Its
-  usage policy allows at most one request per second and asks apps not to
-  repeat a query. So positions are rounded to 3 decimals (about 100 m) and
-  cached for the visit, and pinning the same spot again sends nothing. A new
-  pin cancels an unfinished lookup, requests are at least 1 s apart, and typed
-  coordinates send nothing.
-- **CI does each thing once.** Every CI run uses CPU and network on the VM,
-  so it skips work that was already done:
-  - A pull request run is cancelled when a newer commit replaces it.
-  - The runner is our own VM and keeps its files between runs, so npm
-    packages, Node.js and Playwright's Chromium are downloaded once and
-    reused.
-  - ESLint and Prettier only check files that changed since the last run.
-    Locally, linting took 7.9 s without the cache and 1.6 s with it.
-  - On a merge to `main`, the deploy job uses the build that was just tested,
-    instead of installing and building a second time.
+- **Less data over the network.** Search, filters, sort and paging run on the
+  server, 20 sightings at a time. Search waits until the user stops typing.
+  Text files are gzipped, and Apollo Client and the browser cache what has
+  been loaded.
+- **Less to download.** The detail and submit pages and Leaflet load only when
+  needed, and list maps load only when they scroll into view (10 tiles instead
+  of 72 on the first page).
+- **Less work on the server.** Cursor paging, a capped count and a `FULLTEXT`
+  index keep each search short, e.g. "hovering" went from 358 ms to 60 ms.
+- **Kind to free services.** At most one geocoding request per pin to
+  Nominatim, and CI caches and reuses what it has already done.
+- **Dark mode**, which uses less power on OLED screens.
 
-  See [docs/ci-cd.md](docs/ci-cd.md) for the details.
-
-### Measurements
-
-Measured on the deployed site (commit `4576eed`) on 29 October 2026 in
-Chromium. Sizes are as transferred (compressed, with headers), as in the
-DevTools Network tab.
-
-**First visit** (empty cache, 1280 × 800 window):
-
-| Type       | Search page             | Detail page (`#/sightings/46300`) |
-| ---------- | ----------------------- | --------------------------------- |
-| HTML       | 1 request, 1 kB         | 1 request, 1 kB                   |
-| JavaScript | 3 requests, 195 kB      | 4 requests, 197 kB                |
-| CSS        | 3 requests, 10 kB       | 4 requests, 11 kB                 |
-| GraphQL    | 2 requests, 11 kB       | 1 request, 0.7 kB                 |
-| Map tiles  | 10 requests, 137 kB     | 18 requests, 166 kB               |
-| **Total**  | **19 requests, 354 kB** | **28 requests, 375 kB**           |
-
-**After the first visit**, on the search page:
-
-| Action                        | Requests | Transferred                  |
-| ----------------------------- | -------- | ---------------------------- |
-| Reload                        | 21       | 12 kB (11 kB is GraphQL)     |
-| Open a result, then go back   | 20       | 122 kB (119 kB is map tiles) |
-| Scroll through all 20 results | 62       | 1.86 MB (all map tiles)      |
-
-**JavaScript bundle** (`npm run build`):
-
-| File                                    | Loaded             | Size     | Gzipped  |
-| --------------------------------------- | ------------------ | -------- | -------- |
-| `index` (React, Router, Apollo, search) | On every page      | 469.6 kB | 144.7 kB |
-| Leaflet and react-leaflet               | With the first map | 159.0 kB | 50.0 kB  |
-| `SightingMap`                           | With the first map | 1.6 kB   | 0.9 kB   |
-| `SightingDetailPage`                    | On the detail page | 2.7 kB   | 1.1 kB   |
-| `SubmitSightingPage`                    | On the submit page | 15.5 kB  | 5.4 kB   |
-
-**Lighthouse 13.5.0**, median of 3 runs. Mobile simulates a mid-range phone
-on slow 4G.
-
-| Page   | Device  | Performance | LCP   | Total blocking time | Total size | Requests |
-| ------ | ------- | ----------- | ----- | ------------------- | ---------- | -------- |
-| Search | Mobile  | 85          | 3.8 s | 200 ms              | 383 KiB    | 24       |
-| Search | Desktop | 98          | 0.6 s | 0 ms                | 456 KiB    | 26       |
-| Detail | Mobile  | 91          | 3.3 s | 60 ms               | 244 KiB    | 16       |
-| Detail | Desktop | 99          | 0.9 s | 0 ms                | 366 KiB    | 30       |
-
-### Known gaps
-
-- Map tiles are the largest cost: 39 % of the search page's first load, and
-  1.86 MB more when scrolling through one page of results.
-- The `index` file (145 kB gzipped) is loaded on every page, also for users
-  who only open a detail page.
-- Apache sends no `Cache-Control` header, so how long files are reused is up
-  to the browser.
+The first visit to the search page is 19 requests and 354 kB. Lighthouse
+Performance is 85 on mobile and 98 on desktop. Everything we do, all
+measurements and the known gaps are in
+[docs/sustainability.md](docs/sustainability.md).
 
 ## Technology Choices
 
 The frontend is built with React, TypeScript and Vite. React Router handles
-navigation between the search page and the detail pages. Maps are made with
+navigation between the search, detail and submit pages. Maps are made with
 Leaflet through react-leaflet, using map tiles from OpenStreetMap, which is free
 and needs no API key.
 
@@ -496,21 +366,12 @@ before it is merged into main.
 
 ## AI Usage
 
-We use AI coding assistants, mainly Claude Code, to generate code, fix bugs and
-quality check what we have written. We treat the output as a suggestion and not
-as finished work. Everything the AI produces is read through and understood by
-the person who uses it before it is committed, and we change or rewrite it when
-it does not fit the project.
+We use AI coding assistants, mainly Claude Code, as a help and not as the
+author. Everything it produces is read, understood and reviewed by a group
+member before it is merged, and decisions about architecture and scope are
+made by the group. When AI has contributed to a change, the pull request
+description says which tool was used and what it helped with, and commit
+messages say so too.
 
-AI generated code goes through the same checks as the rest of our code. We run
-lint, Prettier and the build before committing, and every pull request is
-reviewed manually by another group member before it is merged into main. When
-AI has contributed to a change, the pull request description says which tool
-was used and what it helped with.
-
-The repository contains an AGENTS.md file that describes our tech stack, code
-style, accessibility requirements and git workflow. AI tools read this file, so
-their suggestions follow the same conventions as the rest of the group.
-Decisions about architecture and scope, such as which libraries to add and
-which features belong in which issue, are made by the group and not left to the
-AI.
+How we use it, with concrete examples linked to the commits, is in
+[docs/ai-usage.md](docs/ai-usage.md).
