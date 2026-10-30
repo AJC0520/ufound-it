@@ -1,0 +1,69 @@
+# GraphQL API
+
+The schema is in `backend/src/schema.ts`, and the database queries are in
+`backend/src/db/sightings.ts`.
+
+## Operations
+
+- `sighting(id)` returns one sighting, or null if it does not exist.
+- `sightings(search, filter, sort, first, after)` returns a page of sightings
+  with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
+  default and at most 100. Search matches city, shape and comments.
+  Filters are shape, country, state and a date range. Sort is date (newest or
+  oldest), city or shape. All of it runs in the database.
+- `createSighting(input)` stores a user-submitted sighting and returns it with
+  `userSubmitted: true`. The server checks required fields, text length,
+  coordinate ranges and that the date is real and not in the future. Invalid
+  input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
+  can show each message next to its field.
+- `shapes` and `countries` return every shape and country code in the
+  database, for the filter lists.
+- `health` returns "ok" when the server is up. It does not touch the
+  database, and the deploy check calls it first.
+
+## Pagination: keyset cursors and "load more"
+
+With `LIMIT/OFFSET`, the
+database reads and throws away every earlier row before the page it returns,
+so each "load more" gets slower the further you go. Instead, the cursor holds
+the sort value and id of the last sighting on the page, and the next page asks
+for the rows after it, e.g. `WHERE datetime < ? OR (datetime = ? AND id < ?)`
+for newest first. For the date sorts MySQL can use the date index to jump
+straight there. The id breaks ties, so no sighting is shown twice or skipped
+when several share a date, city or shape. Sightings without a city or shape
+come last, so their cursor also records that the last row had no value.
+
+It fits a "load more" button, so the client only downloads what it shows, and
+Apollo Client merges the pages into one list. The trade-offs are that users
+cannot jump to a specific page, and that a cursor only works with the sort it
+came from (the server rejects others with `BAD_USER_INPUT`).
+
+## Counting stops at 10,000
+
+An exact count takes longer the more sightings
+match, however the page itself is found. So `totalCount` stops at 10,000,
+`totalCountCapped` tells the client there are more, and the list says
+"Showing 20 of 10,000+ results". Nobody pages through 10,000 sightings, and it keeps the count fast
+for any size of dataset.
+
+## Search uses the indexes
+
+One `OR` across city, shape and comments makes
+MySQL read every row. Instead, each part finds its matches through its own
+index (the city and shape indexes and the `FULLTEXT` index on comments) and
+`UNION` joins them. That is fast when few sightings match. When very many
+match, it is faster to read in date order and stop after one page, so for the
+date sorts the server does that once the count shows more than 10,000. The
+city and shape sorts cannot read rows in order from an index, so they always
+use the `UNION`.
+
+Measured on the VM database, time on the server for a page and its count:
+
+| Search                     | Before   | After  |
+| -------------------------- | -------- | ------ |
+| None (front page)          | 231 ms   | 32 ms  |
+| "light", newest first      | 336 ms   | 99 ms  |
+| "light", city A–Z          | 1,562 ms | 324 ms |
+| "hovering" (3,474 matches) | 358 ms   | 60 ms  |
+| "phoenix" (638 matches)    | 415 ms   | 8 ms   |
+| No matches                 | 1,559 ms | 0 ms   |
