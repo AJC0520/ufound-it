@@ -109,11 +109,11 @@ function fillForm() {
 function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
+    ['Shape *', input.shape],
+    ['Duration in seconds *', String(input.durationSeconds)],
     ['City *', input.city],
     // The user types the name. The mocks expect `input.country`, "no".
     ['Country *', 'Norway'],
-    ['Shape *', input.shape],
-    ['Duration in seconds *', String(input.durationSeconds)],
     ['Latitude *', String(input.latitude)],
     ['Longitude *', String(input.longitude)],
     ['Description *', input.comments],
@@ -367,15 +367,18 @@ describe('SubmitSightingPage', () => {
       expect(operations).toEqual([])
     })
 
-    it('moves focus to the first invalid field after a failed submit', () => {
+    it('moves focus to the first invalid field after a failed submit', async () => {
       renderWithFakeDatabase()
+      await waitFor(() =>
+        expect(screen.getByLabelText('Shape *')).toBeEnabled(),
+      )
       fireEvent.change(screen.getByLabelText('Date and time *'), {
         target: { value: input.datetime },
       })
 
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
 
-      expect(screen.getByLabelText('City *')).toHaveFocus()
+      expect(screen.getByLabelText('Shape *')).toHaveFocus()
     })
 
     it('moves focus to the heading when the form is swapped for the confirmation and back', async () => {

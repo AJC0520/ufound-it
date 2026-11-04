@@ -125,6 +125,7 @@ function SubmitSightingPage() {
   const [errors, setErrors] = useState<FormErrors>({})
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
+  const [locationMode, setLocationMode] = useState<'map' | 'manual'>('map')
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
   const {
     data: shapeData,
@@ -157,7 +158,7 @@ function SubmitSightingPage() {
     if (!focusFirstError.current) return
     focusFirstError.current = false
     formRef.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
       ?.focus()
   }, [errors])
 
@@ -210,6 +211,15 @@ function SubmitSightingPage() {
     // validate() has already reported a name that has no code.
     const country = countryCodeFromName(values.country)
     if (Object.keys(nextErrors).length > 0 || country === null) {
+      if (
+        nextErrors.city ||
+        nextErrors.country ||
+        nextErrors.latitude ||
+        nextErrors.longitude ||
+        country === null
+      ) {
+        setLocationMode('manual')
+      }
       focusFirstError.current = true
       return
     }
@@ -243,6 +253,15 @@ function SubmitSightingPage() {
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       if (fieldErrors) {
+        if (
+          fieldErrors.city ||
+          fieldErrors.country ||
+          fieldErrors.state ||
+          fieldErrors.latitude ||
+          fieldErrors.longitude
+        ) {
+          setLocationMode('manual')
+        }
         focusFirstError.current = true
         setErrors(fieldErrors)
       } else {
@@ -273,6 +292,7 @@ function SubmitSightingPage() {
             onClick={() => {
               setValues(initialValues)
               lookup.reset()
+              setLocationMode('map')
               focusHeading.current = true
               setSubmittedId(undefined)
             }}
@@ -320,72 +340,6 @@ function SubmitSightingPage() {
             <p className="submit-sighting__error" id="sighting-datetime-error">
               {errors.datetime}
             </p>
-          )}
-        </div>
-        <div className="submit-sighting__field">
-          <label htmlFor="sighting-city">
-            City <span aria-hidden="true">*</span>
-          </label>
-          <input
-            id="sighting-city"
-            type="text"
-            maxLength={255}
-            value={values.city}
-            onChange={(event) => updateValue('city', event.target.value)}
-            aria-invalid={Boolean(errors.city)}
-            aria-describedby={errors.city ? 'sighting-city-error' : undefined}
-            required
-          />
-          {errors.city && (
-            <p className="submit-sighting__error" id="sighting-city-error">
-              {errors.city}
-            </p>
-          )}
-        </div>
-        <div className="submit-sighting__row">
-          <div className="submit-sighting__field">
-            <label htmlFor="sighting-country">
-              Country <span aria-hidden="true">*</span>
-            </label>
-            {/* The datalist suggests names as the user types. The browser's
-                own autocomplete is off so its history doesn't crowd them. */}
-            <input
-              id="sighting-country"
-              type="text"
-              list="sighting-country-options"
-              autoComplete="off"
-              value={values.country}
-              onChange={(event) => updateValue('country', event.target.value)}
-              aria-invalid={Boolean(errors.country)}
-              aria-describedby={
-                errors.country ? 'sighting-country-error' : undefined
-              }
-              required
-            />
-            <datalist id="sighting-country-options">
-              {countries.map(({ code, name }) => (
-                <option key={code} value={name} />
-              ))}
-            </datalist>
-            {errors.country && (
-              <p className="submit-sighting__error" id="sighting-country-error">
-                {errors.country}
-              </p>
-            )}
-          </div>
-          {/* After the country in the page order, so it appears where the
-              keyboard focus goes next once "United States" is chosen. */}
-          {isUnitedStates && (
-            <div className="submit-sighting__field">
-              <label htmlFor="sighting-state">State</label>
-              <input
-                id="sighting-state"
-                type="text"
-                maxLength={255}
-                value={values.state}
-                onChange={(event) => updateValue('state', event.target.value)}
-              />
-            </div>
           )}
         </div>
         <div className="submit-sighting__row">
@@ -457,93 +411,220 @@ function SubmitSightingPage() {
             )}
           </div>
         </div>
-        <div className="submit-sighting__row">
-          <div className="submit-sighting__field">
-            <label htmlFor="sighting-latitude">
-              Latitude <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id="sighting-latitude"
-              type="number"
-              min="-90"
-              max="90"
-              step="any"
-              value={values.latitude}
-              onChange={(event) => updateValue('latitude', event.target.value)}
-              aria-invalid={Boolean(errors.latitude)}
-              aria-describedby={
-                errors.latitude ? 'sighting-latitude-error' : undefined
-              }
-              required
-            />
-            {errors.latitude && (
-              <p
-                className="submit-sighting__error"
-                id="sighting-latitude-error"
-              >
-                {errors.latitude}
-              </p>
-            )}
-          </div>
-          <div className="submit-sighting__field">
-            <label htmlFor="sighting-longitude">
-              Longitude <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id="sighting-longitude"
-              type="number"
-              min="-180"
-              max="180"
-              step="any"
-              value={values.longitude}
-              onChange={(event) => updateValue('longitude', event.target.value)}
-              aria-invalid={Boolean(errors.longitude)}
-              aria-describedby={
-                errors.longitude ? 'sighting-longitude-error' : undefined
-              }
-              required
-            />
-            {errors.longitude && (
-              <p
-                className="submit-sighting__error"
-                id="sighting-longitude-error"
-              >
-                {errors.longitude}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="submit-sighting__location">
-          <div>
-            <h2>Where did it happen?</h2>
-            <p>
-              Click the map to place the marker and fill in the city and
-              country, or enter coordinates above.
+        <section
+          className="submit-sighting__location"
+          aria-labelledby="location-heading"
+        >
+          <div className="submit-sighting__location-header">
+            <h2 id="location-heading">Where did it happen?</h2>
+            <p className="submit-sighting__hint">
+              Fill in the place, or click the map to fill it in for you.
             </p>
           </div>
-          <LocationPicker
-            position={
-              values.latitude && values.longitude
-                ? [Number(values.latitude), Number(values.longitude)]
-                : null
-            }
-            onPositionChange={updatePosition}
-          />
-          {/* Always rendered, so screen readers announce changes to it. */}
-          <p
-            className={`submit-sighting__lookup${lookup.status === 'failed' ? ' submit-sighting__lookup--failed' : ''}`}
-            role="status"
+
+          <div
+            className="submit-sighting__location-toggle"
+            role="group"
+            aria-label="Location input method"
           >
-            {lookup.status === 'loading' && 'Looking up the place…'}
-            {lookup.status === 'failed' &&
-              "Couldn't find the place. Fill in the fields manually."}
-          </p>
-          <p className="submit-sighting__attribution">
-            Place names from{' '}
-            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>{' '}
-            via Nominatim.
-          </p>
-        </div>
+            <button
+              type="button"
+              className={`submit-sighting__toggle-btn${locationMode === 'map' ? ' submit-sighting__toggle-btn--active' : ''}`}
+              onClick={() => setLocationMode('map')}
+              aria-pressed={locationMode === 'map'}
+            >
+              Pick on map
+            </button>
+            <button
+              type="button"
+              className={`submit-sighting__toggle-btn${locationMode === 'manual' ? ' submit-sighting__toggle-btn--active' : ''}`}
+              onClick={() => setLocationMode('manual')}
+              aria-pressed={locationMode === 'manual'}
+            >
+              Type it in
+            </button>
+          </div>
+
+          <div
+            className="submit-sighting__location-grid"
+            data-mode={locationMode}
+          >
+            <div className="submit-sighting__place-fields">
+              <div className="submit-sighting__field">
+                <label htmlFor="sighting-city">
+                  City <span aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="sighting-city"
+                  type="text"
+                  maxLength={255}
+                  value={values.city}
+                  onChange={(event) => updateValue('city', event.target.value)}
+                  aria-invalid={Boolean(errors.city)}
+                  aria-describedby={
+                    errors.city ? 'sighting-city-error' : undefined
+                  }
+                  required
+                />
+                {errors.city && (
+                  <p
+                    className="submit-sighting__error"
+                    id="sighting-city-error"
+                  >
+                    {errors.city}
+                  </p>
+                )}
+              </div>
+              <div className="submit-sighting__field">
+                <label htmlFor="sighting-country">
+                  Country <span aria-hidden="true">*</span>
+                </label>
+                {/* The datalist suggests names as the user types. The browser's
+                    own autocomplete is off so its history doesn't crowd them. */}
+                <input
+                  id="sighting-country"
+                  type="text"
+                  list="sighting-country-options"
+                  autoComplete="off"
+                  value={values.country}
+                  onChange={(event) =>
+                    updateValue('country', event.target.value)
+                  }
+                  aria-invalid={Boolean(errors.country)}
+                  aria-describedby={
+                    errors.country ? 'sighting-country-error' : undefined
+                  }
+                  required
+                />
+                <datalist id="sighting-country-options">
+                  {countries.map(({ code, name }) => (
+                    <option key={code} value={name} />
+                  ))}
+                </datalist>
+                {errors.country && (
+                  <p
+                    className="submit-sighting__error"
+                    id="sighting-country-error"
+                  >
+                    {errors.country}
+                  </p>
+                )}
+              </div>
+              {/* After the country in the page order, so it appears where the
+                  keyboard focus goes next once "United States" is chosen. */}
+              {isUnitedStates && (
+                <div className="submit-sighting__field">
+                  <label htmlFor="sighting-state">State</label>
+                  <input
+                    id="sighting-state"
+                    type="text"
+                    maxLength={255}
+                    value={values.state}
+                    onChange={(event) =>
+                      updateValue('state', event.target.value)
+                    }
+                  />
+                </div>
+              )}
+              <div className="submit-sighting__row submit-sighting__row--coordinates">
+                <div className="submit-sighting__field">
+                  <label htmlFor="sighting-latitude">
+                    Latitude <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="sighting-latitude"
+                    type="number"
+                    min="-90"
+                    max="90"
+                    step="any"
+                    value={values.latitude}
+                    onChange={(event) =>
+                      updateValue('latitude', event.target.value)
+                    }
+                    aria-invalid={Boolean(errors.latitude)}
+                    aria-describedby={
+                      errors.latitude ? 'sighting-latitude-error' : undefined
+                    }
+                    required
+                  />
+                  {errors.latitude && (
+                    <p
+                      className="submit-sighting__error"
+                      id="sighting-latitude-error"
+                    >
+                      {errors.latitude}
+                    </p>
+                  )}
+                </div>
+                <div className="submit-sighting__field">
+                  <label htmlFor="sighting-longitude">
+                    Longitude <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="sighting-longitude"
+                    type="number"
+                    min="-180"
+                    max="180"
+                    step="any"
+                    value={values.longitude}
+                    onChange={(event) =>
+                      updateValue('longitude', event.target.value)
+                    }
+                    aria-invalid={Boolean(errors.longitude)}
+                    aria-describedby={
+                      errors.longitude ? 'sighting-longitude-error' : undefined
+                    }
+                    required
+                  />
+                  {errors.longitude && (
+                    <p
+                      className="submit-sighting__error"
+                      id="sighting-longitude-error"
+                    >
+                      {errors.longitude}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="submit-sighting__map-side">
+              <LocationPicker
+                position={
+                  values.latitude && values.longitude
+                    ? [Number(values.latitude), Number(values.longitude)]
+                    : null
+                }
+                onPositionChange={updatePosition}
+              />
+              <p className="submit-sighting__attribution">
+                Place names from{' '}
+                <a href="https://www.openstreetmap.org/copyright">
+                  OpenStreetMap
+                </a>{' '}
+                via Nominatim.
+              </p>
+              {(values.city || (values.latitude && values.longitude)) && (
+                <p className="submit-sighting__picked-summary">
+                  Pinned location:{' '}
+                  <strong>
+                    {values.city || `${values.latitude}, ${values.longitude}`}
+                    {values.state ? `, ${values.state}` : ''}
+                    {values.country ? `, ${values.country}` : ''}
+                  </strong>
+                </p>
+              )}
+              {/* Always rendered, so screen readers announce changes to it. */}
+              <p
+                className={`submit-sighting__lookup${lookup.status === 'failed' ? ' submit-sighting__lookup--failed' : ''}`}
+                role="status"
+              >
+                {lookup.status === 'loading' && 'Looking up the place…'}
+                {lookup.status === 'failed' &&
+                  "Couldn't find the place. Fill in the fields manually."}
+              </p>
+            </div>
+          </div>
+        </section>
         <div className="submit-sighting__field">
           <label htmlFor="sighting-comments">
             Description <span aria-hidden="true">*</span>

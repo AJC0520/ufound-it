@@ -70,6 +70,14 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   await page.keyboard.type('1045AM')
   await expect(fields.datetime).toHaveValue('2003-03-03T10:45')
 
+  // A closed select picks the option that starts with what is typed.
+  await tabTo(page, fields.shape)
+  await page.keyboard.type('sphere')
+  await expect(fields.shape).toHaveValue('sphere')
+
+  await tabTo(page, fields.duration)
+  await page.keyboard.type('90')
+
   await tabTo(page, fields.city)
   await page.keyboard.type('Trondheim')
 
@@ -82,13 +90,6 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   // Only the US has states.
   await expect(fields.state).toBeHidden()
 
-  // A closed select picks the option that starts with what is typed.
-  await tabTo(page, fields.shape)
-  await page.keyboard.type('sphere')
-  await expect(fields.shape).toHaveValue('sphere')
-
-  await tabTo(page, fields.duration)
-  await page.keyboard.type('90')
   await tabTo(page, fields.latitude)
   await page.keyboard.type('63.4305')
   await tabTo(page, fields.longitude)
@@ -181,10 +182,10 @@ test('empty required fields show errors next to each field', async ({
   // "next to" the field for screen reader users.
   const expectedErrors: [Locator, string][] = [
     [fields.datetime, 'Enter when you saw the object.'],
-    [fields.city, 'Enter the city.'],
-    [fields.country, 'Enter the country.'],
     [fields.shape, 'Choose the closest shape.'],
     [fields.duration, 'Enter a whole number of seconds, at least 1.'],
+    [fields.city, 'Enter the city.'],
+    [fields.country, 'Enter the country.'],
     [fields.latitude, 'Enter a latitude between -90 and 90.'],
     [fields.longitude, 'Enter a longitude between -180 and 180.'],
     [fields.description, 'Describe what you saw.'],
