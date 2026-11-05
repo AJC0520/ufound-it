@@ -16,10 +16,20 @@ async function boxOf(locator: ReturnType<Page['locator']>) {
   return box
 }
 
+// Whether every part shares the logo's row.
+async function expectOneRow(page: Page) {
+  const { home, report, theme } = header(page)
+  const homeBox = await boxOf(home)
+  for (const box of [await boxOf(report), await boxOf(theme)]) {
+    expect(box.y).toBeLessThan(homeBox.y + homeBox.height)
+    expect(box.y + box.height).toBeGreaterThan(homeBox.y)
+  }
+}
+
 // The layout comes from CSS media queries, so it is checked in a real
 // browser at the widths where it changes.
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`puts the report link and theme switch on one row at 320 px (${colorScheme})`, async ({
+  test(`fits the header on one row at 320 px (${colorScheme})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 })
@@ -28,23 +38,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('./')
     const { home, report, theme } = header(page)
 
-    const homeBox = await boxOf(home)
-    const reportBox = await boxOf(report)
-    const themeBox = await boxOf(theme)
-
-    // The logo has the first row, the link and the switch share the second
-    // at the same height, and the rows line up at the left edge.
-    expect(reportBox.y).toBeGreaterThan(homeBox.y + homeBox.height)
-    expect(reportBox.y).toBe(themeBox.y)
-    expect(reportBox.height).toBe(themeBox.height)
-    expect(reportBox.x).toBe(homeBox.x)
-    expect(reportBox.x + reportBox.width).toBeLessThan(themeBox.x)
-    expect(themeBox.x + themeBox.width).toBeLessThanOrEqual(320)
+    await expectOneRow(page)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(320)
+    // Only "Report" shows, but the name is still the whole action.
+    await expect(report).toHaveAccessibleName('Report a sighting')
+    const hidden = await boxOf(report.locator('.banner__submit-more'))
+    expect(hidden.width).toBeLessThanOrEqual(1)
 
-    // The Tab order follows the rows.
     await home.focus()
     await page.keyboard.press('Tab')
     await expect(report).toBeFocused()
@@ -53,18 +55,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-// Just above the two-row layout, the smaller logo keeps the header from
-// wrapping on its own.
-for (const width of [481, 520]) {
+// 480 px is the widest with the short link, and 481 to 520 px the range
+// where the smaller logo keeps the full link from wrapping.
+for (const width of [375, 480, 481, 520]) {
   test(`keeps the header on one row at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 640 })
     await mockGraphql(page)
     await page.goto('./')
-    const { home, report, theme } = header(page)
-
-    const homeBox = await boxOf(home)
-    for (const box of [await boxOf(report), await boxOf(theme)]) {
-      expect(box.y).toBeLessThan(homeBox.y + homeBox.height)
-    }
+    await expectOneRow(page)
   })
 }
