@@ -5,6 +5,13 @@ interface HealthQueryData {
   health: string
 }
 
+export interface User {
+  id: string
+  username: string
+  email: string | null
+  createdAt: string
+}
+
 export const SHAPES_QUERY: TypedDocumentNode<{ shapes: string[] }> = gql`
   query Shapes {
     shapes
@@ -18,6 +25,20 @@ export const SHAPES_QUERY: TypedDocumentNode<{ shapes: string[] }> = gql`
 export const HEALTH_QUERY: TypedDocumentNode<HealthQueryData> = gql`
   query Health {
     health
+  }
+`
+
+/**
+ * Get the current authenticated user, or null if not authenticated.
+ */
+export const ME_QUERY: TypedDocumentNode<{ me: User | null }> = gql`
+  query Me {
+    me {
+      id
+      username
+      email
+      createdAt
+    }
   }
 `
 
