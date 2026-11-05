@@ -8,16 +8,26 @@
 /* The label sits inside the box with its field, so the two read as one
    control. On wide screens the boxes join into one bar (SearchPage.css). */
 .search-bar__field {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 14px 6px;
+  /* The field is stretched over the whole box (both grid rows) and given
+     the padding itself, so a click anywhere in the box, also on the label
+     or the edge, lands on the field and opens it. The label sits in the
+     same cell underneath, in the space the field's top padding leaves. */
+  --label-size: 13px;
+  --label-line: 1.3;
+  display: grid;
+  grid-template-rows: auto 36px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--code-bg);
-  transition: border-color 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 
+  /* The tint also shows on wide screens, where the joined bar keeps the
+     border color (SearchPage.css) and the border alone wouldn't change. */
   &:hover {
     border-color: var(--accent-border);
+    background: color-mix(in srgb, var(--accent-bg) 60%, var(--code-bg));
   }
 
   /* The box shows focus for the field inside it, also when the mouse
@@ -28,24 +38,34 @@
   }
 
   label {
-    font-size: 13px;
+    grid-area: 1 / 1;
+    padding: 8px 14px 0;
+    font-size: var(--label-size);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: var(--label-line);
     color: var(--text);
   }
 
   input,
   select {
+    grid-area: 1 / 1 / 3 / 2;
     width: 100%;
-    height: 30px;
+    min-width: 0;
     box-sizing: border-box;
-    padding: 0;
+    padding: calc(8px + var(--label-size) * var(--label-line)) 14px 6px;
     border: 0;
     font: inherit;
     font-size: 16px;
     color: var(--text-h);
     background: transparent;
     outline: none;
+  }
+
+  /* Selects and date fields open a list or picker, so they show it is
+     clickable. The text search keeps its text cursor. */
+  select,
+  input[type='date'] {
+    cursor: pointer;
   }
 
   input::placeholder {
