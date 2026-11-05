@@ -331,6 +331,30 @@ describe('SubmitSightingPage', () => {
     )
   })
 
+  it('rejects future dates before submitting', async () => {
+    renderPage([])
+    const field = screen.getByLabelText('Date and time *')
+
+    fireEvent.change(field, { target: { value: '2099-01-01T12:00' } })
+    fireEvent.blur(field)
+
+    expect(
+      await screen.findByText('The date and time cannot be in the future.'),
+    ).toBeInTheDocument()
+  })
+
+  it('rejects years before 1900 when leaving the field', async () => {
+    renderPage([])
+    const field = screen.getByLabelText('Date and time *')
+
+    fireEvent.change(field, { target: { value: '1850-01-01T12:00' } })
+    fireEvent.blur(field)
+
+    expect(
+      await screen.findByText('The year must be 1900 or later.'),
+    ).toBeInTheDocument()
+  })
+
   it('shows a general message when the request fails', async () => {
     renderPage([
       {

@@ -62,13 +62,43 @@ const initialValues: FormValues = {
   longitude: '',
 }
 
+/**
+ * The current local time in the format a datetime-local input uses
+ * (YYYY-MM-DDTHH:mm). The input holds local time, so toISOString() (UTC)
+ * would be off by the timezone offset.
+ */
+function nowForInput(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return (
+    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
+    `T${pad(now.getHours())}:${pad(now.getMinutes())}`
+  )
+}
+
+// Matches EARLIEST_YEAR in the backend's validate-sighting.ts.
+const EARLIEST_YEAR = 1900
+
+/** Rules the browser can check itself. The server checks them again. */
+function datetimeError(datetime: string): string | undefined {
+  if (!datetime) return 'Enter when you saw the object.'
+  // Same-format strings compare correctly as text.
+  if (datetime > nowForInput()) {
+    return 'The date and time cannot be in the future.'
+  }
+  if (Number(datetime.slice(0, 4)) < EARLIEST_YEAR) {
+    return `The year must be ${EARLIEST_YEAR} or later.`
+  }
+}
+
 function validate(values: FormValues): FormErrors {
   const errors: FormErrors = {}
   const duration = Number(values.durationSeconds)
   const latitude = Number(values.latitude)
   const longitude = Number(values.longitude)
 
-  if (!values.datetime) errors.datetime = 'Enter when you saw the object.'
+  const datetimeMessage = datetimeError(values.datetime)
+  if (datetimeMessage) errors.datetime = datetimeMessage
   if (!values.city.trim()) errors.city = 'Enter the city.'
   if (!values.country.trim()) {
     errors.country = 'Enter the country.'
@@ -330,6 +360,15 @@ function SubmitSightingPage() {
             type="datetime-local"
             value={values.datetime}
             onChange={(event) => updateValue('datetime', event.target.value)}
+            // Tell the user as soon as they leave the field. Typing clears the message again (see updateValue).
+            onBlur={(event) => {
+              const message = event.target.value
+                ? datetimeError(event.target.value)
+                : undefined
+              if (message) {
+                setErrors((previous) => ({ ...previous, datetime: message }))
+              }
+            }}
             aria-invalid={Boolean(errors.datetime)}
             aria-describedby={
               errors.datetime ? 'sighting-datetime-error' : undefined

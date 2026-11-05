@@ -207,8 +207,7 @@ test('empty required fields show errors next to each field', async ({
 test('errors from the server show next to the right field', async ({
   page,
 }) => {
-  // Only the server checks that the date is not in the future, and it
-  // answers with BAD_USER_INPUT and a list of field errors.
+  // The server has the final say on every rule, and it answers with BAD_USER_INPUT and a list of field errors.
   await answerOnce(page, 'CreateSighting', {
     json: {
       data: null,
@@ -220,7 +219,7 @@ test('errors from the server show next to the right field', async ({
             fieldErrors: [
               {
                 field: 'datetime',
-                message: 'datetime cannot be in the future.',
+                message: 'datetime is not a valid date and time.',
               },
             ],
           },
@@ -230,7 +229,7 @@ test('errors from the server show next to the right field', async ({
   })
   const fields = form(page)
 
-  await fields.datetime.fill('2099-01-01T12:00')
+  await fields.datetime.fill('2003-03-03T12:00')
   await fields.city.fill('Bergen')
   await fields.country.fill('Norway')
   await fields.shape.selectOption('light')
@@ -245,7 +244,7 @@ test('errors from the server show next to the right field', async ({
   )
   await expect(fields.datetime).toHaveAttribute('aria-invalid', 'true')
   await expect(fields.datetime).toHaveAccessibleDescription(
-    'datetime cannot be in the future.',
+    'datetime is not a valid date and time.',
   )
   // Only the field the server named is marked.
   await expect(fields.city).toHaveAttribute('aria-invalid', 'false')
@@ -260,4 +259,26 @@ test('errors from the server show next to the right field', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
   ).toBeVisible()
+})
+
+test('a future date is rejected before anything is sent', async ({ page }) => {
+  const fields = form(page)
+  await fields.datetime.fill('2099-01-01T12:00')
+  await fields.city.focus()
+
+  await expect(fields.datetime).toHaveAccessibleDescription(
+    'The date and time cannot be in the future.',
+  )
+})
+
+test('a year before 1900 is rejected when leaving the field', async ({
+  page,
+}) => {
+  const fields = form(page)
+  await fields.datetime.fill('1850-01-01T12:00')
+  await fields.city.focus()
+
+  await expect(fields.datetime).toHaveAccessibleDescription(
+    'The year must be 1900 or later.',
+  )
 })
