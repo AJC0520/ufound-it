@@ -7,10 +7,7 @@ import {
   insertSighting,
   type SightingsArgs,
 } from './db/sightings.ts'
-import {
-  createAnonymousUser,
-  type User,
-} from './db/users.ts'
+import { createAnonymousUser, type User } from './db/users.ts'
 import {
   validateCreateSighting,
   type CreateSightingInput,

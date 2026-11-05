@@ -26,4 +26,3 @@ const { url } = await startStandaloneServer(server, {
 })
 
 console.log(`GraphQL server ready at ${url}`)
-
