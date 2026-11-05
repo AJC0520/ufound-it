@@ -110,7 +110,8 @@ function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
     ['Shape *', input.shape],
-    ['Duration in seconds *', String(input.durationSeconds)],
+    // The unit defaults to minutes: 2 minutes are 120 seconds.
+    ['Duration *', '2'],
     ['City *', input.city],
     // The user types the name. The mocks expect `input.country`, "no".
     ['Country *', 'Norway'],
@@ -341,6 +342,30 @@ describe('SubmitSightingPage', () => {
     expect(
       await screen.findByText('The date and time cannot be in the future.'),
     ).toBeInTheDocument()
+  })
+
+  it('converts the chosen unit to seconds', async () => {
+    renderPage([
+      {
+        request: {
+          query: CREATE_SIGHTING_MUTATION,
+          variables: { input: { ...input, durationSeconds: 5400 } },
+        },
+        result: {
+          data: { createSighting: { id: '9', __typename: 'Sighting' } },
+        },
+      },
+    ])
+    fillFields()
+    fireEvent.change(screen.getByLabelText('Duration *'), {
+      target: { value: '1.5' },
+    })
+    fireEvent.change(screen.getByLabelText('Unit'), {
+      target: { value: 'hours' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+    await screen.findByRole('heading', { name: 'Sighting submitted' })
   })
 
   it('rejects years before 1900 when leaving the field', async () => {

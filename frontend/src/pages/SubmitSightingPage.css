@@ -56,6 +56,20 @@
   gap: 6px;
 }
 
+.submit-sighting__duration {
+  display: flex;
+  gap: 8px;
+}
+
+.submit-sighting__field .submit-sighting__duration input {
+  flex: 1;
+  min-width: 0;
+}
+
+.submit-sighting__field .submit-sighting__duration select {
+  width: auto;
+}
+
 .submit-sighting__field label {
   color: var(--text-h);
   font-weight: 600;

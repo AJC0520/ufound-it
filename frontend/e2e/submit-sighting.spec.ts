@@ -11,7 +11,8 @@ function form(page: Page) {
     country: page.getByLabel('Country'),
     state: page.getByLabel('State'),
     shape: page.getByLabel('Shape'),
-    duration: page.getByLabel('Duration in seconds'),
+    duration: page.getByLabel(/^Duration/),
+    durationUnit: page.getByLabel('Unit'),
     latitude: page.getByLabel('Latitude'),
     longitude: page.getByLabel('Longitude'),
     description: page.getByLabel('Description'),
@@ -77,6 +78,9 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
 
   await tabTo(page, fields.duration)
   await page.keyboard.type('90')
+  // The unit select comes next. A closed select picks by typed prefix.
+  await tabTo(page, fields.durationUnit)
+  await page.keyboard.type('sec')
 
   await tabTo(page, fields.city)
   await page.keyboard.type('Trondheim')
@@ -183,7 +187,7 @@ test('empty required fields show errors next to each field', async ({
   const expectedErrors: [Locator, string][] = [
     [fields.datetime, 'Enter when you saw the object.'],
     [fields.shape, 'Choose the closest shape.'],
-    [fields.duration, 'Enter a whole number of seconds, at least 1.'],
+    [fields.duration, 'Enter how long it lasted, at least 1 second.'],
     [fields.city, 'Enter the city.'],
     [fields.country, 'Enter the country.'],
     [fields.latitude, 'Enter a latitude between -90 and 90.'],

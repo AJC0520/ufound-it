@@ -32,13 +32,30 @@ const fallbackShapes = [
   'other',
 ]
 
+/** The API stores seconds, so the form converts what the user enters. */
+const durationUnits = {
+  seconds: 1,
+  minutes: 60,
+  hours: 3600,
+} as const
+type DurationUnit = keyof typeof durationUnits
+// Matches MAX_DURATION_SECONDS in the backend's validate-sighting.ts.
+const MAX_DURATION_SECONDS = 365 * 24 * 60 * 60
+
+function durationInSeconds(values: FormValues): number {
+  return Math.round(
+    Number(values.duration) * durationUnits[values.durationUnit],
+  )
+}
+
 interface FormValues {
   datetime: string
   city: string
   state: string
   country: string
   shape: string
-  durationSeconds: string
+  duration: string
+  durationUnit: DurationUnit
   comments: string
   latitude: string
   longitude: string
@@ -56,7 +73,8 @@ const initialValues: FormValues = {
   state: '',
   country: '',
   shape: '',
-  durationSeconds: '',
+  duration: '',
+  durationUnit: 'minutes',
   comments: '',
   latitude: '',
   longitude: '',
@@ -93,7 +111,7 @@ function datetimeError(datetime: string): string | undefined {
 
 function validate(values: FormValues): FormErrors {
   const errors: FormErrors = {}
-  const duration = Number(values.durationSeconds)
+  const seconds = durationInSeconds(values)
   const latitude = Number(values.latitude)
   const longitude = Number(values.longitude)
 
@@ -106,8 +124,10 @@ function validate(values: FormValues): FormErrors {
     errors.country = 'Choose a country from the suggestions.'
   }
   if (!values.shape) errors.shape = 'Choose the closest shape.'
-  if (!values.durationSeconds || !Number.isInteger(duration) || duration < 1) {
-    errors.durationSeconds = 'Enter a whole number of seconds, at least 1.'
+  if (!values.duration || !Number.isFinite(seconds) || seconds < 1) {
+    errors.duration = 'Enter how long it lasted, at least 1 second.'
+  } else if (seconds > MAX_DURATION_SECONDS) {
+    errors.duration = 'The duration can be at most one year.'
   }
   if (!values.comments.trim()) errors.comments = 'Describe what you saw.'
   if (
@@ -145,7 +165,8 @@ function serverFieldErrors(error: unknown): FormErrors | null {
 
   const errors: FormErrors = {}
   for (const { field, message } of fieldErrors) {
-    errors[field] = message
+    // The API counts the duration in seconds, the form shows it as entered.
+    errors[field === 'durationSeconds' ? 'duration' : field] = message
   }
   return errors
 }
@@ -270,7 +291,7 @@ function SubmitSightingPage() {
             state: isUnitedStates ? values.state.trim() || null : null,
             country,
             shape: values.shape,
-            durationSeconds: Number(values.durationSeconds),
+            durationSeconds: durationInSeconds(values),
             comments: values.comments.trim(),
             latitude: Number(values.latitude),
             longitude: Number(values.longitude),
@@ -423,29 +444,47 @@ function SubmitSightingPage() {
           </div>
           <div className="submit-sighting__field">
             <label htmlFor="sighting-duration">
-              Duration in seconds <span aria-hidden="true">*</span>
+              Duration <span aria-hidden="true">*</span>
             </label>
-            <input
-              id="sighting-duration"
-              type="number"
-              min="1"
-              step="1"
-              value={values.durationSeconds}
-              onChange={(event) =>
-                updateValue('durationSeconds', event.target.value)
-              }
-              aria-invalid={Boolean(errors.durationSeconds)}
-              aria-describedby={
-                errors.durationSeconds ? 'sighting-duration-error' : undefined
-              }
-              required
-            />
-            {errors.durationSeconds && (
+            <div className="submit-sighting__duration">
+              <input
+                id="sighting-duration"
+                type="number"
+                min="0"
+                step="any"
+                value={values.duration}
+                onChange={(event) =>
+                  updateValue('duration', event.target.value)
+                }
+                aria-invalid={Boolean(errors.duration)}
+                aria-describedby={
+                  errors.duration ? 'sighting-duration-error' : undefined
+                }
+                required
+              />
+              <select
+                aria-label="Unit"
+                value={values.durationUnit}
+                onChange={(event) =>
+                  setValues((previous) => ({
+                    ...previous,
+                    durationUnit: event.target.value as DurationUnit,
+                  }))
+                }
+              >
+                {Object.keys(durationUnits).map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {errors.duration && (
               <p
                 className="submit-sighting__error"
                 id="sighting-duration-error"
               >
-                {errors.durationSeconds}
+                {errors.duration}
               </p>
             )}
           </div>
