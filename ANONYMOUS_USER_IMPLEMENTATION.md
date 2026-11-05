@@ -1,11 +1,13 @@
 # Anonymous User Authentication Implementation
 
 ## Overview
+
 This document describes the implementation of anonymous user authentication for the UFO Sightings application. The system allows users to create an anonymous account without a password, receiving a one-time key that is used for subsequent authentication via the `Authorization: Bearer` header.
 
 ## Architecture
 
 ### Key Principles
+
 1. **No raw keys in the database**: Keys are hashed with PBKDF2-SHA256 before storage
 2. **One-time key generation**: Each key is returned only once when created
 3. **Client-side persistence**: The key is stored in localStorage and sent with every request
@@ -15,7 +17,9 @@ This document describes the implementation of anonymous user authentication for 
 ## Backend Implementation
 
 ### Database Schema
+
 The implementation uses the existing `USERS` table:
+
 ```sql
 CREATE TABLE USERS (
     USER_ID INT NOT NULL AUTO_INCREMENT,
@@ -34,6 +38,7 @@ The `PASSWORD_HASH` column stores the PBKDF2-SHA256 hash of the key, not a passw
 ### Files Added/Modified
 
 #### 1. `src/db/users.ts` (NEW)
+
 Core user database functions:
 
 - **`generateKey(): string`** - Creates a random 32-byte hex string (64 characters)
@@ -47,9 +52,11 @@ Core user database functions:
 - **`findUserById(userId: number): Promise<User | null>`** - Finds user by ID
 
 #### 2. `src/schema.ts` (MODIFIED)
+
 GraphQL schema changes:
 
 **New Types:**
+
 ```graphql
 type User {
   id: ID!
@@ -65,18 +72,23 @@ type CreateAnonymousUserPayload {
 ```
 
 **New Query:**
+
 ```graphql
 me: User
 ```
+
 Returns the current authenticated user (from context), or null.
 
 **New Mutation:**
+
 ```graphql
 createAnonymousUser: CreateAnonymousUserPayload!
 ```
+
 Creates an anonymous user and returns the key.
 
 #### 3. `src/index.ts` (MODIFIED)
+
 Apollo Server context setup:
 
 - Extracts `Authorization: Bearer <key>` from request headers
@@ -97,7 +109,9 @@ context: async ({ req }) => {
 ```
 
 #### 4. `src/db/users.test.ts` (NEW)
+
 Unit and integration tests covering:
+
 - Key generation (64-char hex)
 - Key hashing (deterministic, unique)
 - User creation (with random username)
@@ -106,6 +120,7 @@ Unit and integration tests covering:
 - Security: raw key never in database
 
 Tests skip when database is not configured:
+
 ```bash
 # Run with database
 npx tsx --env-file=.env --test src/db/users.test.ts
@@ -115,7 +130,9 @@ npm test
 ```
 
 #### 5. `src/integration.test.ts` (NEW)
+
 End-to-end flow tests:
+
 - Anonymous user creation
 - Key retrieval after creation
 - Multiple users with different keys
@@ -127,6 +144,7 @@ End-to-end flow tests:
 ### Files Added/Modified
 
 #### 1. `src/graphql/auth-link.ts` (NEW)
+
 Apollo Link for authentication:
 
 ```typescript
@@ -134,11 +152,13 @@ export function createAuthLink(storage: AuthStorage): ApolloLink
 ```
 
 Features:
+
 - Automatically adds `Authorization: Bearer <key>` header if key is stored
 - Abstracted storage interface for testing
 - Uses localStorage by default
 
 **Interface:**
+
 ```typescript
 export interface AuthStorage {
   getKey(): string | null
@@ -148,25 +168,25 @@ export interface AuthStorage {
 ```
 
 **Exports:**
+
 - `createAuthLink(storage?)` - Creates the Apollo Link
 - `storeAuthKey(key, storage?)` - Save key to storage
 - `clearAuthKey(storage?)` - Remove key from storage
 - `localStorageAuthStorage` - Default localStorage implementation
 
 #### 2. `src/graphql/client.ts` (MODIFIED)
+
 Apollo Client setup now includes the auth link:
 
 ```typescript
 export const apolloClient = new ApolloClient({
-  link: ApolloLink.from([
-    createAuthLink(),
-    new HttpLink({ uri: graphqlUrl }),
-  ]),
+  link: ApolloLink.from([createAuthLink(), new HttpLink({ uri: graphqlUrl })]),
   cache: createCache(),
 })
 ```
 
 #### 3. `src/graphql/queries.ts` (MODIFIED)
+
 Added User type and ME_QUERY:
 
 ```typescript
@@ -183,12 +203,13 @@ export const ME_QUERY: TypedDocumentNode<{ me: User | null }> = gql`
 ```
 
 #### 4. `src/graphql/mutations.ts` (MODIFIED)
+
 Added anonymous user mutation:
 
 ```typescript
-export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<
-  { createAnonymousUser: CreateAnonymousUserPayload }
-> = gql`
+export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<{
+  createAnonymousUser: CreateAnonymousUserPayload
+}> = gql`
   mutation CreateAnonymousUser {
     createAnonymousUser {
       user {
@@ -204,11 +225,13 @@ export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<
 ```
 
 #### 5. `src/hooks/use-auth.ts` (NEW)
+
 React hooks for authentication:
 
 ```typescript
 export function useCurrentUser()
 ```
+
 - Fetches current user from `ME_QUERY`
 - Returns `{ user, loading, error }`
 - Always fresh from server (no caching)
@@ -216,6 +239,7 @@ export function useCurrentUser()
 ```typescript
 export function useCreateAnonymousUser()
 ```
+
 - Executes `CREATE_ANONYMOUS_USER_MUTATION`
 - Automatically stores key in localStorage on success
 - Returns `{ createUser(), loading, error, payload }`
@@ -223,11 +247,14 @@ export function useCreateAnonymousUser()
 ```typescript
 export function useLogout()
 ```
+
 - Clears stored key from localStorage
 - Removes authentication for future requests
 
 #### 6. `src/tests/auth-link.test.ts` (NEW)
+
 Tests for localStorage and auth link:
+
 - Key storage and retrieval
 - Key clearing
 - Null handling when no key stored
@@ -235,6 +262,7 @@ Tests for localStorage and auth link:
 ## Usage Flow
 
 ### Backend
+
 1. Client calls `createAnonymousUser` mutation
 2. Server generates 64-char random key
 3. Server hashes key with PBKDF2-SHA256
@@ -243,6 +271,7 @@ Tests for localStorage and auth link:
 6. Server never stores raw key
 
 ### Frontend
+
 1. Component calls `useCreateAnonymousUser().createUser()`
 2. Hook executes mutation
 3. Hook receives key in response
@@ -250,6 +279,7 @@ Tests for localStorage and auth link:
 5. Apollo link automatically adds `Authorization: Bearer <key>` to all requests
 
 ### Subsequent Requests
+
 1. Apollo client initializes auth link
 2. Auth link reads key from localStorage
 3. Auth link adds `Authorization: Bearer <key>` header
@@ -260,6 +290,7 @@ Tests for localStorage and auth link:
 ## Security Considerations
 
 ### ✅ Implemented
+
 - **Key hashing**: PBKDF2-SHA256 with 100,000 iterations
 - **Random generation**: 32 bytes (256 bits) of cryptographic randomness
 - **No raw key storage**: Only hash is in database
@@ -267,6 +298,7 @@ Tests for localStorage and auth link:
 - **Client-side security**: localStorage is same-origin only
 
 ### ⚠️ To Implement Later
+
 - **HTTPS required**: Ensure key is never sent over unencrypted connection
 - **Key rotation**: Allow users to generate new keys
 - **Key expiration**: Optional timeout on old keys
@@ -275,6 +307,7 @@ Tests for localStorage and auth link:
 ## Testing
 
 ### Backend Tests
+
 ```bash
 # Run all tests (DB tests skip without .env)
 npm test
@@ -285,12 +318,15 @@ npx tsx --env-file=.env --test src/integration.test.ts
 ```
 
 ### Frontend Tests
+
 ```bash
 npm run test
 ```
+
 All tests pass: 117 passed
 
 ### Manual Testing
+
 1. Open DevTools → Application → Storage → LocalStorage
 2. Call `createAnonymousUser` mutation
 3. Verify key is stored under `auth_key`
@@ -302,7 +338,9 @@ All tests pass: 117 passed
 ## Migration Path
 
 ### No Database Migration Needed
+
 The existing `USERS` table already has:
+
 - `USERNAME` for anonymous usernames
 - `PASSWORD_HASH` for the key hash
 - `EMAIL` (nullable) for anonymous users
@@ -310,6 +348,7 @@ The existing `USERS` table already has:
 - `USER_ID` as primary key
 
 ### Existing Data Compatibility
+
 - Users with null PASSWORD_HASH won't authenticate
 - Existing PASSWORD_HASH entries are treated as valid hashes
 - No conflict with future password-based authentication
@@ -325,23 +364,25 @@ The existing `USERS` table already has:
 ## Files Summary
 
 ### Backend Files
-| File | Purpose |
-|------|---------|
-| `src/db/users.ts` | User CRUD and key management |
-| `src/db/users.test.ts` | Unit tests |
-| `src/integration.test.ts` | E2E tests |
-| `src/schema.ts` | GraphQL schema + resolvers |
-| `src/index.ts` | Context middleware |
+
+| File                      | Purpose                      |
+| ------------------------- | ---------------------------- |
+| `src/db/users.ts`         | User CRUD and key management |
+| `src/db/users.test.ts`    | Unit tests                   |
+| `src/integration.test.ts` | E2E tests                    |
+| `src/schema.ts`           | GraphQL schema + resolvers   |
+| `src/index.ts`            | Context middleware           |
 
 ### Frontend Files
-| File | Purpose |
-|------|---------|
-| `src/graphql/auth-link.ts` | Apollo Link for auth header |
-| `src/graphql/client.ts` | Apollo Client setup |
-| `src/graphql/queries.ts` | GraphQL queries (includes ME_QUERY) |
-| `src/graphql/mutations.ts` | GraphQL mutations (includes CREATE_ANONYMOUS_USER) |
-| `src/hooks/use-auth.ts` | React hooks for auth |
-| `src/tests/auth-link.test.ts` | Storage tests |
+
+| File                          | Purpose                                            |
+| ----------------------------- | -------------------------------------------------- |
+| `src/graphql/auth-link.ts`    | Apollo Link for auth header                        |
+| `src/graphql/client.ts`       | Apollo Client setup                                |
+| `src/graphql/queries.ts`      | GraphQL queries (includes ME_QUERY)                |
+| `src/graphql/mutations.ts`    | GraphQL mutations (includes CREATE_ANONYMOUS_USER) |
+| `src/hooks/use-auth.ts`       | React hooks for auth                               |
+| `src/tests/auth-link.test.ts` | Storage tests                                      |
 
 ## Done Criteria
 
