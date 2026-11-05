@@ -1,5 +1,12 @@
 import L from 'leaflet'
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet'
+import {
+  MapContainer,
+  Marker,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet'
+import { useEffect } from 'react'
 import 'leaflet/dist/leaflet.css'
 import MapLabel from './MapLabel'
 import './LocationPicker.css'
@@ -20,6 +27,21 @@ const marker = L.icon({
 interface LocationPickerProps {
   position: [number, number] | null
   onPositionChange: (position: [number, number]) => void
+  /**
+   * Moves the map to a place chosen outside it, such as from the place
+   * search. A new object moves it again, even to the same place.
+   */
+  showPlace?: { position: [number, number] } | null
+}
+
+// The map is only moved for places found by name. For a click the marker is
+// already under the pointer, and moving the map would shift it away.
+function MapMover({ target }: { target: { position: [number, number] } }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyTo(target.position, 10)
+  }, [map, target])
+  return null
 }
 
 function MapClickHandler({
@@ -31,7 +53,11 @@ function MapClickHandler({
   return null
 }
 
-function LocationPicker({ position, onPositionChange }: LocationPickerProps) {
+function LocationPicker({
+  position,
+  onPositionChange,
+  showPlace,
+}: LocationPickerProps) {
   return (
     <div className="location-picker">
       <MapContainer
@@ -47,6 +73,7 @@ function LocationPicker({ position, onPositionChange }: LocationPickerProps) {
         />
         <MapLabel label="Choose sighting location on map" />
         <MapClickHandler onPositionChange={onPositionChange} />
+        {showPlace && <MapMover target={showPlace} />}
         {/* Clicking the marker does nothing, so it is not made a button. */}
         {position && (
           <Marker

@@ -1,10 +1,12 @@
 import type { LocationMode } from '../hooks/use-sighting-form'
 import type { LookupStatus } from '../hooks/use-reverse-geocode'
+import type { PlaceResult } from '../utils/place-search'
 import { countries } from '../utils/countries'
 import type { FormErrors, FormValues } from '../utils/sighting-form'
 import { fieldProps } from '../utils/field-props'
 import { FormField } from './FormField'
 import LocationPicker from './LocationPicker'
+import PlaceSearch from './PlaceSearch'
 
 interface LocationSectionProps {
   values: FormValues
@@ -13,6 +15,8 @@ interface LocationSectionProps {
   onModeChange: (mode: LocationMode) => void
   onChange: (field: keyof FormValues, value: string) => void
   onPositionChange: (position: [number, number]) => void
+  onPlaceSelect: (result: PlaceResult) => void
+  shownPlace: { position: [number, number] } | null
   lookupStatus: LookupStatus
   isUnitedStates: boolean
 }
@@ -25,6 +29,8 @@ function LocationSection({
   onModeChange,
   onChange,
   onPositionChange,
+  onPlaceSelect,
+  shownPlace,
   lookupStatus,
   isUnitedStates,
 }: LocationSectionProps) {
@@ -36,7 +42,7 @@ function LocationSection({
       <div className="submit-sighting__location-header">
         <h2 id="location-heading">Where did it happen?</h2>
         <p className="submit-sighting__hint">
-          Fill in the place, or click the map to fill it in for you.
+          Search for the place, click the map, or fill it in yourself.
         </p>
       </div>
 
@@ -62,6 +68,8 @@ function LocationSection({
           Type it in
         </button>
       </div>
+
+      <PlaceSearch onSelect={onPlaceSelect} />
 
       <div className="submit-sighting__location-grid" data-mode={mode}>
         <div className="submit-sighting__place-fields">
@@ -161,6 +169,7 @@ function LocationSection({
                 : null
             }
             onPositionChange={onPositionChange}
+            showPlace={shownPlace}
           />
           <p className="submit-sighting__attribution">
             Place names from{' '}

@@ -176,6 +176,8 @@ function SubmitSightingPage() {
           onModeChange={form.setLocationMode}
           onChange={form.updateValue}
           onPositionChange={form.updatePosition}
+          onPlaceSelect={form.selectPlace}
+          shownPlace={form.shownPlace}
           lookupStatus={form.lookupStatus}
           isUnitedStates={form.isUnitedStates}
         />

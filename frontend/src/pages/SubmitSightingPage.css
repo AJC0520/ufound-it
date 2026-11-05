@@ -144,6 +144,43 @@
   display: none;
 }
 
+.place-search__row {
+  display: flex;
+  gap: 8px;
+}
+
+.submit-sighting__field .place-search__row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.place-search__results {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.place-search__results li {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.place-search__results li:hover {
+  background: var(--accent-bg);
+}
+
+/* The highlight follows the arrow keys, since focus stays in the input. */
+.place-search__results li[aria-selected='true'] {
+  background: var(--accent-bg-strong);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .submit-sighting__location-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);

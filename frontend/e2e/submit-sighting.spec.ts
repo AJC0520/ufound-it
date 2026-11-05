@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
-import { mockGeocoding } from './mock-geocoding'
+import { mockGeocoding, mockPlaceSearch } from './mock-geocoding'
 import { answerOnce, mockGraphql } from './mock-graphql'
 
 // Fields by their labels, as a keyboard or screen reader user finds them.
@@ -165,6 +165,65 @@ test('pinning a location fills in the city, state and country', async ({
     Number(await fields.longitude.inputValue()),
     2,
   )
+})
+
+test('a place can be found and set with the keyboard alone', async ({
+  page,
+}) => {
+  const queries = await mockPlaceSearch(page, [
+    {
+      place_id: 1,
+      display_name: 'Roswell, Chaves County, New Mexico, United States',
+      lat: '33.3943',
+      lon: '-104.5230',
+      address: {
+        town: 'Roswell',
+        'ISO3166-2-lvl4': 'US-NM',
+        country_code: 'us',
+      },
+    },
+    {
+      place_id: 2,
+      display_name: 'Roswell, Fulton County, Georgia, United States',
+      lat: '34.0232',
+      lon: '-84.3616',
+      address: {
+        city: 'Roswell',
+        'ISO3166-2-lvl4': 'US-GA',
+        country_code: 'us',
+      },
+    },
+  ])
+  const fields = form(page)
+  const search = page.getByRole('combobox', { name: 'Search for a place' })
+  // The shape select has options too, so only look inside the results.
+  const results = page.getByRole('listbox').getByRole('option')
+
+  await tabTo(page, search)
+  await page.keyboard.type('Roswell')
+  await page.keyboard.press('Enter')
+
+  await expect(results).toHaveCount(2)
+  await expect(
+    page.getByRole('status').filter({ hasText: '2 places found' }),
+  ).toBeVisible()
+  expect(queries).toEqual(['roswell'])
+
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+
+  await expect(fields.city).toHaveValue('Roswell')
+  await expect(fields.country).toHaveValue('United States')
+  await expect(fields.state).toHaveValue('NM')
+  await expect(fields.latitude).toHaveValue('33.394300')
+  await expect(fields.longitude).toHaveValue('-104.523000')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Location set' }),
+  ).toBeVisible()
+  // The marker is on the map, and Enter did not submit the form.
+  await expect(page.getByAltText('Selected location')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('empty required fields show errors next to each field', async ({

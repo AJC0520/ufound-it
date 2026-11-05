@@ -5,7 +5,13 @@ import {
 } from '@apollo/client/testing/react'
 import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
 import { GraphQLError } from 'graphql'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,6 +46,23 @@ vi.mock('../components/LocationPicker', () => ({
 const reverseGeocode = vi.hoisted(() => vi.fn())
 vi.mock('../utils/reverse-geocode', () => ({ reverseGeocode }))
 
+// Answers like a place search for "Roswell", without a network.
+const searchPlaces = vi.hoisted(() => vi.fn())
+vi.mock('../utils/place-search', () => ({ searchPlaces }))
+
+const roswell = {
+  id: '1',
+  name: 'Roswell, Chaves County, New Mexico, United States',
+  position: [33.3943, -104.523] as [number, number],
+  place: { city: 'Roswell', state: 'NM', country: 'us' },
+}
+const roswellGeorgia = {
+  id: '2',
+  name: 'Roswell, Fulton County, Georgia, United States',
+  position: [34.0232, -84.3616] as [number, number],
+  place: { city: 'Roswell', state: 'GA', country: 'us' },
+}
+
 function fakeLookup([latitude]: [number, number]) {
   return Promise.resolve(
     latitude > 60
@@ -51,6 +74,8 @@ function fakeLookup([latitude]: [number, number]) {
 beforeEach(() => {
   reverseGeocode.mockReset()
   reverseGeocode.mockImplementation(fakeLookup)
+  searchPlaces.mockReset()
+  searchPlaces.mockResolvedValue([roswell, roswellGeorgia])
 })
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
@@ -368,6 +393,109 @@ describe('SubmitSightingPage', () => {
     await screen.findByRole('heading', { name: 'Sighting submitted' })
   })
 
+  describe('place search', () => {
+    function searchFor(query: string) {
+      const field = screen.getByRole('combobox', { name: 'Search for a place' })
+      fireEvent.change(field, { target: { value: query } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      return field
+    }
+
+    // The shape select has options too, so only look inside the results.
+    async function findResults() {
+      const list = await screen.findByRole('listbox')
+      return within(list).getAllByRole('option')
+    }
+
+    function statusTexts() {
+      return screen.getAllByRole('status').map((status) => status.textContent)
+    }
+
+    it('searches on Enter and announces the results', async () => {
+      renderPage([])
+      searchFor('Roswell')
+
+      expect(await findResults()).toHaveLength(2)
+      expect(searchPlaces).toHaveBeenCalledWith(
+        'Roswell',
+        expect.any(AbortSignal),
+      )
+      expect(statusTexts()).toContain('2 places found.')
+    })
+
+    it('does not search while typing, or submit the form on Enter', () => {
+      renderPage([])
+      const field = screen.getByRole('combobox', { name: 'Search for a place' })
+
+      fireEvent.change(field, { target: { value: 'Ros' } })
+      fireEvent.change(field, { target: { value: 'Roswell' } })
+
+      expect(searchPlaces).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('fills in the place with the arrow keys and Enter', async () => {
+      renderPage([])
+      const field = searchFor('Roswell')
+      const results = await findResults()
+
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      expect(field).toHaveAttribute('aria-activedescendant', results[1].id)
+      fireEvent.keyDown(field, { key: 'Enter' })
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Roswell'),
+      )
+      expect(screen.getByLabelText('Country *')).toHaveValue('United States')
+      expect(screen.getByLabelText('State')).toHaveValue('GA')
+      expect(screen.getByLabelText('Latitude *')).toHaveValue(34.0232)
+      expect(screen.getByLabelText('Longitude *')).toHaveValue(-84.3616)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(statusTexts()).toContain(`Location set to ${roswellGeorgia.name}.`)
+      // A found place has its address, so nothing is looked up.
+      expect(reverseGeocode).not.toHaveBeenCalled()
+    })
+
+    it('chooses a result by clicking it, and closes the list on Escape', async () => {
+      renderPage([])
+      const field = searchFor('Roswell')
+      fireEvent.click((await findResults())[0])
+      await waitFor(() =>
+        expect(screen.getByLabelText('State')).toHaveValue('NM'),
+      )
+
+      searchFor('Roswell')
+      await findResults()
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
+
+    it('says when nothing is found', async () => {
+      searchPlaces.mockResolvedValue([])
+      renderPage([])
+      searchFor('Xyzzy')
+
+      expect(
+        await screen.findByText(
+          'No places found. Try another name, or click the map.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('says when the search fails', async () => {
+      searchPlaces.mockRejectedValue(new Error('Nominatim answered 503'))
+      renderPage([])
+      searchFor('Roswell')
+
+      expect(
+        await screen.findByText(
+          "Couldn't search for places. Try again, or click the map.",
+        ),
+      ).toBeInTheDocument()
+    })
+  })
+
   it('rejects years before 1900 when leaving the field', async () => {
     renderPage([])
     const field = screen.getByLabelText('Date and time *')
@@ -598,14 +726,14 @@ describe('SubmitSightingPage', () => {
 
       pin('Trondheim')
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Looking up the place…',
-      )
+      expect(screen.getByText('Looking up the place…')).toBeInTheDocument()
       await waitFor(() =>
         expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
       )
       expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(
+        screen.queryByText('Looking up the place…'),
+      ).not.toBeInTheDocument()
       expect(reverseGeocode).toHaveBeenCalledTimes(1)
     })
 

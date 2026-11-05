@@ -2,6 +2,7 @@ import { useMutation } from '@apollo/client/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { countryCodeFromName, countryNameFromCode } from '../utils/countries'
+import type { PlaceResult } from '../utils/place-search'
 import type { Place } from '../utils/reverse-geocode'
 import {
   datetimeError,
@@ -29,6 +30,10 @@ export function useSightingForm() {
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [locationMode, setLocationMode] = useState<LocationMode>('map')
+  // Set when a place is found by name, so the map moves to it.
+  const [shownPlace, setShownPlace] = useState<{
+    position: [number, number]
+  } | null>(null)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
   // Fixing a field sets its error to undefined but keeps the key, so check
   // the values rather than counting keys.
@@ -102,6 +107,17 @@ export function useSightingForm() {
     void lookup.lookUp(position)
   }
 
+  // A place found by name already has its address, so there is nothing to
+  // look up. Any lookup still running for an earlier pin is cancelled, so
+  // its answer can't overwrite the fields.
+  function selectPlace({ position, place }: PlaceResult) {
+    lookup.reset()
+    updateValue('latitude', position[0].toFixed(6))
+    updateValue('longitude', position[1].toFixed(6))
+    fillPlace(place)
+    setShownPlace({ position })
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (loading) return
@@ -161,6 +177,7 @@ export function useSightingForm() {
     setValues(initialValues)
     lookup.reset()
     setLocationMode('map')
+    setShownPlace(null)
     focusHeading.current = true
     setSubmittedId(undefined)
   }
@@ -182,6 +199,8 @@ export function useSightingForm() {
     updateValue,
     checkDatetime,
     updatePosition,
+    selectPlace,
+    shownPlace,
     handleSubmit,
     startOver,
   }
