@@ -1,0 +1,289 @@
+/* The box the aliens run out of, so it clips them at its edges. The extra
+   space above the heading leaves room for the alien's head. */
+.splash {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 28px 32px 24px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--code-bg);
+}
+
+.splash h1 {
+  margin: 0;
+  color: var(--text-h);
+  font-family: var(--logo-font);
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.splash p {
+  margin: 0;
+}
+
+/* The question mark, which the alien stands next to. Everything about the aliens is
+   in em, so it follows the size of the heading. */
+.splash__anchor {
+  position: relative;
+  display: inline-block;
+}
+
+.splash__alien {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* The leaning alien stands on the line of the text, just right of the
+   question mark, tipped towards it so its hand rests on it. */
+.splash__leaner {
+  position: absolute;
+  left: 100%;
+  bottom: 0.227em;
+  width: 0.66em;
+  margin-left: 0.01em;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.splash__leaner .splash__alien {
+  transform-origin: 50% 100%;
+  transform: rotate(-8deg);
+}
+
+span.splash__leaner {
+  cursor: default;
+}
+
+/* Straightens up a little when it can be poked, as if it wanted attention. */
+button.splash__leaner .splash__alien {
+  transition: transform 0.2s;
+}
+
+button.splash__leaner:hover .splash__alien {
+  transform: rotate(-3deg);
+}
+
+/* The arm on the hip lifts and waves while the alien is hovered or has
+   keyboard focus. Two groups, so the lift (a transition) and the wave (an
+   animation) don't fight over the same transform. Both turn around the
+   shoulder, which is given in the drawing's own units. */
+.splash__raise,
+.splash__wave {
+  transform-box: view-box;
+  transform-origin: 12px -42px;
+}
+
+.splash__raise {
+  transition: transform 0.25s ease-out;
+}
+
+button.splash__leaner[aria-disabled='false']:hover .splash__raise,
+button.splash__leaner[aria-disabled='false']:focus-visible .splash__raise {
+  transform: rotate(-112deg);
+}
+
+button.splash__leaner[aria-disabled='false']:hover .splash__wave,
+button.splash__leaner[aria-disabled='false']:focus-visible .splash__wave {
+  animation: splash-wave 0.4s ease-in-out 0.25s infinite alternate;
+}
+
+@keyframes splash-wave {
+  from {
+    transform: rotate(-24deg);
+  }
+
+  to {
+    transform: rotate(24deg);
+  }
+}
+
+.splash__leaner:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.splash__leaner[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* Steps out when the page opens and again after the chase. While the
+   aliens are running or away it stays hidden. */
+.splash[data-phase='peek'] .splash__leaner .splash__alien {
+  animation: splash-appear 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s backwards;
+}
+
+.splash:not([data-phase='peek']) .splash__leaner .splash__alien {
+  visibility: hidden;
+}
+
+@keyframes splash-appear {
+  from {
+    opacity: 0;
+    transform: translateX(-0.3em) scale(0.6) rotate(-8deg);
+  }
+}
+
+.splash__runner {
+  position: absolute;
+  z-index: 1;
+  left: 100%;
+  bottom: 0.26em;
+  width: 0.72em;
+  margin-left: 0.01em;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  animation: splash-flee 3.2s linear both;
+}
+
+/* The purple one starts a moment later, so it is always behind. */
+.splash__runner--purple {
+  animation-delay: 0.5s;
+}
+
+/* They step out where the alien was standing, then the green one runs off
+   to the right past the edge of the box, with the purple one behind it.
+   100vw is further than the box is wide, so they always leave it. */
+@keyframes splash-flee {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+    animation-timing-function: ease-out;
+  }
+
+  8% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  12% {
+    transform: translate(0, 0);
+    animation-timing-function: ease-in;
+  }
+
+  100% {
+    transform: translate(100vw, 0);
+  }
+}
+
+/* Legs and arms swing while they run. */
+.splash__runner .splash__leg,
+.splash__runner .splash__arm {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: splash-swing 0.26s ease-in-out infinite alternate;
+}
+
+.splash__runner .splash__leg--b,
+.splash__runner .splash__arm--a {
+  animation-direction: alternate-reverse;
+}
+
+/* The chaser holds its arms up. */
+.splash__runner--purple .splash__arm {
+  animation: none;
+  transform: rotate(150deg);
+}
+
+.splash__runner--purple .splash__arm--a {
+  transform: rotate(-150deg);
+}
+
+@keyframes splash-swing {
+  from {
+    transform: rotate(-28deg);
+  }
+
+  to {
+    transform: rotate(28deg);
+  }
+}
+
+.splash__skin {
+  fill: var(--skin);
+}
+
+.splash__limb {
+  fill: none;
+  stroke: var(--skin);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.splash__alien--green {
+  --skin: var(--accent);
+}
+
+.splash__alien--purple {
+  --skin: light-dark(#6d5bd0, #b9a7ff);
+}
+
+.splash__eye {
+  fill: #0e1430;
+}
+
+.splash__glint {
+  fill: #fff;
+}
+
+.splash__mouth {
+  fill: none;
+  stroke: #0e1430;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+/* High-contrast modes can drop fills, so the system colors keep the aliens
+   visible. */
+@media (forced-colors: active) {
+  .splash__skin {
+    fill: CanvasText;
+  }
+
+  .splash__limb {
+    stroke: CanvasText;
+  }
+
+  .splash__eye {
+    fill: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__leaner .splash__alien,
+  .splash__wave,
+  .splash__runner {
+    animation: none;
+  }
+
+  .splash__raise {
+    transition: none;
+  }
+}
+
+/* On phones the results must stay in the first screen, so the box shrinks
+   to the heading, and the sentence, which the page says anyway, goes. */
+@media (max-width: 760px) {
+  .splash {
+    margin-bottom: 12px;
+    padding: 16px 16px 10px;
+  }
+
+  .splash h1 {
+    font-size: 1.5rem;
+  }
+
+  .splash p {
+    display: none;
+  }
+}
