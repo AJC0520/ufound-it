@@ -34,27 +34,40 @@ testIfDb('hashKey() produces different hashes for different keys', () => {
   assert.notStrictEqual(hash1, hash2)
 })
 
-testIfDb('createAnonymousUser() creates a user with generated username and key', async () => {
-  const { user, key } = await createAnonymousUser()
+testIfDb(
+  'createAnonymousUser() creates a user with generated username and key',
+  async () => {
+    const { user, key } = await createAnonymousUser()
 
-  assert.ok(user.id > 0, 'user has an ID')
-  assert.ok(user.username.startsWith('anonymous_'), 'username starts with anonymous_')
-  assert.strictEqual(user.email, null, 'email is null')
-  assert.ok(user.createdAt, 'createdAt is set')
+    assert.ok(user.id > 0, 'user has an ID')
+    assert.ok(
+      user.username.startsWith('anonymous_'),
+      'username starts with anonymous_',
+    )
+    assert.strictEqual(user.email, null, 'email is null')
+    assert.ok(user.createdAt, 'createdAt is set')
 
-  assert.strictEqual(key.length, 64, 'key is 64-character hex string')
-  assert.match(key, /^[0-9a-f]{64}$/, 'key is valid hex')
-})
+    assert.strictEqual(key.length, 64, 'key is 64-character hex string')
+    assert.match(key, /^[0-9a-f]{64}$/, 'key is valid hex')
+  },
+)
 
-testIfDb('findUserByKeyHash() retrieves the user who was just created', async () => {
-  const { user: created, key } = await createAnonymousUser()
-  const keyHash = hashKey(key)
+testIfDb(
+  'findUserByKeyHash() retrieves the user who was just created',
+  async () => {
+    const { user: created, key } = await createAnonymousUser()
+    const keyHash = hashKey(key)
 
-  const found = await findUserByKeyHash(keyHash)
-  assert.ok(found, 'user is found')
-  assert.strictEqual(found.id, created.id, 'found user has correct ID')
-  assert.strictEqual(found.username, created.username, 'found user has correct username')
-})
+    const found = await findUserByKeyHash(keyHash)
+    assert.ok(found, 'user is found')
+    assert.strictEqual(found.id, created.id, 'found user has correct ID')
+    assert.strictEqual(
+      found.username,
+      created.username,
+      'found user has correct username',
+    )
+  },
+)
 
 testIfDb('findUserByKeyHash() returns null for unknown key', async () => {
   const fakeKey = '0'.repeat(64)

@@ -68,7 +68,10 @@ export interface CreateAnonymousUserPayload {
 /**
  * Store the key returned from createAnonymousUser mutation.
  */
-export function storeAuthKey(key: string, storage: AuthStorage = localStorageAuthStorage) {
+export function storeAuthKey(
+  key: string,
+  storage: AuthStorage = localStorageAuthStorage,
+) {
   storage.setKey(key)
 }
 

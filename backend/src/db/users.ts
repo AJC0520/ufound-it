@@ -14,9 +14,7 @@ export interface User {
  * Used to store only the hash in the database, never the raw key.
  */
 export function hashKey(key: string): string {
-  return crypto
-    .pbkdf2Sync(key, 'salt', 100000, 64, 'sha256')
-    .toString('hex')
+  return crypto.pbkdf2Sync(key, 'salt', 100000, 64, 'sha256').toString('hex')
 }
 
 /**
@@ -68,9 +66,7 @@ export async function createAnonymousUser(): Promise<{
  * Find a user by their key hash.
  * Returns null if the key doesn't match any user.
  */
-export async function findUserByKeyHash(
-  keyHash: string,
-): Promise<User | null> {
+export async function findUserByKeyHash(keyHash: string): Promise<User | null> {
   const [rows] = await pool.execute(
     `SELECT USER_ID AS id, USERNAME AS username, EMAIL AS email, CREATED_AT AS createdAt
      FROM USERS WHERE PASSWORD_HASH = ?`,
