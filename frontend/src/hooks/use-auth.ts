@@ -28,7 +28,7 @@ export function useCreateAnonymousUser() {
   const [createUser, { loading, error, data }] = useMutation(
     CREATE_ANONYMOUS_USER_MUTATION,
     {
-      onCompleted: (result: typeof data) => {
+      onCompleted: (result) => {
         const key = result?.createAnonymousUser.key
         if (key) storeAuthKey(key)
       },
