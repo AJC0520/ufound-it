@@ -62,8 +62,11 @@ function Banner() {
               <span className="banner__ufo">UFO</span>und it
             </span>
           </Link>
+          {/* Phones show only "Report" (Banner.css), but screen readers
+              always read the whole name. The space is outside the hidden
+              part, since some name calculations drop it from there. */}
           <Link className="banner__submit" to="/submit">
-            Report a sighting
+            Report <span className="banner__submit-more">a sighting</span>
           </Link>
         </nav>
         {/* A switch, so screen readers say "Dark mode, switch, on" while
