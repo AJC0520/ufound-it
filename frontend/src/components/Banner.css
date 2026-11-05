@@ -96,7 +96,10 @@
   color: var(--accent);
 }
 
-@media (max-width: 480px) {
+/* The full-size logo, the link and the switch need about 490 px, so the
+   smaller logo starts above the 480 px where the header wraps. Otherwise
+   it would wrap on its own, with the switch between the two rows. */
+@media (max-width: 520px) {
   .banner__title {
     gap: 8px;
     font-size: 1.3rem;
@@ -105,6 +108,38 @@
   .banner__logo {
     width: 36px;
     height: 32px;
+  }
+}
+
+/* Too narrow for one row, so the logo gets the first row, and the link
+   and the switch share the second, in the same order as the Tab order.
+   The link fills the space next to the switch, so both rows line up with
+   the page's edges, and is as tall as the switch. */
+@media (max-width: 480px) {
+  .banner__content {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  .banner__nav {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .banner__submit {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    box-sizing: border-box;
+  }
+
+  .banner__theme {
+    flex: 0 0 auto;
   }
 }
 
