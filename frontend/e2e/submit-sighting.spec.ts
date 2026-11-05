@@ -123,7 +123,7 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   await tabTo(page, page.getByRole('link', { name: 'View your sighting' }))
   await page.keyboard.press('Enter')
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Trondheim, NO' }),
+    page.getByRole('heading', { level: 1, name: 'Trondheim, Norway' }),
   ).toBeVisible()
   await expect(page.getByText('User submitted')).toBeVisible()
   await expect(

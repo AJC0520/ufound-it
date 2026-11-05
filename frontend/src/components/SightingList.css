@@ -230,7 +230,7 @@
 
 @media (max-width: 640px) {
   .sighting-results {
-    margin-top: 32px;
+    margin-top: 24px;
   }
 
   .sighting-results__header h1 {
@@ -246,6 +246,7 @@
   .sighting-list__item {
     gap: 16px;
     grid-template-columns: 140px minmax(0, 1fr);
+    padding: 16px 0;
   }
 
   .sighting-list__item .sighting-map,
@@ -254,13 +255,16 @@
   }
 }
 
+/* A full-width map would fill most of a phone screen per result, so the
+   list shows only the text and the detail page shows the map. A hidden
+   placeholder never scrolls into view, so its map and tiles are never
+   loaded either. */
 @media (max-width: 480px) {
   .sighting-list__item {
     grid-template-columns: 1fr;
   }
 
-  .sighting-list__item .sighting-map,
-  .sighting-list__item .sighting-map .leaflet-container {
-    min-height: 180px;
+  .sighting-list__item .sighting-map {
+    display: none;
   }
 }

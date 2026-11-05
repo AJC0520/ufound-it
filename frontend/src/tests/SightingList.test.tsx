@@ -46,7 +46,7 @@ describe('SightingList', () => {
 
     expect(screen.getByText('1 result')).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'San Marcos, TX, US' }),
+      screen.getByRole('link', { name: 'San Marcos, TX, United States' }),
     ).toHaveAttribute('href', '/sightings/1')
     expect(screen.getByText('cylinder')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
@@ -67,7 +67,9 @@ describe('SightingList', () => {
 
     expect(screen.getAllByText('User submitted')).toHaveLength(1)
     // The badge is not part of the link, so its name stays the location.
-    const link = screen.getByRole('link', { name: 'San Marcos, TX, US' })
+    const link = screen.getByRole('link', {
+      name: 'San Marcos, TX, United States',
+    })
     expect(link.closest('li')).toHaveTextContent('User submitted')
   })
 
@@ -184,7 +186,7 @@ describe('SightingList', () => {
 
     expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true')
     expect(
-      screen.getByRole('link', { name: 'San Marcos, TX, US' }),
+      screen.getByRole('link', { name: 'San Marcos, TX, United States' }),
     ).toBeInTheDocument()
   })
 
