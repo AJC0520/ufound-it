@@ -3,7 +3,6 @@
   margin: 0 auto;
 }
 
-
 .submit-sighting__back {
   justify-self: start;
   padding: 7px 14px;
@@ -15,15 +14,14 @@
   text-decoration: none;
   transition: background-color 0.15s;
 
-/* The same 24px below the back link as on the detail page. */
-.submit-sighting h1 {
-  margin: 24px 0 16px;
-}
+  /* The same 24px below the back link as on the detail page. */
+  .submit-sighting h1 {
+    margin: 24px 0 16px;
+  }
 
-.submit-sighting__intro {
-  margin-bottom: 28px;
-}
-
+  .submit-sighting__intro {
+    margin-bottom: 28px;
+  }
 
   &:hover {
     background: var(--accent-bg-strong);
@@ -60,6 +58,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+  /* Fields keep their own height. Stretched to the tallest one, a field
+     without a message under it would spread its label and input apart. */
+  align-items: start;
 }
 
 .submit-sighting__field {
@@ -321,7 +322,7 @@
     gap: 8px;
   }
 
-  .submit-sighting__toggle-btn {
+  .submit-sighting .submit-sighting__toggle-btn {
     flex: 1;
     padding: 8px 12px;
     border: 1px solid var(--border);
@@ -351,7 +352,7 @@
     }
   }
 
-  .submit-sighting__toggle-btn--active {
+  .submit-sighting .submit-sighting__toggle-btn--active {
     background: var(--accent);
     color: var(--on-accent);
     border-color: var(--accent);

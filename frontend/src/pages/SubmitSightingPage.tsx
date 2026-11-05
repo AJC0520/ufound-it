@@ -4,12 +4,7 @@ import ErrorSummary from '../components/ErrorSummary'
 import { FormField } from '../components/FormField'
 import { fieldProps } from '../utils/field-props'
 import LocationSection from '../components/LocationSection'
-import {
-  CREATE_SIGHTING_MUTATION,
-  type SightingFieldError,
-} from '../graphql/mutations'
 import BackLink from '../components/BackLink'
-import LocationPicker from '../components/LocationPicker'
 import { SHAPES_QUERY } from '../graphql/queries'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
