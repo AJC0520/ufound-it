@@ -262,6 +262,38 @@ describe('SearchPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows and hides the filter fields from the Filters toggle', async () => {
+    const user = userEvent.setup()
+    renderSearchPage()
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    const fields = screen.getByRole('group', { name: 'Filters' })
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveAttribute('aria-controls', fields.id)
+    expect(fields).toHaveClass('search-filters--collapsed')
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(fields).not.toHaveClass('search-filters--collapsed')
+  })
+
+  it('moves focus to the Filters toggle when the fields are hidden', async () => {
+    // Stands in for a small screen, where CSS hides the collapsed fields.
+    // jsdom applies no CSS and has no checkVisibility of its own.
+    HTMLElement.prototype.checkVisibility = () => false
+    try {
+      const user = userEvent.setup()
+      renderSearchPage('/?country=no')
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Country: Norway' }),
+      )
+      expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus()
+    } finally {
+      // @ts-expect-error Removes the stub so jsdom is as before.
+      delete HTMLElement.prototype.checkVisibility
+    }
+  })
+
   it('keeps filters on load more and separates filtered pages in the cache', async () => {
     const requests = renderSearchPage('/?country=us&sort=date-asc')
     await screen.findByText('Showing 5 of 6 results')

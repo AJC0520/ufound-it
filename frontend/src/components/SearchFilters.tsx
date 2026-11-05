@@ -1,4 +1,5 @@
 import { useQuery } from '@apollo/client/react'
+import { useRef, useState } from 'react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
 import { formatCountry } from '../utils/format-sighting'
@@ -23,6 +24,9 @@ export default function SearchFilters({
   onClear,
 }: SearchFiltersProps) {
   const { data, loading, error, refetch } = useQuery(FILTER_OPTIONS_QUERY)
+  // Only small screens hide the fields behind the toggle (SearchFilters.css).
+  const [open, setOpen] = useState(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const shapes = [
     ...new Set([...(data?.shapes ?? []), filters.shape].filter(Boolean)),
   ]
@@ -46,22 +50,44 @@ export default function SearchFilters({
   const active = chips.filter((filter) => filter.label)
 
   // The removed chip, or the whole row of them, disappears, so focus moves
-  // to the filter's own field instead of being lost.
+  // to the filter's own field instead of being lost. While the fields are
+  // hidden on a small screen, it moves to the toggle that shows them.
+  // jsdom has no checkVisibility, and it shows every field anyway.
+  function focusField(key: keyof SearchFiltersValue) {
+    const field = document.getElementById(`filter-${key}`)
+    if (field && (field.checkVisibility?.() ?? true)) field.focus()
+    else toggleRef.current?.focus()
+  }
+
   function remove(key: keyof SearchFiltersValue) {
     onChange(key, '')
-    document.getElementById(`filter-${key}`)?.focus()
+    focusField(key)
   }
 
   function clear() {
     onClear()
-    document.getElementById('filter-shape')?.focus()
+    focusField('shape')
   }
 
   // The messages are outside the fieldset, so on wide screens the fields
   // can form one bar with the search and the messages go below it.
   return (
     <>
-      <fieldset className="search-filters" aria-busy={loading}>
+      <button
+        ref={toggleRef}
+        type="button"
+        className="search-filters__toggle"
+        aria-expanded={open}
+        aria-controls="filter-fields"
+        onClick={() => setOpen(!open)}
+      >
+        Filters
+      </button>
+      <fieldset
+        id="filter-fields"
+        className={`search-filters${open ? '' : ' search-filters--collapsed'}`}
+        aria-busy={loading}
+      >
         <legend>Filters</legend>
         <div className="search-bar search-filters__controls">
           <div className="search-bar__field">
