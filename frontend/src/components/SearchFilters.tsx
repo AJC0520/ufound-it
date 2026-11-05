@@ -5,16 +5,6 @@ import { createRetry } from '../utils/create-retry'
 import { formatCountry } from '../utils/format-sighting'
 import './SearchFilters.css'
 
-const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
-
-function countryName(code: string) {
-  try {
-    return countryNames.of(code.toUpperCase()) ?? code
-  } catch {
-    return code
-  }
-}
-
 interface DateInputProps {
   id: string
   value: string
