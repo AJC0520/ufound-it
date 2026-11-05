@@ -23,7 +23,7 @@ export interface CreateAnonymousUserPayload {
  */
 export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<
   { createAnonymousUser: CreateAnonymousUserPayload },
-  {}
+  Record<string, never>
 > = gql`
   mutation CreateAnonymousUser {
     createAnonymousUser {

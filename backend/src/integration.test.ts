@@ -3,7 +3,6 @@ import assert from 'node:assert'
 import {
   createAnonymousUser,
   findUserByKeyHash,
-  generateKey,
   hashKey,
 } from '../src/db/users.ts'
 
@@ -71,7 +70,7 @@ testIfDb('E2E: Different keys produce different hashes', async () => {
 })
 
 testIfDb('E2E: Sending wrong key finds nothing', async () => {
-  const { key } = await createAnonymousUser()
+  await createAnonymousUser()
 
   // Try to find with wrong key
   const wrongKey = 'wrong'.repeat(16) // 64 chars

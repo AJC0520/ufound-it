@@ -47,7 +47,7 @@ export async function createAnonymousUser(): Promise<{
       [username, keyHash],
     )
 
-    const insertResult = result as any
+    const insertResult = result as unknown as { insertId: number }
     const userId = insertResult.insertId
 
     return {

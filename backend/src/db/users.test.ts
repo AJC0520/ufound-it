@@ -75,9 +75,7 @@ testIfDb('key is never stored in the database, only its hash', async () => {
   const found = await findUserByKeyHash(keyHash)
   assert.strictEqual(found?.id, user.id)
 
-  // Searching with the raw key (as if it were stored) should fail
-  const rawKeyHash = hashKey(key)
-  // This is already the correct hash, so we try an unrelated string
+  // Searching with a wrong hash should fail
   const wrongHash = hashKey('definitely-not-the-key')
   const notFound = await findUserByKeyHash(wrongHash)
   assert.strictEqual(notFound, null)
