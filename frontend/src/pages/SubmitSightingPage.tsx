@@ -9,6 +9,7 @@ import {
 import LocationPicker from '../components/LocationPicker'
 import { SHAPES_QUERY } from '../graphql/queries'
 
+import { useCreateAnonymousUser } from '../hooks/use-auth'
 import { useReverseGeocode } from '../hooks/use-reverse-geocode'
 import {
   countries,
@@ -125,7 +126,9 @@ function SubmitSightingPage() {
   const [errors, setErrors] = useState<FormErrors>({})
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
+  const { ensureUser, loading: creatingUser } = useCreateAnonymousUser()
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  const submitting = useRef(false)
   const {
     data: shapeData,
     loading: shapesLoading,
@@ -202,7 +205,7 @@ function SubmitSightingPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (loading) return
+    if (loading || submitting.current) return
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
@@ -214,7 +217,9 @@ function SubmitSightingPage() {
       return
     }
 
+    submitting.current = true
     try {
+      await ensureUser()
       const { data } = await createSighting({
         // The cached lists don't contain the new sighting. Dropping them
         // makes the search page fetch fresh results when it is opened.
@@ -248,6 +253,8 @@ function SubmitSightingPage() {
       } else {
         setSaveFailed(true)
       }
+    } finally {
+      submitting.current = false
     }
   }
 
@@ -582,9 +589,9 @@ function SubmitSightingPage() {
         <button
           className="submit-sighting__button"
           type="submit"
-          aria-disabled={loading}
+          aria-disabled={loading || creatingUser}
         >
-          {loading ? 'Submitting…' : 'Submit sighting'}
+          {loading || creatingUser ? 'Submitting…' : 'Submit sighting'}
         </button>
       </form>
     </section>

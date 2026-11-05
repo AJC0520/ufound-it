@@ -1,7 +1,11 @@
 import { useMutation, useQuery } from '@apollo/client/react'
 import { CREATE_ANONYMOUS_USER_MUTATION } from '../graphql/mutations'
 import { ME_QUERY } from '../graphql/queries'
-import { storeAuthKey, clearAuthKey } from '../graphql/auth-link'
+import {
+  clearAuthKey,
+  localStorageAuthStorage,
+  storeAuthKey,
+} from '../graphql/auth-link'
 
 /**
  * Hook to get the current authenticated user.
@@ -35,10 +39,16 @@ export function useCreateAnonymousUser() {
     },
   )
 
+  async function create() {
+    const result = await createUser()
+    return result.data?.createAnonymousUser ?? null
+  }
+
   return {
-    createUser: async () => {
-      const result = await createUser()
-      return result.data?.createAnonymousUser ?? null
+    createUser: create,
+    ensureUser: async () => {
+      if (localStorageAuthStorage.getKey()) return null
+      return create()
     },
     loading,
     error,

@@ -11,6 +11,7 @@ import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
+import { localStorageAuthStorage } from '../graphql/auth-link'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
@@ -49,6 +50,7 @@ function fakeLookup([latitude]: [number, number]) {
 }
 
 beforeEach(() => {
+  localStorageAuthStorage.clear()
   reverseGeocode.mockReset()
   reverseGeocode.mockImplementation(fakeLookup)
 })
@@ -92,6 +94,7 @@ function renderPage(
     result: { data: { shapes: ['chevron', 'light', 'teardrop'] } },
   },
 ) {
+  localStorageAuthStorage.setKey('existing-test-key')
   return render(
     <MockedProvider mocks={[shapesMock, ...(mocks ?? [])]} cache={cache}>
       <MemoryRouter>
@@ -131,8 +134,13 @@ function fillFields() {
  */
 function renderWithFakeDatabase(
   initialEntry = '/submit',
-  { latencyMs = 0 } = {},
+  { latencyMs = 0, withAuthKey = true } = {},
 ) {
+  if (withAuthKey) {
+    localStorageAuthStorage.setKey('existing-test-key')
+  } else {
+    localStorageAuthStorage.clear()
+  }
   const operations: string[] = []
   const database = [...mockSightings]
 
@@ -147,6 +155,23 @@ function renderWithFakeDatabase(
     if (operation.operationName === 'CreateSighting') {
       database.unshift(created)
       return of({ data: { createSighting: created } }).pipe(delay(latencyMs))
+    }
+
+    if (operation.operationName === 'CreateAnonymousUser') {
+      return of({
+        data: {
+          createAnonymousUser: {
+            user: {
+              __typename: 'User',
+              id: '1',
+              username: 'anonymous_test',
+              email: null,
+              createdAt: '2026-10-08T13:00:00.000Z',
+            },
+            key: 'new-test-auth-key',
+          },
+        },
+      }).pipe(delay(latencyMs))
     }
 
     return of({
@@ -515,6 +540,20 @@ describe('SubmitSightingPage', () => {
         await screen.findByRole('heading', { name: 'Sighting submitted' }),
       ).toBeInTheDocument()
       expect(operations).toEqual(['CreateSighting'])
+    })
+
+    it('creates and stores an anonymous key before the first sighting submission', async () => {
+      const operations = renderWithFakeDatabase('/submit', {
+        withAuthKey: false,
+      })
+
+      fillForm()
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+      expect(operations).toEqual(['CreateAnonymousUser', 'CreateSighting'])
+      expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
 
     it('shows the submitted sighting in the search list afterwards', async () => {
