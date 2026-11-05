@@ -72,11 +72,13 @@ describe('SightingDetailPage', () => {
       screen.getByRole('heading', { name: 'Loading sighting…' }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+      await screen.findByRole('heading', {
+        name: 'San Marcos, TX, United States',
+      }),
     ).toBeInTheDocument()
     expect(container.querySelectorAll('[aria-live]')).toHaveLength(1)
     expect(container.querySelector('[aria-live]')).toBe(announcement)
-    expect(announcement).toHaveTextContent('San Marcos, TX, US')
+    expect(announcement).toHaveTextContent('San Marcos, TX, United States')
     expect(screen.getByRole('article')).toBe(content)
     expect(content).toHaveAttribute('aria-busy', 'false')
     expect(screen.getByText('45 min')).toBeInTheDocument()
@@ -92,7 +94,7 @@ describe('SightingDetailPage', () => {
       'true',
     )
     expect(screen.getByTestId('detail-map')).toHaveAttribute('data-zoom', '11')
-    expect(document.title).toBe('San Marcos, TX, US · UFOund it')
+    expect(document.title).toBe('San Marcos, TX, United States · UFOund it')
   })
 
   it('shows fallbacks for a missing shape and hides missing comments', async () => {
@@ -107,7 +109,9 @@ describe('SightingDetailPage', () => {
     ])
 
     expect(
-      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+      await screen.findByRole('heading', {
+        name: 'San Marcos, TX, United States',
+      }),
     ).toBeInTheDocument()
     expect(screen.getByText('Unknown')).toBeInTheDocument()
     expect(screen.queryByText(/This event took place/)).not.toBeInTheDocument()
@@ -159,7 +163,7 @@ describe('SightingDetailPage', () => {
     expect(await screen.findByText('User submitted')).toBeInTheDocument()
     // Outside the heading, so the page title is still just the location.
     expect(
-      screen.getByRole('heading', { name: 'San Marcos, TX, US' }),
+      screen.getByRole('heading', { name: 'San Marcos, TX, United States' }),
     ).toBeInTheDocument()
   })
 
@@ -168,7 +172,9 @@ describe('SightingDetailPage', () => {
     renderDetailPage('/sightings/1', [found])
 
     expect(
-      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+      await screen.findByRole('heading', {
+        name: 'San Marcos, TX, United States',
+      }),
     ).toBeInTheDocument()
     expect(screen.queryByText('User submitted')).not.toBeInTheDocument()
   })
@@ -241,11 +247,13 @@ describe('SightingDetailPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     expect(
-      await screen.findByRole('heading', { name: 'San Marcos, TX, US' }),
+      await screen.findByRole('heading', {
+        name: 'San Marcos, TX, United States',
+      }),
     ).toBeInTheDocument()
     expect(container.querySelectorAll('[aria-live]')).toHaveLength(1)
     expect(container.querySelector('[aria-live]')).toBe(announcement)
-    expect(announcement).toHaveTextContent('San Marcos, TX, US')
+    expect(announcement).toHaveTextContent('San Marcos, TX, United States')
     expect(screen.getByRole('article')).toHaveAttribute('aria-busy', 'false')
   })
 })

@@ -1,17 +1,8 @@
 import { useQuery } from '@apollo/client/react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
+import { formatCountry } from '../utils/format-sighting'
 import './SearchFilters.css'
-
-const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
-
-function countryName(code: string) {
-  try {
-    return countryNames.of(code.toUpperCase()) ?? code
-  } catch {
-    return code
-  }
-}
 
 export interface SearchFiltersValue {
   shape: string
@@ -38,7 +29,7 @@ export default function SearchFilters({
   const countries = [
     ...new Set([...(data?.countries ?? []), filters.country].filter(Boolean)),
   ]
-    .map((code) => ({ code, name: countryName(code) }))
+    .map((code) => ({ code, name: formatCountry(code) }))
     .sort((left, right) => left.name.localeCompare(right.name, 'en'))
   const chips: { key: keyof SearchFiltersValue; label: string }[] = [
     {
@@ -47,7 +38,7 @@ export default function SearchFilters({
     },
     {
       key: 'country',
-      label: filters.country && `Country: ${countryName(filters.country)}`,
+      label: filters.country && `Country: ${formatCountry(filters.country)}`,
     },
     { key: 'from', label: filters.from && `From: ${filters.from}` },
     { key: 'to', label: filters.to && `To: ${filters.to}` },

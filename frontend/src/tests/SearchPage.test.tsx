@@ -147,8 +147,10 @@ describe('SearchPage', () => {
       target: { value: 'nz' },
     })
     expect(await screen.findByText('1 result')).toBeInTheDocument()
-    expect(await screen.findByText('Gisborne, NZ')).toBeInTheDocument()
-    expect(screen.queryByText('San Marcos, TX, US')).not.toBeInTheDocument()
+    expect(await screen.findByText('Gisborne, New Zealand')).toBeInTheDocument()
+    expect(
+      screen.queryByText('San Marcos, TX, United States'),
+    ).not.toBeInTheDocument()
     expect(requests.at(-1)?.filter).toEqual({ country: 'nz' })
     expect(screen.getByLabelText('Current URL')).toHaveTextContent('country=nz')
   })
@@ -314,7 +316,7 @@ describe('SearchPage', () => {
 
     expect(screen.getByRole('searchbox')).toHaveValue('oslo')
     expect(
-      await screen.findByRole('link', { name: 'Oslo, NO' }),
+      await screen.findByRole('link', { name: 'Oslo, Norway' }),
     ).toBeInTheDocument()
     expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 20 }])
   })
@@ -385,7 +387,7 @@ describe('SearchPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
     expect(
-      await screen.findByRole('link', { name: 'Oslo, NO' }),
+      await screen.findByRole('link', { name: 'Oslo, Norway' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(requests).toHaveLength(2)

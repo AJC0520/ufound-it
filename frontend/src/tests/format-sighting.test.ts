@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { UfoSighting } from '../types/ufo-sighting'
 import {
   formatCoordinates,
+  formatCountry,
   formatDate,
   formatDuration,
   formatLocation,
@@ -30,10 +31,29 @@ describe('sighting formatters', () => {
     expect(formatDuration(125)).toBe('2 min 5 sec')
   })
 
-  it('formats a location with available region codes in uppercase', () => {
-    expect(formatLocation(sighting)).toBe('Oslo, OS, NO')
-    expect(formatLocation({ ...sighting, state: '' })).toBe('Oslo, NO')
-    expect(formatLocation({ ...sighting, state: '', country: '' })).toBe('Oslo')
+  it('names a known country code in either case', () => {
+    expect(formatCountry('no')).toBe('Norway')
+    expect(formatCountry('GB')).toBe('United Kingdom')
+  })
+
+  it('shows a code that is not a country as it is, in uppercase', () => {
+    expect(formatCountry('eu')).toBe('EU')
+    expect(formatCountry('xx')).toBe('XX')
+  })
+
+  it('says when the country is missing', () => {
+    expect(formatCountry(null)).toBe('Unknown country')
+    expect(formatCountry('')).toBe('Unknown country')
+    expect(formatCountry('  ')).toBe('Unknown country')
+  })
+
+  it('formats a location with the state code and the country name', () => {
+    expect(formatLocation(sighting)).toBe('Oslo, OS, Norway')
+    expect(formatLocation({ ...sighting, state: '' })).toBe('Oslo, Norway')
+    expect(formatLocation({ ...sighting, country: 'xx' })).toBe('Oslo, OS, XX')
+    expect(formatLocation({ ...sighting, state: null, country: null })).toBe(
+      'Oslo, Unknown country',
+    )
   })
 
   it('falls back to readable text when the API returns null', () => {
@@ -42,7 +62,7 @@ describe('sighting formatters', () => {
     expect(formatDuration(null)).toBe('Unknown')
     expect(formatShape(null)).toBe('Unknown')
     expect(formatLocation({ ...sighting, city: null })).toBe(
-      'Unknown location, OS, NO',
+      'Unknown location, OS, Norway',
     )
     expect(
       formatLocation({ ...sighting, city: null, state: null, country: null }),

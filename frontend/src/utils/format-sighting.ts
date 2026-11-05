@@ -1,4 +1,5 @@
 import type { UfoSighting } from '../types/ufo-sighting'
+import { countryNameFromCode } from './countries'
 
 export function formatDate(date: string | null) {
   if (!date) return 'Unknown date'
@@ -21,14 +22,27 @@ export function formatDuration(seconds: number | null) {
   return `${minutes} min ${remainingSeconds} sec`
 }
 
+/**
+ * Names a country code, e.g. "no" as "Norway". A code that is not an ISO
+ * country stays visible in uppercase instead of being hidden behind a
+ * guessed name, and a missing one says so.
+ */
+export function formatCountry(code: string | null) {
+  if (!code?.trim()) return 'Unknown country'
+  return countryNameFromCode(code.trim()) ?? code.trim().toUpperCase()
+}
+
 export function formatLocation(sighting: UfoSighting) {
-  const city = sighting.city ?? 'Unknown location'
-  const region = [sighting.state, sighting.country]
+  const { city, state, country } = sighting
+  if (!city && !state && !country) return 'Unknown location'
+
+  return [
+    city ?? 'Unknown location',
+    state?.toUpperCase(),
+    formatCountry(country),
+  ]
     .filter(Boolean)
     .join(', ')
-    .toUpperCase()
-
-  return region ? `${city}, ${region}` : city
 }
 
 export function formatShape(shape: string | null) {
