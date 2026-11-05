@@ -1,16 +1,57 @@
 import { useQuery } from '@apollo/client/react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
+import { formatCountry } from '../utils/format-sighting'
 import './SearchFilters.css'
 
-const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
+interface DateInputProps {
+  id: string
+  value: string
+  min?: string
+  max?: string
+  onCommit: (value: string) => void
+}
 
-function countryName(code: string) {
-  try {
-    return countryNames.of(code.toUpperCase()) ?? code
-  } catch {
-    return code
+/**
+ * A date field that tolerates typing. While the user types, the browser
+ * reports "" for an incomplete date and a valid date for a year like
+ * "0002". Feeding either back into a controlled input wipes or rewrites
+ * what is being typed, so the input is uncontrolled and only complete dates
+ * (four-digit year) or a real clear reach the URL state.
+ */
+function DateInput({ id, value, min, max, onCommit }: DateInputProps) {
+  const ref = useRef<HTMLInputElement>(null)
+
+  // Keeps the field in step with changes made elsewhere, such as removing
+  // the filter chip, without touching it while the user is mid-edit.
+  useEffect(() => {
+    const input = ref.current
+    if (input && input.value !== value && !input.validity.badInput) {
+      input.value = value
+    }
+  }, [value])
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    const { value: next, validity } = event.currentTarget
+    if (next === '') {
+      if (!validity.badInput) onCommit('')
+      return
+    }
+    if (Number(next.slice(0, 4)) >= 1000) onCommit(next)
   }
+
+  return (
+    <input
+      ref={ref}
+      id={id}
+      type="date"
+      defaultValue={value}
+      min={min}
+      max={max}
+      onChange={handleChange}
+    />
+  )
 }
 
 export interface SearchFiltersValue {
@@ -32,13 +73,16 @@ export default function SearchFilters({
   onClear,
 }: SearchFiltersProps) {
   const { data, loading, error, refetch } = useQuery(FILTER_OPTIONS_QUERY)
+  // Only small screens hide the fields behind the toggle (SearchFilters.css).
+  const [open, setOpen] = useState(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const shapes = [
     ...new Set([...(data?.shapes ?? []), filters.shape].filter(Boolean)),
   ]
   const countries = [
     ...new Set([...(data?.countries ?? []), filters.country].filter(Boolean)),
   ]
-    .map((code) => ({ code, name: countryName(code) }))
+    .map((code) => ({ code, name: formatCountry(code) }))
     .sort((left, right) => left.name.localeCompare(right.name, 'en'))
   const chips: { key: keyof SearchFiltersValue; label: string }[] = [
     {
@@ -47,7 +91,7 @@ export default function SearchFilters({
     },
     {
       key: 'country',
-      label: filters.country && `Country: ${countryName(filters.country)}`,
+      label: filters.country && `Country: ${formatCountry(filters.country)}`,
     },
     { key: 'from', label: filters.from && `From: ${filters.from}` },
     { key: 'to', label: filters.to && `To: ${filters.to}` },
@@ -55,22 +99,44 @@ export default function SearchFilters({
   const active = chips.filter((filter) => filter.label)
 
   // The removed chip, or the whole row of them, disappears, so focus moves
-  // to the filter's own field instead of being lost.
+  // to the filter's own field instead of being lost. While the fields are
+  // hidden on a small screen, it moves to the toggle that shows them.
+  // jsdom has no checkVisibility, and it shows every field anyway.
+  function focusField(key: keyof SearchFiltersValue) {
+    const field = document.getElementById(`filter-${key}`)
+    if (field && (field.checkVisibility?.() ?? true)) field.focus()
+    else toggleRef.current?.focus()
+  }
+
   function remove(key: keyof SearchFiltersValue) {
     onChange(key, '')
-    document.getElementById(`filter-${key}`)?.focus()
+    focusField(key)
   }
 
   function clear() {
     onClear()
-    document.getElementById('filter-shape')?.focus()
+    focusField('shape')
   }
 
   // The messages are outside the fieldset, so on wide screens the fields
   // can form one bar with the search and the messages go below it.
   return (
     <>
-      <fieldset className="search-filters" aria-busy={loading}>
+      <button
+        ref={toggleRef}
+        type="button"
+        className="search-filters__toggle"
+        aria-expanded={open}
+        aria-controls="filter-fields"
+        onClick={() => setOpen(!open)}
+      >
+        Filters
+      </button>
+      <fieldset
+        id="filter-fields"
+        className={`search-filters${open ? '' : ' search-filters--collapsed'}`}
+        aria-busy={loading}
+      >
         <legend>Filters</legend>
         <div className="search-bar search-filters__controls">
           <div className="search-bar__field">
@@ -105,22 +171,20 @@ export default function SearchFilters({
           </div>
           <div className="search-bar__field">
             <label htmlFor="filter-from">From</label>
-            <input
+            <DateInput
               id="filter-from"
-              type="date"
               value={filters.from}
               max={filters.to || undefined}
-              onChange={(event) => onChange('from', event.target.value)}
+              onCommit={(value) => onChange('from', value)}
             />
           </div>
           <div className="search-bar__field">
             <label htmlFor="filter-to">To</label>
-            <input
+            <DateInput
               id="filter-to"
-              type="date"
               value={filters.to}
               min={filters.from || undefined}
-              onChange={(event) => onChange('to', event.target.value)}
+              onCommit={(value) => onChange('to', value)}
             />
           </div>
         </div>

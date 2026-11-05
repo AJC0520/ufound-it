@@ -5,7 +5,13 @@ import {
 } from '@apollo/client/testing/react'
 import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client'
 import { GraphQLError } from 'graphql'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +47,23 @@ vi.mock('../components/LocationPicker', () => ({
 const reverseGeocode = vi.hoisted(() => vi.fn())
 vi.mock('../utils/reverse-geocode', () => ({ reverseGeocode }))
 
+// Answers like a place search for "Roswell", without a network.
+const searchPlaces = vi.hoisted(() => vi.fn())
+vi.mock('../utils/place-search', () => ({ searchPlaces }))
+
+const roswell = {
+  id: '1',
+  name: 'Roswell, Chaves County, New Mexico, United States',
+  position: [33.3943, -104.523] as [number, number],
+  place: { city: 'Roswell', state: 'NM', country: 'us' },
+}
+const roswellGeorgia = {
+  id: '2',
+  name: 'Roswell, Fulton County, Georgia, United States',
+  position: [34.0232, -84.3616] as [number, number],
+  place: { city: 'Roswell', state: 'GA', country: 'us' },
+}
+
 function fakeLookup([latitude]: [number, number]) {
   return Promise.resolve(
     latitude > 60
@@ -53,6 +76,8 @@ beforeEach(() => {
   localStorageAuthStorage.clear()
   reverseGeocode.mockReset()
   reverseGeocode.mockImplementation(fakeLookup)
+  searchPlaces.mockReset()
+  searchPlaces.mockResolvedValue([roswell, roswellGeorgia])
 })
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
@@ -112,11 +137,12 @@ function fillForm() {
 function fillFields() {
   const fields: [string, string][] = [
     ['Date and time *', input.datetime],
+    ['Shape *', input.shape],
+    // The unit defaults to minutes: 2 minutes are 120 seconds.
+    ['Duration *', '2'],
     ['City *', input.city],
     // The user types the name. The mocks expect `input.country`, "no".
     ['Country *', 'Norway'],
-    ['Shape *', input.shape],
-    ['Duration in seconds *', String(input.durationSeconds)],
     ['Latitude *', String(input.latitude)],
     ['Longitude *', String(input.longitude)],
     ['Description *', input.comments],
@@ -356,6 +382,206 @@ describe('SubmitSightingPage', () => {
     )
   })
 
+  it('rejects future dates before submitting', async () => {
+    renderPage([])
+    const field = screen.getByLabelText('Date and time *')
+
+    fireEvent.change(field, { target: { value: '2099-01-01T12:00' } })
+    fireEvent.blur(field)
+
+    expect(
+      await screen.findByText('The date and time cannot be in the future.'),
+    ).toBeInTheDocument()
+  })
+
+  it('converts the chosen unit to seconds', async () => {
+    renderPage([
+      {
+        request: {
+          query: CREATE_SIGHTING_MUTATION,
+          variables: { input: { ...input, durationSeconds: 5400 } },
+        },
+        result: {
+          data: { createSighting: { id: '9', __typename: 'Sighting' } },
+        },
+      },
+    ])
+    fillFields()
+    fireEvent.change(screen.getByLabelText('Duration *'), {
+      target: { value: '1.5' },
+    })
+    fireEvent.change(screen.getByLabelText('Unit'), {
+      target: { value: 'hours' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+    await screen.findByRole('heading', { name: 'Sighting submitted' })
+  })
+
+  describe('place search', () => {
+    function searchFor(query: string) {
+      const field = screen.getByRole('combobox', { name: 'Search for a place' })
+      fireEvent.change(field, { target: { value: query } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      return field
+    }
+
+    // The shape select has options too, so only look inside the results.
+    async function findResults() {
+      const list = await screen.findByRole('listbox')
+      return within(list).getAllByRole('option')
+    }
+
+    function statusTexts() {
+      return screen.getAllByRole('status').map((status) => status.textContent)
+    }
+
+    it('searches on Enter and announces the results', async () => {
+      renderPage([])
+      searchFor('Roswell')
+
+      expect(await findResults()).toHaveLength(2)
+      expect(searchPlaces).toHaveBeenCalledWith(
+        'Roswell',
+        expect.any(AbortSignal),
+      )
+      expect(statusTexts()).toContain('2 places found.')
+    })
+
+    it('does not search while typing, or submit the form on Enter', () => {
+      renderPage([])
+      const field = screen.getByRole('combobox', { name: 'Search for a place' })
+
+      fireEvent.change(field, { target: { value: 'Ros' } })
+      fireEvent.change(field, { target: { value: 'Roswell' } })
+
+      expect(searchPlaces).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('fills in the place with the arrow keys and Enter', async () => {
+      renderPage([])
+      const field = searchFor('Roswell')
+      const results = await findResults()
+
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      expect(field).toHaveAttribute('aria-activedescendant', results[1].id)
+      fireEvent.keyDown(field, { key: 'Enter' })
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('City *')).toHaveValue('Roswell'),
+      )
+      expect(screen.getByLabelText('Country *')).toHaveValue('United States')
+      expect(screen.getByLabelText('State')).toHaveValue('GA')
+      expect(screen.getByLabelText('Latitude *')).toHaveValue(34.0232)
+      expect(screen.getByLabelText('Longitude *')).toHaveValue(-84.3616)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(statusTexts()).toContain(`Location set to ${roswellGeorgia.name}.`)
+      // A found place has its address, so nothing is looked up.
+      expect(reverseGeocode).not.toHaveBeenCalled()
+    })
+
+    it('chooses a result by clicking it, and closes the list on Escape', async () => {
+      renderPage([])
+      const field = searchFor('Roswell')
+      fireEvent.click((await findResults())[0])
+      await waitFor(() =>
+        expect(screen.getByLabelText('State')).toHaveValue('NM'),
+      )
+
+      searchFor('Roswell')
+      await findResults()
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
+
+    it('says when nothing is found', async () => {
+      searchPlaces.mockResolvedValue([])
+      renderPage([])
+      searchFor('Xyzzy')
+
+      expect(
+        await screen.findByText(
+          'No places found. Try another name, or click the map.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('says when the search fails', async () => {
+      searchPlaces.mockRejectedValue(new Error('Nominatim answered 503'))
+      renderPage([])
+      searchFor('Roswell')
+
+      expect(
+        await screen.findByText(
+          "Couldn't search for places. Try again, or click the map.",
+        ),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('error summary', () => {
+    it('lists each invalid field with its error, as links to the fields', () => {
+      renderPage([])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      const summary = screen.getByRole('alert').parentElement as HTMLElement
+      const links = within(summary).getAllByRole('link')
+      expect(links.map((link) => link.textContent)).toEqual([
+        'Date and time: Enter when you saw the object.',
+        'Shape: Choose the closest shape.',
+        'Duration: Enter how long it lasted, at least 1 second.',
+        'City: Enter the city.',
+        'Country: Enter the country.',
+        'Latitude: Enter a latitude between -90 and 90.',
+        'Longitude: Enter a longitude between -180 and 180.',
+        'Description: Describe what you saw.',
+      ])
+    })
+
+    it('moves focus to the field when a link is followed', () => {
+      renderPage([])
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      fireEvent.click(
+        screen.getByRole('link', {
+          name: 'Description: Describe what you saw.',
+        }),
+      )
+
+      expect(screen.getByLabelText('Description *')).toHaveFocus()
+    })
+
+    it('drops a field from the list once it is fixed, and the list when empty', () => {
+      renderPage([])
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Oslo' },
+      })
+      expect(
+        screen.queryByRole('link', { name: 'City: Enter the city.' }),
+      ).not.toBeInTheDocument()
+
+      fillFields()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
+
+  it('rejects years before 1900 when leaving the field', async () => {
+    renderPage([])
+    const field = screen.getByLabelText('Date and time *')
+
+    fireEvent.change(field, { target: { value: '1850-01-01T12:00' } })
+    fireEvent.blur(field)
+
+    expect(
+      await screen.findByText('The year must be 1900 or later.'),
+    ).toBeInTheDocument()
+  })
+
   it('shows a general message when the request fails', async () => {
     renderPage([
       {
@@ -392,15 +618,18 @@ describe('SubmitSightingPage', () => {
       expect(operations).toEqual([])
     })
 
-    it('moves focus to the first invalid field after a failed submit', () => {
+    it('moves focus to the first invalid field after a failed submit', async () => {
       renderWithFakeDatabase()
+      await waitFor(() =>
+        expect(screen.getByLabelText('Shape *')).toBeEnabled(),
+      )
       fireEvent.change(screen.getByLabelText('Date and time *'), {
         target: { value: input.datetime },
       })
 
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
 
-      expect(screen.getByLabelText('City *')).toHaveFocus()
+      expect(screen.getByLabelText('Shape *')).toHaveFocus()
     })
 
     it('moves focus to the heading when the form is swapped for the confirmation and back', async () => {
@@ -571,7 +800,7 @@ describe('SubmitSightingPage', () => {
         expect(screen.getByText('13 results')).toBeInTheDocument(),
       )
       expect(
-        screen.getByRole('link', { name: 'trondheim, NO' }),
+        screen.getByRole('link', { name: 'trondheim, Norway' }),
       ).toBeInTheDocument()
     })
   })
@@ -585,14 +814,14 @@ describe('SubmitSightingPage', () => {
 
       pin('Trondheim')
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Looking up the place…',
-      )
+      expect(screen.getByText('Looking up the place…')).toBeInTheDocument()
       await waitFor(() =>
         expect(screen.getByLabelText('City *')).toHaveValue('Trondheim'),
       )
       expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(
+        screen.queryByText('Looking up the place…'),
+      ).not.toBeInTheDocument()
       expect(reverseGeocode).toHaveBeenCalledTimes(1)
     })
 
