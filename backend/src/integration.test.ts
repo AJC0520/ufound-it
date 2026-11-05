@@ -22,35 +22,38 @@ const testIfDb = hasDatabase ? test : test.skip
  * 5. Client sends key in Authorization header
  * 6. Server hashes the key and finds the user
  */
-testIfDb('E2E: Anonymous user flow - key generation and retrieval', async () => {
-  // Step 1 & 2: Create anonymous user
-  const { user: createdUser, key } = await createAnonymousUser()
+testIfDb(
+  'E2E: Anonymous user flow - key generation and retrieval',
+  async () => {
+    // Step 1 & 2: Create anonymous user
+    const { user: createdUser, key } = await createAnonymousUser()
 
-  // Verify user was created
-  assert.ok(createdUser.id > 0, 'User has a positive ID')
-  assert.ok(
-    createdUser.username.startsWith('anonymous_'),
-    'Username is anonymous',
-  )
-  assert.strictEqual(createdUser.email, null, 'Email is null')
+    // Verify user was created
+    assert.ok(createdUser.id > 0, 'User has a positive ID')
+    assert.ok(
+      createdUser.username.startsWith('anonymous_'),
+      'Username is anonymous',
+    )
+    assert.strictEqual(createdUser.email, null, 'Email is null')
 
-  // Step 3: Key is never in database (only hash)
-  // Step 4: Key was returned
-  assert.strictEqual(key.length, 64, 'Key is 64-char hex string')
+    // Step 3: Key is never in database (only hash)
+    // Step 4: Key was returned
+    assert.strictEqual(key.length, 64, 'Key is 64-char hex string')
 
-  // Step 5 & 6: Client sends key, server finds user
-  const keyHash = hashKey(key)
-  const foundUser = await findUserByKeyHash(keyHash)
+    // Step 5 & 6: Client sends key, server finds user
+    const keyHash = hashKey(key)
+    const foundUser = await findUserByKeyHash(keyHash)
 
-  // Verify found user matches created user
-  assert.ok(foundUser, 'User is found by key hash')
-  assert.strictEqual(foundUser.id, createdUser.id, 'User IDs match')
-  assert.strictEqual(
-    foundUser.username,
-    createdUser.username,
-    'Usernames match',
-  )
-})
+    // Verify found user matches created user
+    assert.ok(foundUser, 'User is found by key hash')
+    assert.strictEqual(foundUser.id, createdUser.id, 'User IDs match')
+    assert.strictEqual(
+      foundUser.username,
+      createdUser.username,
+      'Usernames match',
+    )
+  },
+)
 
 testIfDb('E2E: Different keys produce different hashes', async () => {
   const { user: user1, key: key1 } = await createAnonymousUser()
