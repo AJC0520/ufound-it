@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react'
 import { Link } from 'react-router'
+import ErrorSummary from '../components/ErrorSummary'
 import { FormField } from '../components/FormField'
 import { fieldProps } from '../utils/field-props'
 import LocationSection from '../components/LocationSection'
@@ -198,11 +199,7 @@ function SubmitSightingPage() {
             required
           />
         </FormField>
-        {form.hasErrors && (
-          <p className="submit-sighting__summary" role="alert">
-            Please correct the highlighted fields.
-          </p>
-        )}
+        <ErrorSummary errors={errors} />
         {form.saveFailed && (
           <p className="submit-sighting__summary" role="alert">
             Your sighting could not be saved. Check your connection and try

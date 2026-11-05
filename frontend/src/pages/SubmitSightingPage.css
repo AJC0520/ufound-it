@@ -117,6 +117,27 @@
   font-weight: 600;
 }
 
+.submit-sighting__error-summary {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  font-size: 0.9em;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+}
+
+.submit-sighting__error-summary ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.submit-sighting__error-summary a {
+  display: inline-block;
+  /* Keeps wrapped links far enough apart to tap (WCAG target size). */
+  padding-block: 4px;
+  color: var(--error);
+}
+
 /* Where did it happen? section */
 .submit-sighting__location {
   display: grid;

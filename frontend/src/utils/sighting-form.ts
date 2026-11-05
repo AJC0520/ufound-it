@@ -151,3 +151,19 @@ export function hasLocationError(errors: FormErrors): boolean {
     errors.longitude,
   )
 }
+
+/**
+ * The fields that can have an error, in page order, with the name the error
+ * summary shows for them. Each field's id is `sighting-${field}`.
+ */
+export const fieldLabels = [
+  ['datetime', 'Date and time'],
+  ['shape', 'Shape'],
+  ['duration', 'Duration'],
+  ['city', 'City'],
+  ['country', 'Country'],
+  ['state', 'State'],
+  ['latitude', 'Latitude'],
+  ['longitude', 'Longitude'],
+  ['comments', 'Description'],
+] as const satisfies readonly (readonly [keyof FormValues, string])[]

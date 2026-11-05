@@ -496,6 +496,55 @@ describe('SubmitSightingPage', () => {
     })
   })
 
+  describe('error summary', () => {
+    it('lists each invalid field with its error, as links to the fields', () => {
+      renderPage([])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      const summary = screen.getByRole('alert').parentElement as HTMLElement
+      const links = within(summary).getAllByRole('link')
+      expect(links.map((link) => link.textContent)).toEqual([
+        'Date and time: Enter when you saw the object.',
+        'Shape: Choose the closest shape.',
+        'Duration: Enter how long it lasted, at least 1 second.',
+        'City: Enter the city.',
+        'Country: Enter the country.',
+        'Latitude: Enter a latitude between -90 and 90.',
+        'Longitude: Enter a longitude between -180 and 180.',
+        'Description: Describe what you saw.',
+      ])
+    })
+
+    it('moves focus to the field when a link is followed', () => {
+      renderPage([])
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      fireEvent.click(
+        screen.getByRole('link', {
+          name: 'Description: Describe what you saw.',
+        }),
+      )
+
+      expect(screen.getByLabelText('Description *')).toHaveFocus()
+    })
+
+    it('drops a field from the list once it is fixed, and the list when empty', () => {
+      renderPage([])
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Oslo' },
+      })
+      expect(
+        screen.queryByRole('link', { name: 'City: Enter the city.' }),
+      ).not.toBeInTheDocument()
+
+      fillFields()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
+
   it('rejects years before 1900 when leaving the field', async () => {
     renderPage([])
     const field = screen.getByLabelText('Date and time *')

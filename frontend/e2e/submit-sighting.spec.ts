@@ -324,6 +324,23 @@ test('errors from the server show next to the right field', async ({
   ).toBeVisible()
 })
 
+test('the error summary links to each invalid field', async ({ page }) => {
+  const fields = form(page)
+  await fields.submit.click()
+
+  const summaryLinks = page.locator('.submit-sighting__error-summary a')
+  await expect(summaryLinks).toHaveCount(8)
+  await expect(summaryLinks.first()).toHaveText(
+    'Date and time: Enter when you saw the object.',
+  )
+  // Focus stays on the first invalid field, and Enter on a link moves it to
+  // that link's field.
+  await expect(fields.datetime).toBeFocused()
+  await page.getByRole('link', { name: /^Latitude:/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(fields.latitude).toBeFocused()
+})
+
 test('a future date is rejected before anything is sent', async ({ page }) => {
   const fields = form(page)
   await fields.datetime.fill('2099-01-01T12:00')

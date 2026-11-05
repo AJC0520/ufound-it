@@ -35,9 +35,6 @@ export function useSightingForm() {
     position: [number, number]
   } | null>(null)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
-  // Fixing a field sets its error to undefined but keeps the key, so check
-  // the values rather than counting keys.
-  const hasErrors = Object.values(errors).some(Boolean)
   // Only US sightings have a state. The imported data uses US state codes,
   // and other countries' regions don't fit that field.
   const isUnitedStates = countryCodeFromName(values.country) === 'us'
@@ -186,7 +183,6 @@ export function useSightingForm() {
     values,
     setValues,
     errors,
-    hasErrors,
     submittedId,
     saveFailed,
     saving: loading,
