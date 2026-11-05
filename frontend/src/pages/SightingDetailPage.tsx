@@ -1,6 +1,7 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
+import BackLink from '../components/BackLink'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useDocumentTitle } from '../hooks/use-document-title'
@@ -51,11 +52,7 @@ function SightingDetailPage() {
 
   useDocumentTitle(title)
 
-  const backLink = (
-    <Link className="sighting-detail__back" to={backTo}>
-      <span aria-hidden="true">← </span>Back to results
-    </Link>
-  )
+  const backLink = <BackLink to={backTo}>Back to results</BackLink>
 
   return (
     <>
