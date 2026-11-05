@@ -41,7 +41,7 @@ export function createAuthLink(storage: AuthStorage = localStorageAuthStorage) {
   return new ApolloLink((operation, forward) => {
     const key = storage.getKey()
     if (key) {
-      operation.setContext((_context: any) => ({
+      operation.setContext(() => ({
         headers: {
           authorization: `Bearer ${key}`,
         },
