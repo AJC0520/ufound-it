@@ -32,7 +32,7 @@ const pages: {
     path: './#/sightings/3',
     ready: (page) =>
       expect(
-        page.getByRole('heading', { level: 1, name: 'Oslo, NO' }),
+        page.getByRole('heading', { level: 1, name: 'Oslo, Norway' }),
       ).toBeVisible(),
   },
   {

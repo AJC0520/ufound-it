@@ -4,6 +4,12 @@ import ErrorSummary from '../components/ErrorSummary'
 import { FormField } from '../components/FormField'
 import { fieldProps } from '../utils/field-props'
 import LocationSection from '../components/LocationSection'
+import {
+  CREATE_SIGHTING_MUTATION,
+  type SightingFieldError,
+} from '../graphql/mutations'
+import BackLink from '../components/BackLink'
+import LocationPicker from '../components/LocationPicker'
 import { SHAPES_QUERY } from '../graphql/queries'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
@@ -43,9 +49,7 @@ function SubmitSightingPage() {
   if (form.submittedId) {
     return (
       <section className="submit-sighting">
-        <Link className="submit-sighting__back" to="/">
-          Back to sightings
-        </Link>
+        <BackLink to="/">Back to sightings</BackLink>
         <h1 ref={headingRef} tabIndex={-1}>
           Sighting submitted
         </h1>
@@ -67,9 +71,7 @@ function SubmitSightingPage() {
 
   return (
     <section className="submit-sighting">
-      <Link className="submit-sighting__back" to="/">
-        Back to sightings
-      </Link>
+      <BackLink to="/">Back to sightings</BackLink>
       <h1 ref={headingRef} tabIndex={-1}>
         Report a sighting
       </h1>

@@ -761,7 +761,7 @@ describe('SubmitSightingPage', () => {
         expect(screen.getByText('13 results')).toBeInTheDocument(),
       )
       expect(
-        screen.getByRole('link', { name: 'trondheim, NO' }),
+        screen.getByRole('link', { name: 'trondheim, Norway' }),
       ).toBeInTheDocument()
     })
   })
