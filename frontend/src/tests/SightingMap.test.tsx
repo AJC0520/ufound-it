@@ -87,7 +87,9 @@ describe('SightingMap', () => {
       'data-position',
       `${sighting.latitude},${sighting.longitude}`,
     )
-    expect(screen.getByText('San Marcos, TX, US')).toBeInTheDocument()
+    expect(
+      screen.getByText('San Marcos, TX, United States'),
+    ).toBeInTheDocument()
   })
 
   it('shows a placeholder instead of a map when coordinates are missing', () => {
@@ -126,7 +128,7 @@ describe('SightingMap', () => {
     expect(leafletContainer).toHaveAttribute('role', 'region')
     expect(leafletContainer).toHaveAttribute(
       'aria-label',
-      'Map showing San Marcos, TX, US',
+      'Map showing San Marcos, TX, United States',
     )
   })
 })

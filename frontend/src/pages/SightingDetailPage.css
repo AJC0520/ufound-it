@@ -15,38 +15,6 @@
   border: 0;
 }
 
-/* A link styled like the other secondary buttons (Load more, Clear
-   filters). */
-.sighting-detail__back {
-  justify-self: start;
-  padding: 7px 14px;
-  border-radius: 12px;
-  color: var(--accent-strong);
-  background: var(--accent-bg);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color 0.15s;
-
-  &:hover {
-    background: var(--accent-bg-strong);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  /* High-contrast modes drop the tint, so a border keeps the shape. */
-  @media (forced-colors: active) {
-    border: 1px solid LinkText;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
 .sighting-detail h1 {
   font-size: 40px;
   margin: 0 0 4px;
