@@ -2,6 +2,42 @@ import { gql, type TypedDocumentNode } from '@apollo/client'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { SIGHTING_FIELDS } from './queries'
 
+export interface User {
+  id: string
+  username: string
+  email: string | null
+  createdAt: string
+}
+
+/**
+ * Payload returned by createAnonymousUser mutation.
+ */
+export interface CreateAnonymousUserPayload {
+  user: User
+  key: string
+}
+
+/**
+ * Creates an anonymous user and returns a one-time key.
+ * The key should be saved to localStorage and sent with every request.
+ */
+export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<
+  { createAnonymousUser: CreateAnonymousUserPayload },
+  {}
+> = gql`
+  mutation CreateAnonymousUser {
+    createAnonymousUser {
+      user {
+        id
+        username
+        email
+        createdAt
+      }
+      key
+    }
+  }
+`
+
 /** Matches `CreateSightingInput` in backend/src/schema.ts. */
 export interface CreateSightingInput {
   /** Local time without timezone, as a datetime-local input gives it. */
