@@ -49,7 +49,10 @@
   repeat a query. So positions are rounded to 3 decimals (about 100 m) and
   cached for the visit, and pinning the same spot again sends nothing. A new
   pin cancels an unfinished lookup, requests are at least 1 s apart, and typed
-  coordinates send nothing.
+  coordinates send nothing. The place search on the same page follows the
+  same policy: it searches only when the user presses Enter or the button,
+  never while typing, shares the one request per second with the pin lookups
+  and caches answers for the visit, ignoring case and extra spaces.
 - **CI does each thing once.** Every CI run uses CPU and network on the VM,
   so it skips work that was already done:
   - A pull request run is cancelled when a newer commit replaces it.

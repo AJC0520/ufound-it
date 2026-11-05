@@ -20,3 +20,27 @@ export async function mockGeocoding(page: Page, address: NominatimAddress) {
 
   return lookups
 }
+
+/** A match of the place search, as Nominatim answers it. */
+export interface MockSearchResult {
+  place_id: number
+  display_name: string
+  lat: string
+  lon: string
+  address: NominatimAddress
+}
+
+/**
+ * Answers the submit form's place search with `results` for any query.
+ * Returns the queries that were sent.
+ */
+export async function mockPlaceSearch(page: Page, results: MockSearchResult[]) {
+  const queries: string[] = []
+
+  await page.route('**/nominatim.openstreetmap.org/search?**', (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get('q') ?? '')
+    return route.fulfill({ json: results })
+  })
+
+  return queries
+}

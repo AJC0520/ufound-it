@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
-import { mockGeocoding } from './mock-geocoding'
+import { mockGeocoding, mockPlaceSearch } from './mock-geocoding'
 import { answerOnce, mockGraphql } from './mock-graphql'
 
 // Fields by their labels, as a keyboard or screen reader user finds them.
@@ -11,7 +11,8 @@ function form(page: Page) {
     country: page.getByLabel('Country'),
     state: page.getByLabel('State'),
     shape: page.getByLabel('Shape'),
-    duration: page.getByLabel('Duration in seconds'),
+    duration: page.getByLabel(/^Duration/),
+    durationUnit: page.getByLabel('Unit'),
     latitude: page.getByLabel('Latitude'),
     longitude: page.getByLabel('Longitude'),
     description: page.getByLabel('Description'),
@@ -70,6 +71,17 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   await page.keyboard.type('1045AM')
   await expect(fields.datetime).toHaveValue('2003-03-03T10:45')
 
+  // A closed select picks the option that starts with what is typed.
+  await tabTo(page, fields.shape)
+  await page.keyboard.type('sphere')
+  await expect(fields.shape).toHaveValue('sphere')
+
+  await tabTo(page, fields.duration)
+  await page.keyboard.type('90')
+  // The unit select comes next. A closed select picks by typed prefix.
+  await tabTo(page, fields.durationUnit)
+  await page.keyboard.type('sec')
+
   await tabTo(page, fields.city)
   await page.keyboard.type('Trondheim')
 
@@ -82,13 +94,6 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   // Only the US has states.
   await expect(fields.state).toBeHidden()
 
-  // A closed select picks the option that starts with what is typed.
-  await tabTo(page, fields.shape)
-  await page.keyboard.type('sphere')
-  await expect(fields.shape).toHaveValue('sphere')
-
-  await tabTo(page, fields.duration)
-  await page.keyboard.type('90')
   await tabTo(page, fields.latitude)
   await page.keyboard.type('63.4305')
   await tabTo(page, fields.longitude)
@@ -162,6 +167,65 @@ test('pinning a location fills in the city, state and country', async ({
   )
 })
 
+test('a place can be found and set with the keyboard alone', async ({
+  page,
+}) => {
+  const queries = await mockPlaceSearch(page, [
+    {
+      place_id: 1,
+      display_name: 'Roswell, Chaves County, New Mexico, United States',
+      lat: '33.3943',
+      lon: '-104.5230',
+      address: {
+        town: 'Roswell',
+        'ISO3166-2-lvl4': 'US-NM',
+        country_code: 'us',
+      },
+    },
+    {
+      place_id: 2,
+      display_name: 'Roswell, Fulton County, Georgia, United States',
+      lat: '34.0232',
+      lon: '-84.3616',
+      address: {
+        city: 'Roswell',
+        'ISO3166-2-lvl4': 'US-GA',
+        country_code: 'us',
+      },
+    },
+  ])
+  const fields = form(page)
+  const search = page.getByRole('combobox', { name: 'Search for a place' })
+  // The shape select has options too, so only look inside the results.
+  const results = page.getByRole('listbox').getByRole('option')
+
+  await tabTo(page, search)
+  await page.keyboard.type('Roswell')
+  await page.keyboard.press('Enter')
+
+  await expect(results).toHaveCount(2)
+  await expect(
+    page.getByRole('status').filter({ hasText: '2 places found' }),
+  ).toBeVisible()
+  expect(queries).toEqual(['roswell'])
+
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+
+  await expect(fields.city).toHaveValue('Roswell')
+  await expect(fields.country).toHaveValue('United States')
+  await expect(fields.state).toHaveValue('NM')
+  await expect(fields.latitude).toHaveValue('33.394300')
+  await expect(fields.longitude).toHaveValue('-104.523000')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Location set' }),
+  ).toBeVisible()
+  // The marker is on the map, and Enter did not submit the form.
+  await expect(page.getByAltText('Selected location')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('empty required fields show errors next to each field', async ({
   page,
 }) => {
@@ -181,10 +245,10 @@ test('empty required fields show errors next to each field', async ({
   // "next to" the field for screen reader users.
   const expectedErrors: [Locator, string][] = [
     [fields.datetime, 'Enter when you saw the object.'],
+    [fields.shape, 'Choose the closest shape.'],
+    [fields.duration, 'Enter how long it lasted, at least 1 second.'],
     [fields.city, 'Enter the city.'],
     [fields.country, 'Enter the country.'],
-    [fields.shape, 'Choose the closest shape.'],
-    [fields.duration, 'Enter a whole number of seconds, at least 1.'],
     [fields.latitude, 'Enter a latitude between -90 and 90.'],
     [fields.longitude, 'Enter a longitude between -180 and 180.'],
     [fields.description, 'Describe what you saw.'],
@@ -206,8 +270,7 @@ test('empty required fields show errors next to each field', async ({
 test('errors from the server show next to the right field', async ({
   page,
 }) => {
-  // Only the server checks that the date is not in the future, and it
-  // answers with BAD_USER_INPUT and a list of field errors.
+  // The server has the final say on every rule, and it answers with BAD_USER_INPUT and a list of field errors.
   await answerOnce(page, 'CreateSighting', {
     json: {
       data: null,
@@ -219,7 +282,7 @@ test('errors from the server show next to the right field', async ({
             fieldErrors: [
               {
                 field: 'datetime',
-                message: 'datetime cannot be in the future.',
+                message: 'datetime is not a valid date and time.',
               },
             ],
           },
@@ -229,7 +292,7 @@ test('errors from the server show next to the right field', async ({
   })
   const fields = form(page)
 
-  await fields.datetime.fill('2099-01-01T12:00')
+  await fields.datetime.fill('2003-03-03T12:00')
   await fields.city.fill('Bergen')
   await fields.country.fill('Norway')
   await fields.shape.selectOption('light')
@@ -244,7 +307,7 @@ test('errors from the server show next to the right field', async ({
   )
   await expect(fields.datetime).toHaveAttribute('aria-invalid', 'true')
   await expect(fields.datetime).toHaveAccessibleDescription(
-    'datetime cannot be in the future.',
+    'datetime is not a valid date and time.',
   )
   // Only the field the server named is marked.
   await expect(fields.city).toHaveAttribute('aria-invalid', 'false')
@@ -259,4 +322,43 @@ test('errors from the server show next to the right field', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
   ).toBeVisible()
+})
+
+test('the error summary links to each invalid field', async ({ page }) => {
+  const fields = form(page)
+  await fields.submit.click()
+
+  const summaryLinks = page.locator('.submit-sighting__error-summary a')
+  await expect(summaryLinks).toHaveCount(8)
+  await expect(summaryLinks.first()).toHaveText(
+    'Date and time: Enter when you saw the object.',
+  )
+  // Focus stays on the first invalid field, and Enter on a link moves it to
+  // that link's field.
+  await expect(fields.datetime).toBeFocused()
+  await page.getByRole('link', { name: /^Latitude:/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(fields.latitude).toBeFocused()
+})
+
+test('a future date is rejected before anything is sent', async ({ page }) => {
+  const fields = form(page)
+  await fields.datetime.fill('2099-01-01T12:00')
+  await fields.city.focus()
+
+  await expect(fields.datetime).toHaveAccessibleDescription(
+    'The date and time cannot be in the future.',
+  )
+})
+
+test('a year before 1900 is rejected when leaving the field', async ({
+  page,
+}) => {
+  const fields = form(page)
+  await fields.datetime.fill('1850-01-01T12:00')
+  await fields.city.focus()
+
+  await expect(fields.datetime).toHaveAccessibleDescription(
+    'The year must be 1900 or later.',
+  )
 })
