@@ -1,4 +1,3 @@
-import L from 'leaflet'
 import {
   MapContainer,
   Marker,
@@ -7,22 +6,10 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import { useEffect } from 'react'
+import { markerIcon } from '../utils/marker-icon'
 import 'leaflet/dist/leaflet.css'
 import MapLabel from './MapLabel'
 import './LocationPicker.css'
-
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-
-const marker = L.icon({
-  iconUrl: markerIcon,
-  iconRetinaUrl: markerIconRetina,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  shadowSize: [41, 41],
-})
 
 interface LocationPickerProps {
   position: [number, number] | null
@@ -78,7 +65,7 @@ function LocationPicker({
         {position && (
           <Marker
             position={position}
-            icon={marker}
+            icon={markerIcon}
             alt="Selected location"
             keyboard={false}
           />
