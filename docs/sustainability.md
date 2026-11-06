@@ -5,10 +5,10 @@
 - **Debounced search.** A search is sent 300 ms after the last keystroke, so
   typing "bright light" (12 keystrokes) sends one request instead of 12. Each
   request costs a database query and a response the user never sees.
-- **Search, filter and sort in the database.** The server sends 20 sightings
+- **Search, filter and sort in the database.** The server sends 10 sightings
   per page, not the whole dataset (about 15 MB as CSV). The browser only
   downloads what it shows: the first page and the filter lists are 11 kB.
-- **Paging with cursors.** "Load more" asks for the 20 sightings after the
+- **Paging with cursors.** "Load more" asks for the 10 sightings after the
   last one shown. With page numbers (`OFFSET`), MySQL reads and throws away
   every earlier row, so each page costs more than the one before. With a
   cursor, a later page costs the same as the first (for the date sorts).
@@ -113,7 +113,9 @@ deployed site before this change, and still describe it. Because they can't be
 repeated until the new version is deployed, the change was measured separately
 on a local build, with the same method for both versions: Chromium, a 1280 × 800
 window, an empty cache, the real OpenStreetMap tiles, and the 20 newest
-sightings in the dataset (with their real positions) as one page of results.
+sightings in the dataset (with their real positions) as one list of results,
+which is two pages of 10. The pictures load by row, so the size of a page does
+not change the tile numbers.
 
 | Result list, desktop                  | One Leaflet map per row | One small picture per row |
 | ------------------------------------- | ----------------------- | ------------------------- |

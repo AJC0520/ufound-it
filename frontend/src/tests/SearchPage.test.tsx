@@ -180,7 +180,7 @@ describe('SearchPage', () => {
     expect(requests[0]).toEqual({
       search: 'london',
       sort: 'CITY_ASC',
-      first: 20,
+      first: 10,
       filter: {
         shape: 'disk',
         country: 'gb',
@@ -241,7 +241,7 @@ describe('SearchPage', () => {
       expect(requests.at(-1)).toEqual({
         search: 'oslo',
         sort: 'CITY_ASC',
-        first: 20,
+        first: 10,
       }),
     )
     expect(screen.getByLabelText('Current URL')).toHaveTextContent(
@@ -308,7 +308,7 @@ describe('SearchPage', () => {
     await screen.findByText('6 results')
     expect(requests.at(-1)).toEqual({
       sort: 'DATE_ASC',
-      first: 20,
+      first: 10,
       filter: { country: 'us' },
       after: '5',
     })
@@ -357,7 +357,7 @@ describe('SearchPage', () => {
     expect(
       await screen.findByRole('link', { name: 'Oslo, Norway' }),
     ).toBeInTheDocument()
-    expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 20 }])
+    expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 10 }])
   })
 
   it('names the search in the page title', () => {
@@ -388,7 +388,7 @@ describe('SearchPage', () => {
     expect(requests[1]).toEqual({
       search: 'phoenix',
       sort: 'DATE_DESC',
-      first: 20,
+      first: 10,
     })
   })
 
@@ -413,7 +413,7 @@ describe('SearchPage', () => {
     })
 
     await waitFor(() => expect(requests).toHaveLength(2))
-    expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 20 })
+    expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 10 })
   })
 
   it('shows an error when the backend fails and loads again on retry', async () => {
@@ -444,7 +444,7 @@ describe('SearchPage', () => {
       await screen.findByText('Showing 10 of 12 results'),
     ).toBeInTheDocument()
     expect(resultLinks()).toHaveLength(10)
-    expect(requests[1]).toEqual({ sort: 'DATE_DESC', first: 20, after: '5' })
+    expect(requests[1]).toEqual({ sort: 'DATE_DESC', first: 10, after: '5' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
     expect(await screen.findByText('12 results')).toBeInTheDocument()

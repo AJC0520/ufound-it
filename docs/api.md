@@ -43,7 +43,7 @@ came from (the server rejects others with `BAD_USER_INPUT`).
 An exact count takes longer the more sightings
 match, however the page itself is found. So `totalCount` stops at 10,000,
 `totalCountCapped` tells the client there are more, and the list says
-"Showing 20 of 10,000+ results". Nobody pages through 10,000 sightings, and it keeps the count fast
+"Showing 10 of 10,000+ results". Nobody pages through 10,000 sightings, and it keeps the count fast
 for any size of dataset.
 
 ## Search uses the indexes

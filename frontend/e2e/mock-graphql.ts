@@ -15,7 +15,8 @@ const sightingNodes = mockSightings.map((sighting) => ({
 }))
 
 /**
- * The app asks for 20 sightings per page, more than there are fixtures.
+ * The app asks for 10 sightings per page, which is nearly as many as there
+ * are fixtures.
  * Smaller pages make "Load more" show up, as it does with the real data,
  * even after a search and a filter leave only a few matches.
  */
