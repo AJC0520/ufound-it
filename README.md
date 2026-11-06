@@ -328,7 +328,7 @@ mouse or touch, so keyboard users type the latitude and longitude instead.
 The app only downloads and computes what the user sees:
 
 - **Less data over the network.** Search, filters, sort and paging run on the
-  server, 20 sightings at a time. Search waits until the user stops typing.
+  server, 10 sightings at a time. Search waits until the user stops typing.
   Text files are gzipped, and Apollo Client and the browser cache what has
   been loaded.
 - **Less to download.** The detail and submit pages and Leaflet load only when

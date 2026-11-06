@@ -15,7 +15,8 @@ const sightingNodes = mockSightings.map((sighting) => ({
 }))
 
 /**
- * The app asks for 20 sightings per page, more than there are fixtures.
+ * The app asks for 10 sightings per page, which is nearly as many as there
+ * are fixtures.
  * Smaller pages make "Load more" show up, as it does with the real data,
  * even after a search and a filter leave only a few matches.
  */
@@ -100,7 +101,9 @@ export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
 
-  await page.route('**/tile.openstreetmap.org/**', (route) => route.abort())
+  // A pattern for the host, since Leaflet's tiles come from a.tile, b.tile and
+  // c.tile.openstreetmap.org, and the list thumbnails from tile.openstreetmap.org.
+  await page.route(/tile\.openstreetmap\.org/, (route) => route.abort())
 
   await page.route('**/project2/graphql', async (route) => {
     const { operationName, variables } = route.request().postDataJSON() as {

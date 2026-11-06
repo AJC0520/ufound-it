@@ -50,7 +50,7 @@ describe('useSightingSearch filters', () => {
     expect(requests[0]).toEqual({
       search: 'light',
       sort: 'CITY_ASC',
-      first: 20,
+      first: 10,
       filter: {
         shape: 'disk',
         country: 'no',
