@@ -18,6 +18,11 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   can show each message next to its field.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
+- `onThisDay(month, day)` returns how many sightings there have been on a date
+  in any year, and the oldest three with a description. The date comes from the
+  client, since today depends on where the user is. Answers are kept for an
+  hour for each date, since finding a day of the year reads every date, and are
+  dropped when a sighting is added.
 - `health` returns "ok" when the server is up. It does not touch the
   database, and the deploy check calls it first.
 

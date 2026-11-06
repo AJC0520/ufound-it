@@ -1,39 +1,76 @@
-/* The box the aliens run out of, so it clips them at its edges. The extra
-   space above the heading leaves room for the alien's head. */
+/* The hero of the home page. It is also the box the aliens run out of, so it
+   clips them at its edges. The space above the heading leaves room for the
+   alien's head, which grows with the heading, since the aliens are sized in
+   em. The glow is a plain gradient, so there is no picture to download, and
+   it takes its color from the theme. */
 .splash {
   position: relative;
+  box-sizing: border-box;
   display: grid;
-  gap: 12px;
-  margin-bottom: 24px;
-  padding: 28px 32px 24px;
+  align-content: space-between;
+  gap: 40px;
+  margin-bottom: 32px;
+  padding: 72px 56px 40px;
+  min-height: min(460px, 58vh);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--code-bg);
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      90% 120% at 100% 0%,
+      var(--accent-bg-strong),
+      transparent 65%
+    ),
+    var(--code-bg);
+}
+
+.splash__intro {
+  display: grid;
+  gap: 16px;
+  align-content: start;
 }
 
 .splash h1 {
   margin: 0;
   color: var(--text-h);
   font-family: var(--logo-font);
-  font-size: 2.4rem;
+  font-size: clamp(2.6rem, 5.4vw, 4.6rem);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
 
-.splash p {
+.splash__intro p {
   margin: 0;
+  max-width: 38ch;
+  font-size: 1.2rem;
 }
 
-/* The question mark, which the alien stands next to. Everything about the aliens is
-   in em, so it follows the size of the heading. */
+/* Read by screen readers only, while the scene plays. */
+.splash__intro .splash__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The question mark, which the alien stands next to. Everything about the
+   aliens is in em, so it follows the size of the heading. */
 .splash__anchor {
   position: relative;
   display: inline-block;
 }
 
-.splash__alien {
+/* A box of its own, so it can rock on its foot when it is let go of or hit. */
+.splash__mark {
+  display: inline-block;
+  transform-origin: 50% 80%;
+}
+
+.alien {
   display: block;
   width: 100%;
   height: auto;
@@ -56,45 +93,96 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.splash__leaner .splash__alien {
-  transform-origin: 50% 100%;
-  transform: rotate(-8deg);
+/* In front of the stage, which is over the whole hero, for as long as the
+   scene plays. */
+.splash[data-playing] .splash__leaner {
+  z-index: 3;
 }
 
 span.splash__leaner {
   cursor: default;
 }
 
-/* Straightens up a little when it can be poked, as if it wanted attention. */
-button.splash__leaner .splash__alien {
-  transition: transform 0.2s;
+.splash__leaner .alien {
+  transform-origin: 50% 100%;
+  animation: splash-appear 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s backwards;
 }
 
-button.splash__leaner:hover .splash__alien {
-  transform: rotate(-3deg);
+@keyframes splash-appear {
+  from {
+    opacity: 0;
+    transform: translateX(-0.3em) scale(0.6);
+  }
 }
 
-/* The arm on the hip lifts and waves while the alien is hovered or has
-   keyboard focus. Two groups, so the lift (a transition) and the wave (an
-   animation) don't fight over the same transform. Both turn around the
-   shoulder, which is given in the drawing's own units. */
-.splash__raise,
-.splash__wave {
-  transform-box: view-box;
+/* The parts of an alien turn around where they join the body, given in the
+   drawing's own units, where the feet are at (0, 0). */
+.alien__body {
+  transform-origin: 0 0;
+}
+
+.alien__spin {
+  transform-origin: 0 -50px;
+}
+
+.alien__head {
+  transform-origin: 0 -46px;
+}
+
+.alien__antenna {
+  transform-origin: 0 -80px;
+}
+
+.alien__blink {
+  transform-origin: 0 -64px;
+}
+
+.alien__leg--a {
+  transform-origin: -6px -24px;
+}
+
+.alien__leg--b {
+  transform-origin: 6px -24px;
+}
+
+.alien__arm--a {
+  transform-origin: -12px -42px;
+}
+
+.alien__arm--b,
+.alien__wave {
   transform-origin: 12px -42px;
 }
 
-.splash__raise {
+/* At rest: tipped towards the question mark, with one hand on it. */
+.splash__leaner .alien__body {
+  transform: rotate(-8deg);
+  transition: transform 0.2s;
+}
+
+.splash__leaner .alien__arm--a {
+  transform: rotate(85deg);
+}
+
+/* Straightens up a little when it can be poked, as if it wanted attention. */
+.splash:not([data-playing]) button.splash__leaner:hover .alien__body {
+  transform: rotate(-3deg);
+}
+
+/* The free arm lifts and waves while the alien is hovered or has keyboard
+   focus. Two groups, so the lift (a transition) and the wave (an animation)
+   don't fight over the same transform. */
+.splash__leaner .alien__arm--b {
   transition: transform 0.25s ease-out;
 }
 
-button.splash__leaner[aria-disabled='false']:hover .splash__raise,
-button.splash__leaner[aria-disabled='false']:focus-visible .splash__raise {
+.splash:not([data-playing]) button.splash__leaner:hover .alien__arm--b,
+.splash:not([data-playing]) button.splash__leaner:focus-visible .alien__arm--b {
   transform: rotate(-112deg);
 }
 
-button.splash__leaner[aria-disabled='false']:hover .splash__wave,
-button.splash__leaner[aria-disabled='false']:focus-visible .splash__wave {
+.splash:not([data-playing]) button.splash__leaner:hover .alien__wave,
+.splash:not([data-playing]) button.splash__leaner:focus-visible .alien__wave {
   animation: splash-wave 0.4s ease-in-out 0.25s infinite alternate;
 }
 
@@ -113,177 +201,115 @@ button.splash__leaner[aria-disabled='false']:focus-visible .splash__wave {
   outline-offset: 2px;
 }
 
-button.splash__leaner[aria-disabled='true'] {
-  cursor: default;
-}
-
-/* Steps out when the page opens and again after the chase. While the
-   aliens are running or away it stays hidden. */
-.splash[data-phase='peek'] .splash__leaner .splash__alien {
-  animation: splash-appear 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s backwards;
-}
-
-.splash:not([data-phase='peek']) .splash__leaner .splash__alien {
-  visibility: hidden;
-}
-
-@keyframes splash-appear {
-  from {
-    opacity: 0;
-    transform: translateX(-0.3em) scale(0.6) rotate(-8deg);
-  }
-}
-
-.splash__runner {
-  position: absolute;
-  z-index: 1;
-  left: 100%;
-  bottom: 0.26em;
-  width: 0.72em;
-  margin-left: 0.01em;
-  pointer-events: none;
-  transform-origin: 50% 100%;
-  animation: splash-flee 3.2s linear both;
-}
-
-/* The purple one starts a moment later, so it is always behind. */
-.splash__runner--purple {
-  animation-delay: 0.5s;
-}
-
-/* They step out where the alien was standing, then the green one runs off
-   to the right past the edge of the box, with the purple one behind it.
-   100vw is further than the box is wide, so they always leave it. */
-@keyframes splash-flee {
-  0% {
-    transform: scale(0.6);
-    opacity: 0;
-    animation-timing-function: ease-out;
-  }
-
-  8% {
-    transform: scale(1);
-    opacity: 1;
-  }
-
-  12% {
-    transform: translate(0, 0);
-    animation-timing-function: ease-in;
-  }
-
-  100% {
-    transform: translate(100vw, 0);
-  }
-}
-
-/* Legs and arms swing while they run. */
-.splash__runner .splash__leg,
-.splash__runner .splash__arm {
-  transform-box: fill-box;
-  transform-origin: top center;
-  animation: splash-swing 0.26s ease-in-out infinite alternate;
-}
-
-.splash__runner .splash__leg--b,
-.splash__runner .splash__arm--a {
-  animation-direction: alternate-reverse;
-}
-
-/* The chaser holds its arms up. */
-.splash__runner--purple .splash__arm {
-  animation: none;
-  transform: rotate(150deg);
-}
-
-.splash__runner--purple .splash__arm--a {
-  transform: rotate(-150deg);
-}
-
-@keyframes splash-swing {
-  from {
-    transform: rotate(-28deg);
-  }
-
-  to {
-    transform: rotate(28deg);
-  }
-}
-
-.splash__skin {
+.alien__skin {
   fill: var(--skin);
 }
 
-.splash__limb {
+.alien__limb {
   fill: none;
   stroke: var(--skin);
   stroke-width: 5;
   stroke-linecap: round;
 }
 
-.splash__alien--green {
+.alien--green {
   --skin: var(--accent);
 }
 
-.splash__alien--purple {
+.alien--purple {
   --skin: light-dark(#6d5bd0, #b9a7ff);
 }
 
-.splash__eye {
+.alien__eye {
   fill: #0e1430;
 }
 
-.splash__glint {
+.alien__glint {
   fill: #fff;
 }
 
-.splash__mouth {
+.alien__mouth {
   fill: none;
   stroke: #0e1430;
   stroke-width: 2.4;
   stroke-linecap: round;
 }
 
+/* Only there during the scene. */
+.alien__gasp {
+  opacity: 0;
+  fill: #0e1430;
+}
+
+.alien__sweat {
+  opacity: 0;
+  fill: #7cc4ff;
+}
+
+.alien__bang {
+  opacity: 0;
+  fill: var(--error);
+  font-size: 34px;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.alien__dizzy {
+  opacity: 0;
+  fill: #f5c542;
+}
+
 /* High-contrast modes can drop fills, so the system colors keep the aliens
    visible. */
 @media (forced-colors: active) {
-  .splash__skin {
+  .alien__skin {
     fill: CanvasText;
   }
 
-  .splash__limb {
+  .alien__limb {
     stroke: CanvasText;
   }
 
-  .splash__eye {
+  .alien__eye {
     fill: Canvas;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .splash__leaner .splash__alien,
-  .splash__wave,
-  .splash__runner {
+  .splash__leaner .alien,
+  .alien__wave {
     animation: none;
   }
 
-  .splash__raise {
+  .splash__leaner .alien__body,
+  .splash__leaner .alien__arm--b {
     transition: none;
   }
 }
 
+/* On a tablet the hero is a little less tall. */
+@media (max-width: 1024px) {
+  .splash {
+    padding: 56px 32px 32px;
+    min-height: 0;
+  }
+}
+
 /* On phones the results must stay in the first screen, so the box shrinks
-   to the heading, and the sentence, which the page says anyway, goes. */
+   to the heading, and the sentence and "On this day", which can wait, go. */
 @media (max-width: 760px) {
   .splash {
+    gap: 0;
     margin-bottom: 12px;
     padding: 16px 16px 10px;
+    border-radius: 16px;
   }
 
   .splash h1 {
     font-size: 1.5rem;
   }
 
-  .splash p {
+  .splash__intro p {
     display: none;
   }
 }
