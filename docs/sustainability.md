@@ -70,6 +70,17 @@
   same policy: it searches only when the user presses Enter or the button,
   never while typing, shares the one request per second with the pin lookups
   and caches answers for the visit, ignoring case and extra spaces.
+- **No third-party requests for the font.** The wordmark's font (Bricolage
+  Grotesque ExtraBold) used to come from Google Fonts: two requests to two
+  other domains, each needing its own connection (about 65 ms each in a test
+  from here), 22,392 bytes in all, and Google learned about every visit. The
+  app now serves it itself, cut down to basic Latin: one request to our own
+  origin and 12,644 bytes, 44 % less. The file is preloaded, so the wordmark
+  doesn't wait for the stylesheet first, and `font-display: swap` shows the
+  text in the system font until it arrives. The font is licensed under the
+  SIL Open Font License 1.1, which allows this. The license text is in
+  `frontend/src/assets/fonts/OFL.txt`, and an e2e test fails if any page
+  requests Google Fonts again.
 - **CI does each thing once.** Every CI run uses CPU and network on the VM,
   so it skips work that was already done:
   - A pull request run is cancelled when a newer commit replaces it.
@@ -174,8 +185,3 @@ on slow 4G.
   who only open a detail page.
 - Apache sends no `Cache-Control` header, so how long files are reused is up
   to the browser.
-- The logo font (Bricolage Grotesque) is loaded from Google Fonts, which adds
-  requests to a third party on the first visit. Hosting the font file
-  ourselves would avoid it. The measurements above are from before the font
-  was added in the redesign
-  ([#138](https://github.com/AJC0520/ufound-it/pull/138)).

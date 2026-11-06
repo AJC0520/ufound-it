@@ -3,6 +3,19 @@
  * follows `color-scheme`: the system setting by default, or the choice
  * from the toggle in the header, which sets data-theme on <html>.
  */
+/*
+ * Bricolage Grotesque ExtraBold, for the wordmark and the home page heading.
+ * The font is
+ * licensed under the SIL Open Font License 1.1.
+ */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/bricolage-grotesque-800.woff2') format('woff2');
+}
+
 :root {
   /* The logo's colors. Light mode uses a pale blue taken from the saucer,
      dark mode the logo's night background. */
@@ -33,7 +46,7 @@
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  /* Only loaded in weight 800, for the wordmark. */
+  /* Only has weight 800, for the wordmark. See @font-face above. */
   --logo-font: 'Bricolage Grotesque', system-ui, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
