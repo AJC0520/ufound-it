@@ -33,61 +33,19 @@
 }
 
 .sighting-list__item {
-  align-items: stretch;
+  align-items: flex-start;
   border-bottom: 1px solid var(--border);
-  display: grid;
+  display: flex;
   gap: 24px;
-  grid-template-columns: 240px minmax(0, 1fr);
   padding: 24px 0;
-  /* Anchors the heading link's overlay and keeps its z-index (needed to
-     sit above Leaflet's panes) from leaking outside the item. */
+  /* Anchors the heading link's overlay and keeps its z-index from leaking
+     outside the item. */
   position: relative;
   isolation: isolate;
 }
 
-.sighting-list__item .sighting-map,
-.sighting-list__item .sighting-map .leaflet-container {
-  min-height: 180px;
-}
-
-.sighting-list__item .sighting-map {
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-}
-
-/* The tiles cover a border on the map itself, so the edge is drawn on
-   top of them. Leaflet's panes use z-index up to 400 and its controls
-   1000. It turns green while the sighting is hovered. */
-.sighting-list__item .sighting-map::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 500;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--border);
-  pointer-events: none;
-  transition: box-shadow 0.15s;
-}
-
-.sighting-list__item:hover .sighting-map::after {
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.sighting-list__item .leaflet-control-attribution {
-  border-top-left-radius: 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sighting-list__item .sighting-map::after {
-    transition: none;
-  }
-}
-
-.sighting-list__map-placeholder {
-  background: var(--code-bg);
-}
-
 .sighting-list__content {
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -117,12 +75,12 @@
 
   /* Stretches the link over the whole item so clicking the map or text
      opens the sighting, while it stays a single link for keyboard and
-     screen reader users. Leaflet's controls use z-index 1000. */
+     screen reader users. */
   &::after {
     content: '';
     position: absolute;
     inset: 0;
-    z-index: 1001;
+    z-index: 1;
   }
 
   &:hover {
@@ -245,26 +203,22 @@
 
   .sighting-list__item {
     gap: 16px;
-    grid-template-columns: 140px minmax(0, 1fr);
     padding: 16px 0;
-  }
-
-  .sighting-list__item .sighting-map,
-  .sighting-list__item .sighting-map .leaflet-container {
-    min-height: 140px;
   }
 }
 
-/* A full-width map would fill most of a phone screen per result, so the
-   list shows only the text and the detail page shows the map. A hidden
-   placeholder never scrolls into view, so its map and tiles are never
-   loaded either. */
-@media (max-width: 480px) {
-  .sighting-list__item {
-    grid-template-columns: 1fr;
-  }
+/* The credit sits next to the thumbnails, which phones don't show. */
+.sighting-results__credit {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+}
 
-  .sighting-list__item .sighting-map {
+.sighting-results__credit a {
+  color: var(--accent-strong);
+}
+
+@media (max-width: 480px) {
+  .sighting-results__credit {
     display: none;
   }
 }

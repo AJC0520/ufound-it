@@ -100,7 +100,9 @@ export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
 
-  await page.route('**/tile.openstreetmap.org/**', (route) => route.abort())
+  // A pattern for the host, since Leaflet's tiles come from a.tile, b.tile and
+  // c.tile.openstreetmap.org, and the list thumbnails from tile.openstreetmap.org.
+  await page.route(/tile\.openstreetmap\.org/, (route) => route.abort())
 
   await page.route('**/project2/graphql', async (route) => {
     const { operationName, variables } = route.request().postDataJSON() as {
