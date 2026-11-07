@@ -43,19 +43,20 @@ const SELECT = `
 const ORDER_BY = {
   DATE_DESC: 's.SIGHTING_DATETIME DESC, s.UFO_SIGHTING_ID DESC',
   DATE_ASC: 's.SIGHTING_DATETIME ASC, s.UFO_SIGHTING_ID ASC',
+  POSTED_DESC: 's.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC',
   CITY_ASC: "NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC",
   SHAPE_ASC: "NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC",
 }
 
 type SightingSort = keyof typeof ORDER_BY
 
-// The column each sort pages on. Dates are always set, so the date sorts
-// stay a plain column the index can serve.
+// The column each sort pages on. Both dates are always set, so the date
+// sorts stay a plain column an index can serve.
 const SORT_KEYS: Record<
   SightingSort,
   {
     column: string
-    field: 'datetime' | 'city' | 'shape'
+    field: 'datetime' | 'datePosted' | 'city' | 'shape'
     descending: boolean
     missingLast: boolean
   }
@@ -70,6 +71,12 @@ const SORT_KEYS: Record<
     column: 's.SIGHTING_DATETIME',
     field: 'datetime',
     descending: false,
+    missingLast: false,
+  },
+  POSTED_DESC: {
+    column: 's.DATE_POSTED',
+    field: 'datePosted',
+    descending: true,
     missingLast: false,
   },
   CITY_ASC: {
