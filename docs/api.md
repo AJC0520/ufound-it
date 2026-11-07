@@ -9,8 +9,9 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
   default and at most 100. Search matches city, shape and comments.
-  Filters are shape, country, state and a date range. Sort is date (newest or
-  oldest), city or shape. All of it runs in the database.
+  Filters are shape, country, state and a date range. Sort is the date it was
+  seen (newest or oldest), the date it was submitted (`POSTED_DESC`, newest
+  first), city or shape. All of it runs in the database.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
@@ -28,10 +29,18 @@ database reads and throws away every earlier row before the page it returns,
 so each "load more" gets slower the further you go. Instead, the cursor holds
 the sort value and id of the last sighting on the page, and the next page asks
 for the rows after it, e.g. `WHERE datetime < ? OR (datetime = ? AND id < ?)`
-for newest first. For the date sorts MySQL can use the date index to jump
-straight there. The id breaks ties, so no sighting is shown twice or skipped
-when several share a date, city or shape. Sightings without a city or shape
-come last, so their cursor also records that the last row had no value.
+for newest first. For the date sorts MySQL can use the `SIGHTING_DATETIME` or
+`DATE_POSTED` index to jump straight there. The id breaks ties, so no sighting
+is shown twice or skipped when several share a date, city or shape. That
+matters most for the submission date: NUFORC posted reports in batches, so
+up to 1,510 sightings share one. Sightings without a city or shape come last,
+so their cursor also records that the last row had no value.
+
+Before the `DATE_POSTED` index, every page sorted by submission date read and
+sorted all 80,340 rows, measured on the VM: 73 ms for the first page, 78 ms for
+a later one and 96 ms with a country filter. With the index MySQL reads only
+the 11 rows of the page, and the first page takes 0.1 ms, the same as the
+sighting date sort.
 
 It fits a "load more" button, so the client only downloads what it shows, and
 Apollo Client merges the pages into one list. The trade-offs are that users

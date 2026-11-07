@@ -214,8 +214,10 @@ anywhere on a sighting opens its detail page.
 dragged and zoomed, along with all the information about the report. The page
 has its own URL, so a sighting can be shared or bookmarked.
 
-**Sorting.** Results can be sorted by newest or oldest first, or
-alphabetically by city or shape. The sorting runs in the database, so it covers
+**Sorting.** Results can be sorted by newest or oldest first, by when the
+report was submitted ("Recently submitted"), or alphabetically by city or
+shape. "Recently submitted" puts a new report about an old event at the top,
+so it is easy to find again. The sorting runs in the database, so it covers
 all results and not only the ones loaded. The search and sort choices are kept
 in the URL, so they are still there when the user returns from a detail page
 or refreshes.
