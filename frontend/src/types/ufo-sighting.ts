@@ -28,6 +28,7 @@ export interface UfoSighting {
 export const sightingSortOptions = [
   'date-desc',
   'date-asc',
+  'posted-desc',
   'city-asc',
   'shape-asc',
 ] as const
@@ -42,13 +43,14 @@ export function isSightingSortOption(
 
 /** The `SightingSort` enum values in the GraphQL schema. */
 export type SightingSortEnum =
-  'DATE_DESC' | 'DATE_ASC' | 'CITY_ASC' | 'SHAPE_ASC'
+  'DATE_DESC' | 'DATE_ASC' | 'POSTED_DESC' | 'CITY_ASC' | 'SHAPE_ASC'
 
 // The URL keeps the readable lowercase names. A Record makes TypeScript
 // fail if a sort option is added without an API value.
 export const sightingSortEnum: Record<SightingSortOption, SightingSortEnum> = {
   'date-desc': 'DATE_DESC',
   'date-asc': 'DATE_ASC',
+  'posted-desc': 'POSTED_DESC',
   'city-asc': 'CITY_ASC',
   'shape-asc': 'SHAPE_ASC',
 }

@@ -416,6 +416,22 @@ describe('SearchPage', () => {
     expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 10 })
   })
 
+  it('sorts by submission date with "Recently submitted" and keeps it in the URL', async () => {
+    const requests = renderSearchPage()
+    await waitFor(() => expect(requests).toHaveLength(1))
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Sort by' }),
+      'Recently submitted',
+    )
+
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(requests[1]).toEqual({ sort: 'POSTED_DESC', first: 10 })
+    expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+      '?sort=posted-desc',
+    )
+  })
+
   it('shows an error when the backend fails and loads again on retry', async () => {
     const requests = renderSearchPage('/?q=oslo', { failRequest: 1 })
 
