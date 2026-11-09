@@ -54,6 +54,30 @@ describe('SightingDetailPage', () => {
     vi.restoreAllMocks()
   })
 
+  for (const favoritedByMe of [false, true]) {
+    it(`has a Favorite button that is pressed only for a favorite (favoritedByMe=${favoritedByMe})`, async () => {
+      renderDetailPage('/sightings/1', [
+        {
+          ...found,
+          result: {
+            data: {
+              sighting: { ...found.result.data.sighting, favoritedByMe },
+            },
+          },
+        },
+      ])
+
+      // Called just Favorite, since the page is about one sighting, and the
+      // state is in aria-pressed.
+      expect(
+        await screen.findByRole('button', {
+          name: 'Favorite',
+          pressed: favoritedByMe,
+        }),
+      ).toBeInTheDocument()
+    })
+  }
+
   for (const ownedByMe of [true, false]) {
     it(`shows an edit action only for owned reports (ownedByMe=${ownedByMe})`, async () => {
       vi.spyOn(window, 'scrollTo').mockImplementation(() => {})

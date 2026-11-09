@@ -47,6 +47,23 @@ const pages: {
     ready: (page) => expect(page.getByLabel('Shape')).toBeEnabled(),
   },
   {
+    name: 'profile page with a favorite',
+    path: './',
+    ready: async (page) => {
+      await expect(page.getByText('Showing 2 of 12 results')).toBeVisible()
+      await page
+        .getByRole('button', { name: 'Favorite', exact: true })
+        .first()
+        .click()
+      await page.getByRole('link', { name: 'Profile', exact: true }).click()
+      await expect(
+        page
+          .getByRole('region', { name: 'Favorites' })
+          .getByRole('button', { name: 'Unfavorite' }),
+      ).toBeVisible()
+    },
+  },
+  {
     name: 'profile page',
     path: './#/profile',
     ready: (page) =>
