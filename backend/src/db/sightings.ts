@@ -6,8 +6,8 @@ import { pool } from './pool.ts'
 export interface SightingsArgs {
   search?: string | null
   filter?: {
-    shape?: string | null
-    country?: string | null
+    shape?: string[] | null
+    country?: string[] | null
     state?: string | null
     dateFrom?: string | null
     dateTo?: string | null
@@ -162,17 +162,22 @@ function searchSql(search: string) {
   }
 }
 
-function buildFilters({ filter }: SightingsArgs) {
+function buildFilters(
+  { filter }: SightingsArgs,
+  omit?: 'shape' | 'country',
+) {
   const conditions: string[] = []
   const params: (string | number)[] = []
 
-  if (filter?.shape) {
-    conditions.push('sh.NAME = ?')
-    params.push(filter.shape)
+  const shapes = filter?.shape?.filter(Boolean) ?? []
+  if (omit !== 'shape' && shapes.length) {
+    conditions.push(`sh.NAME IN (${shapes.map(() => '?').join(', ')})`)
+    params.push(...shapes)
   }
-  if (filter?.country) {
-    conditions.push('l.COUNTRY = ?')
-    params.push(filter.country)
+  const countries = filter?.country?.filter(Boolean) ?? []
+  if (omit !== 'country' && countries.length) {
+    conditions.push(`l.COUNTRY IN (${countries.map(() => '?').join(', ')})`)
+    params.push(...countries)
   }
   if (filter?.state) {
     conditions.push('l.STATE = ?')
@@ -193,6 +198,20 @@ function buildFilters({ filter }: SightingsArgs) {
 
 const toWhere = (conditions: string[]) =>
   conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+
+function facetQuery(
+  column: 'sh.NAME' | 'l.COUNTRY',
+  search: ReturnType<typeof searchSql> | null,
+  filters: ReturnType<typeof buildFilters>,
+) {
+  return {
+    sql: `SELECT ${column} AS value, COUNT(*) AS count ${FROM}
+      ${search?.join ?? ''}
+      ${toWhere([...filters.conditions, `${column} IS NOT NULL`])}
+      GROUP BY ${column} ORDER BY ${column} ASC`,
+    params: [...(search?.params ?? []), ...filters.params],
+  }
+}
 
 // The last row of a page, so the next page can seek past it instead of
 // skipping rows with OFFSET. `value` is null for a missing city or shape.
@@ -261,12 +280,35 @@ export async function findSightings(args: SightingsArgs) {
   const cursor = args.after ? decodeCursor(args.after, sort) : null
 
   // The total covers every page, so it ignores the cursor.
-  const [[{ total }]] = await pool.query<RowDataPacket[]>(
-    `SELECT COUNT(*) AS total FROM (
-       SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
-       ${toWhere(filters.conditions)} LIMIT ?) counted`,
-    [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+  const shapeFacet = facetQuery(
+    'sh.NAME',
+    search,
+    buildFilters(args, 'shape'),
   )
+  const countryFacet = facetQuery(
+    'l.COUNTRY',
+    search,
+    buildFilters(args, 'country'),
+  )
+  const [countResult, shapeResult, countryResult] = await Promise.all([
+    pool.query<(RowDataPacket & { total: number })[]>(
+      `SELECT COUNT(*) AS total FROM (
+         SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+         ${toWhere(filters.conditions)} LIMIT ?) counted`,
+      [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+    ),
+    pool.query<(RowDataPacket & { value: string; count: number })[]>(
+      shapeFacet.sql,
+      shapeFacet.params,
+    ),
+    pool.query<(RowDataPacket & { value: string; count: number })[]>(
+      countryFacet.sql,
+      countryFacet.params,
+    ),
+  ])
+  const total = countResult[0][0]?.total ?? 0
+  const shapeCounts = shapeResult[0]
+  const countryCounts = countryResult[0]
   const capped = total > COUNT_LIMIT
 
   // With many matches, the date sorts read in date order and stop after a
@@ -309,6 +351,14 @@ export async function findSightings(args: SightingsArgs) {
     },
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
+    shapeCounts: shapeCounts.map((row) => ({
+      value: row.value,
+      count: Number(row.count),
+    })),
+    countryCounts: countryCounts.map((row) => ({
+      value: row.value,
+      count: Number(row.count),
+    })),
   }
 }
 

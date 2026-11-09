@@ -9,9 +9,13 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
   default and at most 100. Search matches city, shape and comments.
-  Filters are shape, country, state and a date range. Sort is the date it was
-  seen (newest or oldest), the date it was submitted (`POSTED_DESC`, newest
-  first), city or shape. All of it runs in the database.
+  Filters are one or more shapes, one or more countries, state and a date
+  range. Values within a shape or country list are combined with OR; the other
+  filters are combined with AND. `shapeCounts` and `countryCounts` give the
+  exact count for each matching option across the dataset, respecting search
+  and the other filters while ignoring their own selected values. Sort is the
+  date it was seen (newest or oldest), the date it was submitted (`POSTED_DESC`,
+  newest first), city or shape. All of it runs in the database.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
@@ -59,6 +63,9 @@ match, however the page itself is found. So `totalCount` stops at 10,000,
 `totalCountCapped` tells the client there are more, and the list says
 "Showing 10 of 10,000+ results". Nobody pages through 10,000 sightings, and it keeps the count fast
 for any size of dataset.
+
+Facet counts are separate: `shapeCounts` and `countryCounts` are exact and
+uncapped, since the filter options need counts across all matching sightings.
 
 ## Search uses the indexes
 
