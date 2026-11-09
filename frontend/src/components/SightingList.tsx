@@ -16,6 +16,7 @@ interface SightingListProps {
   heading?: string
   headingLevel?: 1 | 2
   emptyMessage?: ReactNode
+  renderActions?: (sighting: UfoSighting) => ReactNode
   sightings: UfoSighting[]
   /** Matches across all pages, not just the sightings shown. */
   totalCount: number
@@ -30,10 +31,16 @@ interface SightingListProps {
   onLoadMore: () => void
 }
 
+function DateValue({ date }: { date: string | null }) {
+  if (!date) return 'Unknown'
+  return <time dateTime={date}>{formatDate(date)}</time>
+}
+
 function SightingList({
   heading = 'Sightings',
   headingLevel = 1,
   emptyMessage = 'No sightings match your search and filters. Try another search or adjust or clear your filters.',
+  renderActions,
   sightings,
   totalCount,
   totalCountCapped = false,
@@ -80,7 +87,11 @@ function SightingList({
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
-        <ResultsHeading id="results-heading">{heading}</ResultsHeading>
+        {/* Focusable, so the page can move focus here after the map opens the
+            list. */}
+        <ResultsHeading id="results-heading" tabIndex={-1}>
+          {heading}
+        </ResultsHeading>
         <p aria-live="polite">{summary}</p>
       </div>
 
@@ -121,12 +132,23 @@ function SightingList({
                     </SightingHeading>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
                   </div>
-                  <time dateTime={sighting.datetime ?? undefined}>
-                    {formatDate(sighting.datetime)}
-                  </time>
                 </div>
                 <dl className="sighting-list__details">
                   <div>
+                    <dt>Sighted</dt>
+                    <dd>
+                      <DateValue date={sighting.datetime} />
+                    </dd>
+                  </div>
+                  {/* Shown so the "Recently submitted" sort has a visible
+                      date to follow. */}
+                  <div>
+                    <dt>Reported on</dt>
+                    <dd>
+                      <DateValue date={sighting.datePosted} />
+                    </dd>
+                  </div>
+                  <div className="sighting-list__shape">
                     <dt>Shape</dt>
                     <dd>{formatShape(sighting.shape)}</dd>
                   </div>
@@ -136,6 +158,11 @@ function SightingList({
                   </div>
                 </dl>
                 {sighting.comments && <p>{sighting.comments}</p>}
+                {renderActions && (
+                  <div className="sighting-list__actions">
+                    {renderActions(sighting)}
+                  </div>
+                )}
               </article>
             </li>
           ))}

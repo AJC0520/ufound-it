@@ -60,6 +60,8 @@ export interface SearchFiltersValue {
   country: string[]
   from: string
   to: string
+  /** "south,west,north,east", set from the map. It has no field. */
+  area: string
 }
 
 type FilterKey = keyof SearchFiltersValue
@@ -256,6 +258,9 @@ export default function SearchFilters({
     ...(filters.to
       ? [{ key: 'to' as const, value: filters.to, label: `To: ${filters.to}` }]
       : []),
+    ...(filters.area
+      ? [{ key: 'area' as const, value: filters.area, label: 'Map area' }]
+      : []),
   ]
   const active = chips
 
@@ -264,7 +269,10 @@ export default function SearchFilters({
   // hidden on a small screen, it moves to the toggle that shows them.
   // jsdom has no checkVisibility, and it shows every field anyway.
   function focusField(key: FilterKey) {
-    const field = document.getElementById(`filter-${key}`)
+    // The area has no field of its own, so focus goes to the search.
+    const field = document.getElementById(
+      key === 'area' ? 'sighting-search' : `filter-${key}`,
+    )
     if (field && (field.checkVisibility?.() ?? true)) field.focus()
     else toggleRef.current?.focus()
   }

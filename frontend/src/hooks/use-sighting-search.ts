@@ -2,7 +2,11 @@ import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { SIGHTINGS_QUERY, type SightingFilter } from '../graphql/queries'
+import {
+  SIGHTINGS_QUERY,
+  type MapBounds,
+  type SightingFilter,
+} from '../graphql/queries'
 import {
   isSightingSortOption,
   sightingSortEnum,
@@ -10,6 +14,22 @@ import {
 } from '../types/ufo-sighting'
 import { createRetry } from '../utils/create-retry'
 import { useDebouncedValue } from './use-debounced-value'
+
+export type ResultsView = 'list' | 'map'
+
+// "south,west,north,east", the way the map area is kept in the URL.
+export function formatArea({ south, west, north, east }: MapBounds) {
+  return [south, west, north, east].join(',')
+}
+
+function parseArea(text: string | null): MapBounds | null {
+  const numbers = (text ?? '').split(',').map(Number)
+  if (numbers.length !== 4 || !numbers.every(Number.isFinite)) return null
+  const [south, west, north, east] = numbers
+  // Anything else would match nothing, or fail in the database.
+  if (south > north || west > east) return null
+  return { south, west, north, east }
+}
 
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
@@ -36,15 +56,19 @@ export function useSightingSearch() {
     from: searchParams.get('from') ?? '',
     to: searchParams.get('to') ?? '',
   }
+  // Set by pressing a group on the map that can't be split further. A value
+  // that isn't an area is left out, so no chip shows for it.
+  const area = parseArea(searchParams.get('area'))
   const filter: SightingFilter = {
     ...(filters.shape.length > 0 && { shape: filters.shape }),
     ...(filters.country.length > 0 && { country: filters.country }),
     ...(filters.from && { dateFrom: filters.from }),
     ...(filters.to && { dateTo: filters.to }),
+    ...(area && { bounds: area }),
   }
 
   const setFilter = (
-    key: keyof typeof filters,
+    key: keyof typeof filters | 'area',
     value: string | string[],
   ) => {
     if (Array.isArray(value)) {
@@ -54,11 +78,24 @@ export function useSightingSearch() {
     }
   }
 
+  // Opens the list for a part of the map. A new history entry, unlike the
+  // filters, so the back button returns to the map.
+  function showArea(bounds: MapBounds) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.set('area', formatArea(bounds))
+      next.delete('view')
+      return next
+    })
+  }
+
   function clearFilters() {
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous)
-        for (const key of ['shape', 'country', 'from', 'to']) next.delete(key)
+        for (const key of ['shape', 'country', 'from', 'to', 'area']) {
+          next.delete(key)
+        }
         return next
       },
       { replace: true },
@@ -90,6 +127,11 @@ export function useSightingSearch() {
     )
   }
 
+  // The results are a list unless the URL asks for the map.
+  const view: ResultsView = searchParams.get('view') === 'map' ? 'map' : 'list'
+  const setView = (nextView: ResultsView) =>
+    updateParam('view', nextView, 'list')
+
   const setQuery = (nextQuery: string) => updateParam('q', nextQuery, '')
   const setSort = (nextSort: SightingSortOption) =>
     updateParam('sort', nextSort, DEFAULT_SORT)
@@ -111,7 +153,7 @@ export function useSightingSearch() {
       search: debouncedQuery || undefined,
       ...(Object.keys(filter).length > 0 && { filter }),
       sort: sightingSortEnum[sort],
-      first: PAGE_SIZE,
+      first: view === 'map' ? 1 : PAGE_SIZE,
     },
   })
 
@@ -144,11 +186,19 @@ export function useSightingSearch() {
   }
 
   return {
+    view,
+    setView,
+    showArea,
+    // What the map needs to ask for the same sightings as the list.
+    mapSearch: {
+      search: debouncedQuery || undefined,
+      ...(Object.keys(filter).length > 0 && { filter }),
+    },
     query,
     setQuery,
     sort,
     setSort,
-    filters,
+    filters: { ...filters, area: area ? formatArea(area) : '' },
     setFilter,
     clearFilters,
     shapeCounts: shownData?.sightings.shapeCounts ?? [],

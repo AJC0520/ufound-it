@@ -107,11 +107,20 @@ export interface SightingsQueryData {
   }
 }
 
+/** A part of the world in degrees, edges included. */
+export interface MapBounds {
+  south: number
+  west: number
+  north: number
+  east: number
+}
+
 export interface SightingFilter {
   shape?: string[]
   country?: string[]
   dateFrom?: string
   dateTo?: string
+  bounds?: MapBounds
 }
 
 export const FILTER_OPTIONS_QUERY: TypedDocumentNode<{
@@ -173,6 +182,52 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
     }
   }
   ${SIGHTING_FIELDS}
+`
+
+export interface SightingCluster {
+  latitude: number
+  longitude: number
+  count: number
+  /** One of the sightings in it. If `count` is 1, it is the sighting. */
+  sightingId: string
+  /** All at the same position, so zooming in can never split the group. */
+  exact: boolean
+}
+
+export interface SightingClustersVariables {
+  search?: string
+  filter?: SightingFilter
+  zoom: number
+  bounds?: MapBounds
+}
+
+/**
+ * The sightings that match, grouped by position for the map. The server does
+ * the grouping, so the map downloads a few hundred points, not every sighting.
+ */
+export const SIGHTING_CLUSTERS_QUERY: TypedDocumentNode<
+  { sightingClusters: SightingCluster[] },
+  SightingClustersVariables
+> = gql`
+  query SightingClusters(
+    $search: String
+    $filter: SightingFilter
+    $zoom: Int!
+    $bounds: MapBounds
+  ) {
+    sightingClusters(
+      search: $search
+      filter: $filter
+      zoom: $zoom
+      bounds: $bounds
+    ) {
+      latitude
+      longitude
+      count
+      sightingId
+      exact
+    }
+  }
 `
 
 interface SightingQueryData {

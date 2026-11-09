@@ -12,6 +12,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -153,10 +154,22 @@ function fillFields() {
   }
 }
 
+const distinctSorted = (values: (string | null)[]) =>
+  [...new Set(values.filter((value) => value !== null))].sort()
+
+const countValues = (values: (string | null)[]) => {
+  const counts = new Map<string, number>()
+  for (const value of values) {
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return [...counts].map(([value, count]) => ({ value, count }))
+}
+
 /**
  * A fake backend that behaves like the database: createSighting stores
- * the sighting, and later `sightings` queries return it first. It records
- * the name of every request, so tests can count them. `latencyMs` delays
+ * the sighting with its shape and country, and later `sightings` and
+ * filter option queries include it. It records the name of every request
+ * except the option lists, so tests can count them. `latencyMs` delays
  * every answer like a real network.
  */
 function renderWithFakeDatabase(
@@ -177,11 +190,23 @@ function renderWithFakeDatabase(
         delay(latencyMs),
       )
     }
+    if (operation.operationName === 'FilterOptions') {
+      return of({
+        data: {
+          shapes: distinctSorted(database.map((sighting) => sighting.shape)),
+          countries: distinctSorted(
+            database.map((sighting) => sighting.country),
+          ),
+        },
+      }).pipe(delay(latencyMs))
+    }
     operations.push(operation.operationName ?? 'unknown')
 
     if (operation.operationName === 'CreateSighting') {
-      database.unshift(created)
-      return of({ data: { createSighting: created } }).pipe(delay(latencyMs))
+      const { shape, country } = operation.variables.input as typeof input
+      const sighting = { ...created, shape, country }
+      database.unshift(sighting)
+      return of({ data: { createSighting: sighting } }).pipe(delay(latencyMs))
     }
 
     if (operation.operationName === 'CreateAnonymousUser') {
@@ -215,6 +240,10 @@ function renderWithFakeDatabase(
             hasNextPage: false,
             endCursor: null,
           },
+          shapeCounts: countValues(database.map((sighting) => sighting.shape)),
+          countryCounts: countValues(
+            database.map((sighting) => sighting.country),
+          ),
           totalCount: database.length,
           totalCountCapped: false,
         },
@@ -850,6 +879,43 @@ describe('SubmitSightingPage', () => {
       )
       expect(
         screen.getByRole('link', { name: 'trondheim, Norway' }),
+      ).toBeInTheDocument()
+    })
+
+    // The form only offers shapes already in the database, so a new
+    // country is how a report adds a filter option.
+    it('offers a new country as a filter afterwards', async () => {
+      const user = userEvent.setup()
+      renderWithFakeDatabase('/')
+      // The filter options have been loaded and are now in Apollo's cache.
+      const countryFilter = screen.getByLabelText('Country')
+      await user.click(
+        within(countryFilter).getByRole('button', { name: 'Country All' }),
+      )
+      await within(countryFilter).findByRole('checkbox', { name: 'Norway (4)' })
+      expect(
+        within(countryFilter).queryByRole('checkbox', { name: /Sweden/ }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('link', { name: 'Report a sighting' }))
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Sweden' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+      await screen.findByRole('heading', { name: 'Sighting submitted' })
+
+      fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
+
+      await user.click(
+        within(screen.getByLabelText('Country')).getByRole('button', {
+          name: 'Country All',
+        }),
+      )
+      expect(
+        await within(screen.getByLabelText('Country')).findByRole('checkbox', {
+          name: 'Sweden (1)',
+        }),
       ).toBeInTheDocument()
     })
   })

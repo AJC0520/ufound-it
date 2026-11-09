@@ -1,0 +1,47 @@
+.view-toggle {
+  display: inline-flex;
+  margin: 16px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--code-bg);
+  overflow: hidden;
+
+  button {
+    min-width: 72px;
+    padding: 8px 18px;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--text-h);
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--accent-bg);
+    }
+
+    /* Inside the group's rounded corners, so the ring isn't clipped. */
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    /* Bold, green text on a tint says which one is chosen. */
+    &[aria-pressed='true'] {
+      color: var(--accent-strong);
+      background: var(--accent-bg-strong);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .view-toggle {
+    border-color: CanvasText;
+
+    button[aria-pressed='true'] {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

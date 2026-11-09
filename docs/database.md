@@ -144,6 +144,7 @@ the code that needs it. The app user cannot change tables, so it runs as root:
 ```bash
 sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
 sudo mysql project_2_db < backend/db-design/migrations/003-add-date-posted-index.sql
+sudo mysql project_2_db < backend/db-design/migrations/004-add-position-index.sql
 ```
 
 `create-tables.sql` already includes the schema migrations, and a new import

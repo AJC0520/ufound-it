@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
+import { clearClusterCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
@@ -81,9 +82,273 @@ const listCall = () =>
 
 beforeEach(() => {
   calls = []
+  clearClusterCache()
 })
 afterEach(() => {
   mock.restoreAll()
+})
+
+describe('sighting deletion', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_deleter',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const mutation = 'mutation ($id: ID!) { deleteSighting(id: $id) }'
+
+  function fakeDelete(createdByUserId: number | null = owner.id) {
+    const state = { exists: true }
+    mock.method(pool, 'query', async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params })
+      const deleted =
+        state.exists && params[0] === '1' && params[1] === createdByUserId
+      if (deleted) state.exists = false
+      return [{ affectedRows: deleted ? 1 : 0 }]
+    })
+    return state
+  }
+
+  async function failure(user: User | null, id = '1') {
+    const response = await server.executeOperation(
+      { query: mutation, variables: { id } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single')
+      throw new Error('Expected single response')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('atomically deletes only the owned report and returns its ID', async () => {
+    const state = fakeDelete()
+    assert.deepEqual(await run(mutation, { id: '1' }, owner), {
+      deleteSighting: '1',
+    })
+    assert.equal(state.exists, false)
+    assert.equal(calls.length, 1)
+    assert.equal(
+      calls[0].sql,
+      'DELETE FROM UFO_SIGHTINGS WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ?',
+    )
+    assert.deepEqual(calls[0].params, ['1', owner.id])
+    assert.equal(
+      calls.some((call) => call.sql.includes('FAVORITES')),
+      false,
+    )
+  })
+
+  it('rejects another user without deleting the report', async () => {
+    const state = fakeDelete()
+    assert.equal(
+      (await failure({ ...owner, id: 42 }))?.extensions.code,
+      'FORBIDDEN',
+    )
+    assert.deepEqual(calls[0].params, ['1', 42])
+    assert.equal(state.exists, true)
+  })
+
+  it('rejects a missing key without querying the database', async () => {
+    const state = fakeDelete()
+    assert.equal((await failure(null))?.extensions.code, 'FORBIDDEN')
+    assert.deepEqual(calls, [])
+    assert.equal(state.exists, true)
+  })
+
+  it('does not allow deleting imported sightings', async () => {
+    const state = fakeDelete(null)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+    assert.equal(state.exists, true)
+  })
+
+  it('returns FORBIDDEN when the report does not exist or is already deleted', async () => {
+    fakeDelete()
+    assert.equal((await failure(owner, '404'))?.extensions.code, 'FORBIDDEN')
+    await run(mutation, { id: '1' }, owner)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+  })
+
+  for (const id of ['not-an-id', '1 OR 1=1', '-1', '0']) {
+    it(`rejects invalid ID ${id} without querying the database`, async () => {
+      fakeDelete()
+      assert.equal((await failure(owner, id))?.extensions.code, 'FORBIDDEN')
+      assert.deepEqual(calls, [])
+    })
+  }
+
+  it('reports database failures without claiming the report was deleted', async () => {
+    mock.method(pool, 'query', async () => {
+      throw new Error('Database unavailable')
+    })
+    assert.equal(
+      (await failure(owner))?.extensions.code,
+      'INTERNAL_SERVER_ERROR',
+    )
+  })
+})
+
+describe('sighting edits', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_editor',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const input = {
+    datetime: '2024-03-10T21:15',
+    city: 'oslo',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 150,
+    comments: '  Updated description.  ',
+    latitude: 59.9,
+    longitude: 10.7,
+  }
+  const mutation = `mutation ($id: ID!, $input: CreateSightingInput!) {
+    updateSighting(id: $id, input: $input) { id city comments datePosted ownedByMe }
+  }`
+  const original = {
+    ...sightingRow(1),
+    createdByUserId: owner.id,
+    userSubmitted: 1,
+  }
+
+  function fakeTransaction({ owned = true, failUpdate = false } = {}) {
+    const state = { committed: false, rolledBack: false, released: false }
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string, params: unknown[]) => {
+        calls.push({ sql, params })
+        if (sql.includes('FOR UPDATE'))
+          return [owned ? [{ UFO_SIGHTING_ID: 1 }] : []]
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[]]
+        if (sql.startsWith('INSERT INTO LOCATIONS')) return [{ insertId: 8 }]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 9 }]
+        if (sql.startsWith('UPDATE UFO_SIGHTINGS')) {
+          if (failUpdate) throw new Error('Write failed')
+          return [{ affectedRows: 1 }]
+        }
+        return [[{ ...original, ...input, comments: input.comments.trim() }]]
+      },
+      commit: async () => {
+        state.committed = true
+      },
+      rollback: async () => {
+        state.rolledBack = true
+      },
+      release: () => {
+        state.released = true
+      },
+    }))
+    return state
+  }
+
+  async function failure(user: User | null, editInput = input, id = '1') {
+    const response = await server.executeOperation(
+      { query: mutation, variables: { id, input: editInput } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single')
+      throw new Error('Expected single response')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('updates only the owned report and preserves ownership and submission date', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction()
+    const data = await run(mutation, { id: '1', input }, owner)
+    assert.deepEqual(data.updateSighting, {
+      id: '1',
+      city: 'oslo',
+      comments: 'Updated description.',
+      datePosted: '2005-02-01T00:00:00',
+      ownedByMe: true,
+    })
+    const lock = calls.find((call) => call.sql.includes('FOR UPDATE'))!
+    assert.deepEqual(lock.params, ['1', owner.id])
+    const update = calls.find((call) =>
+      call.sql.startsWith('UPDATE UFO_SIGHTINGS'),
+    )!
+    assert.deepEqual(update.params.slice(-2), ['1', owner.id])
+    assert.equal(update.params[4], 'Updated description.')
+    assert.deepEqual(update.params.slice(1, 3), [8, 9])
+    assert.doesNotMatch(
+      update.sql.split('WHERE')[0],
+      /DATE_POSTED|CREATED_BY_USER_ID|IS_USER_SUBMITTED/,
+    )
+    assert.equal(
+      calls.some((call) => call.sql.startsWith('UPDATE LOCATIONS')),
+      false,
+    )
+    assert.deepEqual(state, {
+      committed: true,
+      rolledBack: false,
+      released: true,
+    })
+  })
+
+  for (const scenario of [
+    { name: 'another user', user: { ...owner, id: 42 }, rows: [original] },
+    { name: 'no key', user: null, rows: [original] },
+    {
+      name: 'an imported report',
+      user: owner,
+      rows: [{ ...original, createdByUserId: null }],
+    },
+    { name: 'a missing report', user: owner, rows: [] },
+  ]) {
+    it(`rejects ${scenario.name} with FORBIDDEN without starting a write`, async () => {
+      fakeDatabase(scenario.rows)
+      mock.method(pool, 'getConnection', async () => {
+        assert.fail('Forbidden edit must not start a transaction')
+      })
+      assert.equal((await failure(scenario.user))?.extensions.code, 'FORBIDDEN')
+      assert.equal(
+        calls.some((call) => /INSERT|UPDATE/.test(call.sql)),
+        false,
+      )
+    })
+  }
+
+  it('returns the same field errors as creation for an owned report', async () => {
+    fakeDatabase([original])
+    const error = await failure(owner, { ...input, comments: '' })
+    assert.equal(error?.extensions.code, 'BAD_USER_INPUT')
+    assert.deepEqual(error?.extensions.fieldErrors, [
+      { field: 'comments', message: 'comments is required.' },
+    ])
+  })
+
+  it('rechecks ownership under a lock before writing any location or shape', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction({ owned: false })
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+    assert.equal(
+      calls.some((call) => /^(INSERT|UPDATE)/.test(call.sql)),
+      false,
+    )
+    assert.deepEqual(state, {
+      committed: false,
+      rolledBack: true,
+      released: true,
+    })
+  })
+
+  it('rolls back a failed edit and releases its connection', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction({ failUpdate: true })
+    assert.equal(
+      (await failure(owner))?.extensions.code,
+      'INTERNAL_SERVER_ERROR',
+    )
+    assert.deepEqual(state, {
+      committed: false,
+      rolledBack: true,
+      released: true,
+    })
+  })
 })
 
 describe('profile sightings', () => {
@@ -805,5 +1070,182 @@ describe('sighting', () => {
 
     assert.equal(sighting, null)
     assert.equal(calls.length, 0)
+  })
+})
+
+describe('sightingClusters', () => {
+  const CLUSTERS = `
+    query ($search: String, $filter: SightingFilter, $zoom: Int!, $bounds: MapBounds) {
+      sightingClusters(search: $search, filter: $filter, zoom: $zoom, bounds: $bounds) {
+        latitude longitude count sightingId exact
+      }
+    }`
+
+  // Always answers with the rows, also though the SQL has COUNT(*) in it,
+  // which fakeDatabase takes for the list's count query.
+  function fakeClusters(rows: unknown[]) {
+    mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      return Promise.resolve([rows])
+    })
+  }
+
+  it('returns the groups the database made, with numbers and string ids', async () => {
+    // MySQL gives COUNT and AVG as strings or BigInts, and ids as numbers.
+    fakeClusters([
+      {
+        count: '3',
+        latitude: '63.4',
+        longitude: '10.4',
+        sightingId: 7,
+        exact: 1,
+      },
+    ])
+    const { sightingClusters } = await run(CLUSTERS, { zoom: 4 })
+
+    assert.deepEqual(sightingClusters, [
+      {
+        latitude: 63.4,
+        longitude: 10.4,
+        count: 3,
+        sightingId: '7',
+        exact: true,
+      },
+    ])
+  })
+
+  it('groups in cells that are 64 px wide at the zoom level', async () => {
+    fakeClusters([])
+    await run(CLUSTERS, { zoom: 2 })
+    await run(CLUSTERS, { zoom: 3 })
+
+    // 360 degrees are 256 * 2^zoom px wide, so a cell is 360 / 2^(zoom + 2).
+    assert.deepEqual(calls[0].params.slice(-3), [22.5, 22.5, 1000])
+    assert.deepEqual(calls[1].params.slice(-3), [11.25, 11.25, 1000])
+  })
+
+  it('only counts sightings with a position, inside the bounds', async () => {
+    fakeClusters([])
+    const bounds = { south: 50, west: 0, north: 70, east: 20 }
+    await run(CLUSTERS, { zoom: 5, bounds })
+
+    const { sql, params } = calls[0]
+    assert.match(sql, /s\.LATITUDE IS NOT NULL/)
+    assert.match(sql, /s\.LATITUDE BETWEEN \? AND \?/)
+    const [south, north, west, east] = params.slice(0, 4) as number[]
+    // Widened to whole cells, so they hold the area that was asked for.
+    assert.ok(south <= 50 && north >= 70 && west <= 0 && east >= 20)
+    assert.ok(north - south < 50 + 2 * 2.8125 && east - west < 20 + 2 * 2.8125)
+  })
+
+  it('widens the bounds to whole cells, so a zoomed-in view still holds its sightings', async () => {
+    fakeClusters([])
+    // Seattle, a view about 100 m wide at the deepest zoom, as the map asks
+    // for it. Rounded to whole hundredths of a degree it would hold nothing.
+    const [lat, lon] = [47.606389, -122.330833]
+    const bounds = {
+      south: 47.6063,
+      west: -122.3309,
+      north: 47.6065,
+      east: -122.3307,
+    }
+    await run(CLUSTERS, { zoom: 18, bounds })
+
+    const [south, north, west, east] = calls[0].params.slice(0, 4) as number[]
+    assert.ok(south <= lat && lat <= north, 'latitude is inside')
+    assert.ok(west <= lon && lon <= east, 'longitude is inside')
+    // On the grid of cells, so a cell is never cut in two.
+    const cell = 360 / 2 ** 20
+    for (const edge of [south, north, west, east]) {
+      assert.equal(edge / cell, Math.round(edge / cell))
+    }
+  })
+
+  it('applies the same search and filters as the list', async () => {
+    fakeClusters([])
+    await run(CLUSTERS, {
+      search: 'oslo',
+      filter: { shape: 'light', country: 'no' },
+      zoom: 5,
+    })
+
+    const { sql, params } = calls[0]
+    assert.match(
+      sql,
+      /JOIN \(.*\) matches ON matches\.id = s\.UFO_SIGHTING_ID/s,
+    )
+    assert.match(sql, /sh\.NAME = \?/)
+    assert.match(sql, /l\.COUNTRY = \?/)
+    assert.ok(params.includes('light') && params.includes('no'))
+    assert.ok(params.includes('oslo%'))
+  })
+
+  it('rejects a negative zoom', async () => {
+    fakeClusters([])
+    const response = await server.executeOperation({
+      query: CLUSTERS,
+      variables: { zoom: -1 },
+    })
+    assert.equal(response.body.kind, 'single')
+    const { errors } = response.body.singleResult
+    assert.equal(errors?.[0].extensions?.code, 'BAD_USER_INPUT')
+    assert.equal(calls.length, 0)
+  })
+
+  it('answers the same request from memory, until a different one is made', async () => {
+    fakeClusters([{ count: 1, latitude: 1, longitude: 2, sightingId: 3 }])
+    await run(CLUSTERS, { zoom: 3 })
+    await run(CLUSTERS, { zoom: 3 })
+    assert.equal(calls.length, 1)
+
+    await run(CLUSTERS, { zoom: 4 })
+    assert.equal(calls.length, 2)
+  })
+})
+
+describe('sightings area filter', () => {
+  const BOUNDS = { south: 1, west: 2, north: 3, east: 4 }
+
+  it('limits both the page and the count to the area', async () => {
+    fakeDatabase([sightingRow(1)])
+    await run(
+      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      { filter: { bounds: BOUNDS } },
+    )
+
+    assert.equal(calls.length, 2)
+    for (const { sql, params } of calls) {
+      assert.match(
+        sql,
+        /s\.LATITUDE BETWEEN \? AND \? AND s\.LONGITUDE BETWEEN \? AND \?/,
+      )
+      // South and north, then west and east.
+      assert.deepEqual(params.slice(0, 4), [1, 3, 2, 4])
+    }
+  })
+
+  it('works together with the other filters', async () => {
+    fakeDatabase([sightingRow(1)])
+    await run(
+      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      { filter: { shape: 'light', bounds: BOUNDS } },
+    )
+
+    assert.deepEqual(calls[0].params.slice(0, 5), ['light', 1, 3, 2, 4])
+  })
+
+  it('tells whether a map group is all at one position', async () => {
+    const response = { count: 2, latitude: 1, longitude: 2, sightingId: 3 }
+    mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      return Promise.resolve([[{ ...response, exact: 0 }]])
+    })
+    const { sightingClusters } = await run(
+      `{ sightingClusters(zoom: 5) { exact } }`,
+    )
+
+    assert.deepEqual(sightingClusters, [{ exact: false }])
+    assert.match(calls[0].sql, /MIN\(s\.LATITUDE\) = MAX\(s\.LATITUDE\)/)
+    assert.match(calls[0].sql, /MIN\(s\.LONGITUDE\) = MAX\(s\.LONGITUDE\)/)
   })
 })

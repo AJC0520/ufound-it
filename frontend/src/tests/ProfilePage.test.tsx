@@ -4,7 +4,8 @@ import {
 } from '@apollo/client/testing/react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DELETE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { PROFILE_QUERY } from '../graphql/queries'
 import ProfilePage from '../pages/ProfilePage'
@@ -39,14 +40,48 @@ function renderProfile(mocks: MockedProviderProps['mocks']) {
 beforeEach(() => {
   localStorageAuthStorage.setKey('profile-test-key')
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe('ProfilePage', () => {
+  it('removes a confirmed report while preserving the other report and restoring focus', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderProfile([
+      loaded,
+      {
+        request: {
+          query: DELETE_SIGHTING_MUTATION,
+          variables: { id: sightings[0].id },
+        },
+        result: { data: { deleteSighting: sightings[0].id } },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Delete sighting in Trondheim, Norway',
+      }),
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Your sighting was deleted.',
+    )
+    expect(
+      screen.queryByRole('link', { name: /^Trondheim, Norway$/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /^Oslo, Norway$/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Profile' }),
+    ).toHaveFocus()
+  })
+
   it('lists the submitted sightings in server order with detail links and semantic headings', async () => {
     renderProfile([loaded])
     expect(
       await screen.findByRole('link', { name: 'Trondheim, Norway' }),
     ).toHaveAttribute('href', '/sightings/4')
-    const links = within(screen.getByRole('list')).getAllByRole('link')
+    const links = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => within(heading).getByRole('link'))
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/sightings/4',
       '/sightings/3',
@@ -64,6 +99,34 @@ describe('ProfilePage', () => {
       ),
     ).toBeInTheDocument()
     expect(document.title).toBe('Profile · UFOund it')
+    expect(
+      screen.getByRole('link', { name: 'Edit sighting in Trondheim, Norway' }),
+    ).toHaveAttribute('href', '/sightings/4/edit')
+  })
+
+  it('only offers edit actions on owned reports', async () => {
+    renderProfile([
+      {
+        ...loaded,
+        result: {
+          data: {
+            me: {
+              ...me,
+              sightings: [{ ...sightings[0], ownedByMe: false }, sightings[1]],
+            },
+          },
+        },
+      },
+    ])
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+    expect(
+      screen.queryByRole('link', {
+        name: 'Edit sighting in Trondheim, Norway',
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Edit sighting in Oslo, Norway' }),
+    ).toHaveAttribute('href', '/sightings/3/edit')
   })
 
   it('shows the empty state without sending a query or creating a user when no key exists', () => {

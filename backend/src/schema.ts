@@ -4,9 +4,13 @@ import {
   findOnThisDay,
   findShapes,
   findSightingById,
+  findSightingClusters,
   findSightings,
   findSightingsByUserId,
   insertSighting,
+  updateSightingById,
+  deleteSightingById,
+  type ClustersArgs,
   type SightingsArgs,
 } from './db/sightings.ts'
 import { createAnonymousUser, type User } from './db/users.ts'
@@ -65,6 +69,8 @@ export const typeDefs = `#graphql
     dateFrom: String
     "ISO 8601 date, inclusive."
     dateTo: String
+    "Only sightings inside this part of the world, edges included."
+    bounds: MapBounds
   }
 
   type SightingEdge {
@@ -123,6 +129,30 @@ export const typeDefs = `#graphql
     sightings: [Sighting!]!
   }
 
+  "Sightings that are close together, as one point on a map."
+  type SightingCluster {
+    "The average position of the sightings in it."
+    latitude: Float!
+    longitude: Float!
+    count: Int!
+    "One of the sightings in it. If count is 1, it is the sighting."
+    sightingId: ID!
+    """
+    True if all of them are at exactly the same position, which is common
+    since many reports are placed at the centre of a town. Zooming in can
+    never split such a group, so a client can show them as a list instead.
+    """
+    exact: Boolean!
+  }
+
+  "The part of the world a map shows, in degrees."
+  input MapBounds {
+    south: Float!
+    west: Float!
+    north: Float!
+    east: Float!
+  }
+
   type Query {
     "Returns \\"ok\\" when the server is up."
     health: String!
@@ -138,6 +168,19 @@ export const typeDefs = `#graphql
 
     "Returns null if the id does not exist."
     sighting(id: ID!): Sighting
+
+    """
+    The sightings that match, grouped by position for a map. The groups are
+    about 64 px wide at the Leaflet \`zoom\` level, so a map gets about the
+    same number of points at every zoom. Takes the same \`search\` and
+    \`filter\` as \`sightings\`. Sightings without a position are left out.
+    """
+    sightingClusters(
+      search: String
+      filter: SightingFilter
+      zoom: Int!
+      bounds: MapBounds
+    ): [SightingCluster!]!
 
     "\`search\` matches city, shape and comments. \`first\` is limited to 1-100."
     sightings(
@@ -160,6 +203,12 @@ export const typeDefs = `#graphql
     in the error extensions.
     """
     createSighting(input: CreateSightingInput!): Sighting!
+
+    "Updates a sighting using the same validation as createSighting. Only its owner may edit it."
+    updateSighting(id: ID!, input: CreateSightingInput!): Sighting!
+
+    "Deletes an owned sighting and returns its ID. Missing ownership fails with FORBIDDEN."
+    deleteSighting(id: ID!): ID!
 
     """
     Creates an anonymous user and returns the user and a one-time key.
@@ -187,6 +236,8 @@ export const resolvers = {
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
+    sightingClusters: (_parent: unknown, args: ClustersArgs) =>
+      findSightingClusters(args),
     me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
       context.user ?? null,
   },
@@ -218,6 +269,41 @@ export const resolvers = {
         })
       }
       return insertSighting(result.value, context.user.id)
+    },
+    updateSighting: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: CreateSightingInput },
+      context: { user?: User | null },
+    ) => {
+      const current = context.user ? await findSightingById(id) : null
+      if (
+        !context.user ||
+        !current ||
+        current.createdByUserId !== context.user.id
+      ) {
+        throw new GraphQLError('You can only edit your own sightings.', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const result = validateCreateSighting(input)
+      if (!result.ok) {
+        throw new GraphQLError('The sighting has invalid fields.', {
+          extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
+        })
+      }
+      return updateSightingById(id, result.value, context.user.id)
+    },
+    deleteSighting: (
+      _parent: unknown,
+      { id }: { id: string },
+      context: { user?: User | null },
+    ) => {
+      if (!context.user || !/^[1-9]\d*$/.test(id)) {
+        throw new GraphQLError('You can only delete your own sightings.', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      return deleteSightingById(id, context.user.id)
     },
     createAnonymousUser: async () => {
       const { user, key } = await createAnonymousUser()
