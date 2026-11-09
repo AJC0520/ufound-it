@@ -35,13 +35,14 @@ interface Viewport {
   bounds: NonNullable<SightingClustersVariables['bounds']>
 }
 
-const round = (value: number) => Math.round(value * 100) / 100
+// About 11 m. Rounded so a tiny pan reuses the answer already in the cache,
+// but fine enough for the deepest zoom, where the screen is about 300 m wide.
+const round = (value: number) => Math.round(value * 1e4) / 1e4
 
 function readViewport(map: L.Map): Viewport {
   const bounds = map.getBounds()
   return {
     zoom: Math.round(map.getZoom()),
-    // Rounded so a tiny pan reuses the answer already in the cache.
     bounds: {
       south: round(Math.max(bounds.getSouth(), -90)),
       west: round(Math.max(bounds.getWest(), -180)),

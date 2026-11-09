@@ -349,8 +349,13 @@ export function clearClusterCache() {
  * work like in `findSightings`, and the grouping is done by the database so
  * the client never downloads individual sightings it cannot tell apart.
  */
-export async function findSightingClusters(args: ClustersArgs) {
-  validateClusterArgs(args)
+export async function findSightingClusters(rawArgs: ClustersArgs) {
+  validateClusterArgs(rawArgs)
+  const args = {
+    ...rawArgs,
+    bounds:
+      rawArgs.bounds && alignToCells(rawArgs.bounds, cellSize(rawArgs.zoom)),
+  }
   const key = JSON.stringify([
     args.search?.trim() || null,
     args.filter ?? null,
@@ -364,6 +369,28 @@ export async function findSightingClusters(args: ClustersArgs) {
   if (clusterCache.size >= CLUSTER_CACHE_SIZE) clusterCache.clear()
   clusterCache.set(key, { at: Date.now(), value })
   return value
+}
+
+// A cell is 64 px wide at the zoom level: 360 degrees are 256 * 2^zoom px.
+const cellSize = (zoom: number) => 360 / 2 ** (Math.min(zoom, MAX_ZOOM) + 2)
+
+/**
+ * Widens the bounds to whole cells. A cell is grouped as a whole, so one
+ * that is only partly on screen would be counted as a part and its marker
+ * would jump when the map moves. It also keeps a map that is zoomed far in,
+ * where the screen is smaller than the client's rounding, from asking for
+ * an area that is too thin to hold any sighting.
+ */
+function alignToCells(
+  bounds: NonNullable<ClustersArgs['bounds']>,
+  size: number,
+) {
+  return {
+    south: Math.max(Math.floor(bounds.south / size) * size, -90),
+    west: Math.max(Math.floor(bounds.west / size) * size, -180),
+    north: Math.min(Math.ceil(bounds.north / size) * size, 90),
+    east: Math.min(Math.ceil(bounds.east / size) * size, 180),
+  }
 }
 
 function validateClusterArgs(args: ClustersArgs) {
@@ -383,7 +410,7 @@ function validateClusterArgs(args: ClustersArgs) {
 }
 
 async function queryClusters(args: ClustersArgs) {
-  const cellSize = 360 / 2 ** (Math.min(args.zoom, MAX_ZOOM) + 2)
+  const size = cellSize(args.zoom)
 
   const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
@@ -410,7 +437,7 @@ async function queryClusters(args: ClustersArgs) {
      ${toWhere(conditions)}
      GROUP BY FLOOR(s.LATITUDE / ?), FLOOR(s.LONGITUDE / ?)
      LIMIT ?`,
-    [...(search?.params ?? []), ...params, cellSize, cellSize, CLUSTER_LIMIT],
+    [...(search?.params ?? []), ...params, size, size, CLUSTER_LIMIT],
   )
 
   return rows.map((row) => ({

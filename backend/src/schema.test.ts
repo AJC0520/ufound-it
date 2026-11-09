@@ -556,7 +556,33 @@ describe('sightingClusters', () => {
     const { sql, params } = calls[0]
     assert.match(sql, /s\.LATITUDE IS NOT NULL/)
     assert.match(sql, /s\.LATITUDE BETWEEN \? AND \?/)
-    assert.deepEqual(params.slice(0, 4), [50, 70, 0, 20])
+    const [south, north, west, east] = params.slice(0, 4) as number[]
+    // Widened to whole cells, so they hold the area that was asked for.
+    assert.ok(south <= 50 && north >= 70 && west <= 0 && east >= 20)
+    assert.ok(north - south < 50 + 2 * 2.8125 && east - west < 20 + 2 * 2.8125)
+  })
+
+  it('widens the bounds to whole cells, so a zoomed-in view still holds its sightings', async () => {
+    fakeClusters([])
+    // Seattle, a view about 100 m wide at the deepest zoom, as the map asks
+    // for it. Rounded to whole hundredths of a degree it would hold nothing.
+    const [lat, lon] = [47.606389, -122.330833]
+    const bounds = {
+      south: 47.6063,
+      west: -122.3309,
+      north: 47.6065,
+      east: -122.3307,
+    }
+    await run(CLUSTERS, { zoom: 18, bounds })
+
+    const [south, north, west, east] = calls[0].params.slice(0, 4) as number[]
+    assert.ok(south <= lat && lat <= north, 'latitude is inside')
+    assert.ok(west <= lon && lon <= east, 'longitude is inside')
+    // On the grid of cells, so a cell is never cut in two.
+    const cell = 360 / 2 ** 20
+    for (const edge of [south, north, west, east]) {
+      assert.equal(edge / cell, Math.round(edge / cell))
+    }
   })
 
   it('applies the same search and filters as the list', async () => {
