@@ -132,6 +132,49 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
   ${SIGHTING_FIELDS}
 `
 
+export interface SightingCluster {
+  latitude: number
+  longitude: number
+  count: number
+  /** One of the sightings in it. If `count` is 1, it is the sighting. */
+  sightingId: string
+}
+
+export interface SightingClustersVariables {
+  search?: string
+  filter?: SightingFilter
+  zoom: number
+  bounds?: { south: number; west: number; north: number; east: number }
+}
+
+/**
+ * The sightings that match, grouped by position for the map. The server does
+ * the grouping, so the map downloads a few hundred points, not every sighting.
+ */
+export const SIGHTING_CLUSTERS_QUERY: TypedDocumentNode<
+  { sightingClusters: SightingCluster[] },
+  SightingClustersVariables
+> = gql`
+  query SightingClusters(
+    $search: String
+    $filter: SightingFilter
+    $zoom: Int!
+    $bounds: MapBounds
+  ) {
+    sightingClusters(
+      search: $search
+      filter: $filter
+      zoom: $zoom
+      bounds: $bounds
+    ) {
+      latitude
+      longitude
+      count
+      sightingId
+    }
+  }
+`
+
 interface SightingQueryData {
   /** Null if no sighting has the id. */
   sighting: UfoSighting | null

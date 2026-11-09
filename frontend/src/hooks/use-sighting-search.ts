@@ -11,6 +11,8 @@ import {
 import { createRetry } from '../utils/create-retry'
 import { useDebouncedValue } from './use-debounced-value'
 
+export type ResultsView = 'list' | 'map'
+
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
 const PAGE_SIZE = 20
@@ -66,6 +68,11 @@ export function useSightingSearch() {
     )
   }
 
+  // The results are a list unless the URL asks for the map.
+  const view: ResultsView = searchParams.get('view') === 'map' ? 'map' : 'list'
+  const setView = (nextView: ResultsView) =>
+    updateParam('view', nextView, 'list')
+
   const setQuery = (nextQuery: string) => updateParam('q', nextQuery, '')
   const setSort = (nextSort: SightingSortOption) =>
     updateParam('sort', nextSort, DEFAULT_SORT)
@@ -89,6 +96,8 @@ export function useSightingSearch() {
       sort: sightingSortEnum[sort],
       first: PAGE_SIZE,
     },
+    // The map asks for its own data, so the list isn't fetched behind it.
+    skip: view === 'map',
   })
 
   // While a new search loads, keep showing the previous results instead of
@@ -120,6 +129,13 @@ export function useSightingSearch() {
   }
 
   return {
+    view,
+    setView,
+    // What the map needs to ask for the same sightings as the list.
+    mapSearch: {
+      search: debouncedQuery || undefined,
+      ...(Object.keys(filter).length > 0 && { filter }),
+    },
     query,
     setQuery,
     sort,
