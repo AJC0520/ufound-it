@@ -117,6 +117,7 @@ const sorters = {
 export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
+  let nextSightingId = nodes.length + 1
   const submittedIds = new Set<string>()
   const anonymousUser = {
     __typename: 'User',
@@ -288,6 +289,23 @@ export async function mockGraphql(page: Page) {
       })
     }
 
+    if (operationName === 'DeleteSighting') {
+      const { id } = variables as { id: string }
+      const index = nodes.findIndex((node) => node.id === id)
+      if (!authorized || !submittedIds.has(id) || index < 0) {
+        return route.fulfill({
+          json: {
+            errors: [
+              { message: 'Forbidden', extensions: { code: 'FORBIDDEN' } },
+            ],
+          },
+        })
+      }
+      nodes.splice(index, 1)
+      submittedIds.delete(id)
+      return route.fulfill({ json: { data: { deleteSighting: id } } })
+    }
+
     if (operationName === 'UpdateSighting') {
       const { id, input } = variables as {
         id: string
@@ -332,7 +350,7 @@ export async function mockGraphql(page: Page) {
       const created = {
         __typename: 'Sighting',
         ...input,
-        id: `user-${nodes.length + 1}`,
+        id: `user-${nextSightingId++}`,
         datePosted: new Date().toISOString().slice(0, 10),
         userSubmitted: true,
         ownedByMe: true,
