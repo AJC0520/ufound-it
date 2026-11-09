@@ -31,20 +31,28 @@ export function useSightingSearch() {
   const sortParam = searchParams.get('sort')
   const sort = isSightingSortOption(sortParam) ? sortParam : DEFAULT_SORT
   const filters = {
-    shape: searchParams.get('shape') ?? '',
-    country: searchParams.get('country') ?? '',
+    shape: [...new Set(searchParams.getAll('shape'))],
+    country: [...new Set(searchParams.getAll('country'))],
     from: searchParams.get('from') ?? '',
     to: searchParams.get('to') ?? '',
   }
   const filter: SightingFilter = {
-    ...(filters.shape && { shape: filters.shape }),
-    ...(filters.country && { country: filters.country }),
+    ...(filters.shape.length > 0 && { shape: filters.shape }),
+    ...(filters.country.length > 0 && { country: filters.country }),
     ...(filters.from && { dateFrom: filters.from }),
     ...(filters.to && { dateTo: filters.to }),
   }
 
-  const setFilter = (key: keyof typeof filters, value: string) =>
-    updateParam(key, value, '')
+  const setFilter = (
+    key: keyof typeof filters,
+    value: string | string[],
+  ) => {
+    if (Array.isArray(value)) {
+      updateParams(key, value)
+    } else {
+      updateParam(key, value, '')
+    }
+  }
 
   function clearFilters() {
     setSearchParams(
@@ -64,6 +72,18 @@ export function useSightingSearch() {
         const next = new URLSearchParams(previous)
         if (value === defaultValue) next.delete(key)
         else next.set(key, value)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  function updateParams(key: string, values: string[]) {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        next.delete(key)
+        for (const value of values) next.append(key, value)
         return next
       },
       { replace: true },
@@ -131,6 +151,8 @@ export function useSightingSearch() {
     filters,
     setFilter,
     clearFilters,
+    shapeCounts: shownData?.sightings.shapeCounts ?? [],
+    countryCounts: shownData?.sightings.countryCounts ?? [],
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
     totalCountCapped: shownData?.sightings.totalCountCapped ?? false,
