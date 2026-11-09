@@ -72,8 +72,11 @@ function distinctValues(field: 'shape' | 'country') {
 }
 
 // Like the backend, sightings without the sorted field come last. The
-// datetimes are ISO strings, so comparing them as text sorts by date.
-function compareBy(field: 'datetime' | 'city' | 'shape', direction = 1) {
+// dates are ISO strings, so comparing them as text sorts by date.
+function compareBy(
+  field: 'datetime' | 'datePosted' | 'city' | 'shape',
+  direction = 1,
+) {
   return (a: UfoSighting, b: UfoSighting) => {
     const first = a[field]
     const second = b[field]
@@ -85,6 +88,7 @@ function compareBy(field: 'datetime' | 'city' | 'shape', direction = 1) {
 const sorters = {
   DATE_DESC: compareBy('datetime', -1),
   DATE_ASC: compareBy('datetime'),
+  POSTED_DESC: compareBy('datePosted', -1),
   CITY_ASC: compareBy('city'),
   SHAPE_ASC: compareBy('shape'),
 }

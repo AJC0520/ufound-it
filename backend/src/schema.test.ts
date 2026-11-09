@@ -173,6 +173,17 @@ describe('sightings search', () => {
     assert.ok(listCall().sql.includes('UNION'))
   })
 
+  // The DATE_POSTED index gives this order, like the date index does for
+  // the sighting date.
+  it('reads in submission order when many match and the sort is by submission', async () => {
+    fakeDatabase([], 20000)
+    await run(SIGHTINGS, { search: 'light', sort: 'POSTED_DESC' })
+
+    const { sql } = listCall()
+    assert.ok(!sql.includes('UNION'))
+    assert.ok(sql.includes('ORDER BY s.DATE_POSTED DESC'))
+  })
+
   it('requires every word and drops boolean mode operators', async () => {
     fakeDatabase([])
     await run(SIGHTINGS, { search: 'bright -light* "Tromsø"' })
@@ -242,6 +253,7 @@ describe('sightings sort', () => {
   const orders = {
     DATE_DESC: 's.SIGHTING_DATETIME DESC, s.UFO_SIGHTING_ID DESC',
     DATE_ASC: 's.SIGHTING_DATETIME ASC, s.UFO_SIGHTING_ID ASC',
+    POSTED_DESC: 's.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC',
     CITY_ASC: "NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC",
     SHAPE_ASC:
       "NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC",
@@ -398,6 +410,12 @@ describe('sightings cursor', () => {
       condition:
         '(s.SIGHTING_DATETIME > ? OR (s.SIGHTING_DATETIME = ? AND s.UFO_SIGHTING_ID > ?))',
       params: ['2005-01-01 00:30:00', '2005-01-01 00:30:00', 2, 2],
+    },
+    // Pages on the submission date, not the date it was seen.
+    POSTED_DESC: {
+      condition:
+        '(s.DATE_POSTED < ? OR (s.DATE_POSTED = ? AND s.UFO_SIGHTING_ID < ?))',
+      params: ['2005-02-01 00:00:00', '2005-02-01 00:00:00', 2, 2],
     },
     // Rows without a value come last, so they are always after the cursor.
     CITY_ASC: {

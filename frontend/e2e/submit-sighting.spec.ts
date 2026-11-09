@@ -362,3 +362,32 @@ test('a year before 1900 is rejected when leaving the field', async ({
     'The year must be 1900 or later.',
   )
 })
+
+test('a new report about an old event comes first under "Recently submitted"', async ({
+  page,
+}) => {
+  const fields = form(page)
+  await fields.datetime.fill('1995-06-01T22:00')
+  await fields.city.fill('Hamar')
+  await fields.country.fill('Norway')
+  await fields.shape.selectOption('light')
+  await fields.duration.fill('30')
+  await fields.latitude.fill('60.79')
+  await fields.longitude.fill('11.07')
+  await fields.description.fill('A light over Lake Mjøsa.')
+  await fields.submit.click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
+  ).toBeVisible()
+
+  // Seen in 1995, so by the date it was seen it is among the oldest.
+  await page.goto('./')
+  const titles = page.locator('.sighting-list__item h2')
+  await expect(titles.first()).not.toHaveText('Hamar, Norway')
+
+  await page
+    .getByRole('combobox', { name: 'Sort by' })
+    .selectOption({ label: 'Recently submitted' })
+  await expect(page).toHaveURL(/[?&]sort=posted-desc/)
+  await expect(titles.first()).toHaveText('Hamar, Norway')
+})

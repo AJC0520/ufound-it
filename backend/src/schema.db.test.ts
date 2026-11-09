@@ -15,6 +15,7 @@ const hasDatabase = Boolean(process.env.DB_NAME)
 type Node = {
   id: string
   datetime: string | null
+  datePosted: string | null
   city: string | null
   shape: string | null
   comments: string | null
@@ -36,7 +37,7 @@ async function sightings(variables: Record<string, unknown>): Promise<Page> {
                   first: $first, after: $after) {
           totalCount
           pageInfo { hasNextPage endCursor }
-          edges { node { id datetime city shape comments } }
+          edges { node { id datetime datePosted city shape comments } }
         }
       }`,
     variables,
@@ -112,7 +113,13 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
     }
   })
 
-  for (const sort of ['DATE_DESC', 'DATE_ASC', 'CITY_ASC', 'SHAPE_ASC']) {
+  for (const sort of [
+    'DATE_DESC',
+    'DATE_ASC',
+    'POSTED_DESC',
+    'CITY_ASC',
+    'SHAPE_ASC',
+  ]) {
     it(`gives the same order paging as in one big page (${sort})`, async () => {
       const onePage = await sightings({ sort, first: 60 })
       const paged = await loadPages({ sort, first: 20 }, 3)
@@ -179,6 +186,33 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
 
     // ISO 8601 strings sort the same as the dates they describe.
     assert.deepEqual(dates, [...dates].sort())
+  })
+
+  // NUFORC posted reports in batches, up to 1,510 on one day, so small
+  // pages end in the middle of a run of equal submission dates.
+  it('pages through sightings submitted on the same date in id order', async () => {
+    const onePage = await sightings({ sort: 'POSTED_DESC', first: 100 })
+    const paged = await loadPages({ sort: 'POSTED_DESC', first: 7 }, 15)
+
+    assert.deepEqual(paged.slice(0, 100), ids(onePage))
+    assert.equal(new Set(paged).size, paged.length, 'no duplicates')
+
+    const nodes = onePage.edges.map((edge) => edge.node)
+    let ties = 0
+    for (const [index, node] of nodes.slice(1).entries()) {
+      const previous = nodes[index]
+      const posted = node.datePosted ?? ''
+      const previousPosted = previous.datePosted ?? ''
+      assert.ok(posted <= previousPosted, `sighting ${node.id} is out of order`)
+      if (posted === previousPosted) {
+        ties++
+        assert.ok(
+          Number(node.id) < Number(previous.id),
+          `sighting ${node.id} should come before ${previous.id}`,
+        )
+      }
+    }
+    assert.ok(ties > 0, 'the newest sightings should share submission dates')
   })
 
   it('reports the end of the results', async () => {

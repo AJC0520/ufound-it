@@ -25,7 +25,7 @@ erDiagram
         int DURATION_SECONDS
         int DURATION_HOURS_MIN
         text COMMENTS "FULLTEXT index"
-        datetime DATE_POSTED
+        datetime DATE_POSTED "indexed"
         decimal LATITUDE
         decimal LONGITUDE
         int CREATED_BY_USER_ID FK
@@ -58,8 +58,9 @@ erDiagram
 - **Locations and shapes have their own tables.** The 80,000 sightings share
   about 24,000 places and 30 shapes, so each is stored once. The filter lists
   are read straight from these tables.
-- **Indexes match the queries.** The date index serves the date sorts and
-  keyset paging, the city, state, country and shape indexes serve search and
+- **Indexes match the queries.** The `SIGHTING_DATETIME` index serves the
+  newest and oldest sorts, the `DATE_POSTED` index serves the "Recently
+  submitted" sort, and both serve keyset paging. The city, state, country and shape indexes serve search and
   filters, and the `FULLTEXT` index serves word search (see
   [Search uses the indexes](api.md#search-uses-the-indexes)).
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
@@ -142,6 +143,7 @@ the code that needs it. The app user cannot change tables, so it runs as root:
 
 ```bash
 sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
+sudo mysql project_2_db < backend/db-design/migrations/003-add-date-posted-index.sql
 ```
 
 `create-tables.sql` already includes the schema migrations, and a new import

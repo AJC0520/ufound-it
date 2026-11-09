@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS UFO_SIGHTINGS (
     IS_USER_SUBMITTED BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (UFO_SIGHTING_ID),
     KEY IDX_SIGHTINGS_DATETIME (SIGHTING_DATETIME),
+    -- Serves the "Recently submitted" sort and its paging. InnoDB adds the
+    -- primary key to every index, so it also orders ties by id. Existing
+    -- databases get it from migrations/003-add-date-posted-index.sql.
+    KEY IDX_SIGHTINGS_DATE_POSTED (DATE_POSTED),
     KEY IDX_SIGHTINGS_LOCATION (LOCATION_ID),
     KEY IDX_SIGHTINGS_SHAPE (SHAPE_ID),
     -- Lets search match whole words in the comments without reading every
