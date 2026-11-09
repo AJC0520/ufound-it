@@ -1,0 +1,90 @@
+/* A window on the map with the pin on its centre, the size the maps in the
+   list always had. THUMBNAIL_WIDTH and THUMBNAIL_HEIGHT in MapThumbnail.tsx
+   decide which tiles are fetched, so the box is not bigger than they are. */
+.map-thumbnail {
+  position: relative;
+  flex: 0 0 240px;
+  width: 240px;
+  height: 180px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--code-bg);
+  box-shadow: var(--shadow);
+}
+
+/* Centered on the box, with its size set by the component. */
+.map-thumbnail__tiles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Each tile is placed by its pixel offset from the window's corner. */
+.map-thumbnail__tile {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+}
+
+/* The tip of the pin is at the bottom middle of its picture, so putting
+   that on the centre of the window puts the tip on the sighting. */
+.map-thumbnail__pin {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.4));
+  pointer-events: none;
+}
+
+/* The tiles cover a border on the picture itself, so the edge is drawn on
+   top. It turns green while the sighting is hovered. */
+.map-thumbnail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  pointer-events: none;
+  transition: box-shadow 0.15s;
+}
+
+.sighting-list__item:hover .map-thumbnail::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-thumbnail::after {
+    transition: none;
+  }
+}
+
+.map-thumbnail--empty {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  color: var(--text);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* The same shape, smaller. The tiles stay centred, so the pin does too. */
+@media (max-width: 640px) {
+  .map-thumbnail {
+    flex-basis: 168px;
+    width: 168px;
+    height: 126px;
+  }
+}
+
+/* A picture of a map would fill much of a phone screen next to each
+   result, so the list shows only the text there and the detail page shows
+   the map. A hidden picture is not fetched, so no tiles are loaded either. */
+@media (max-width: 480px) {
+  .map-thumbnail {
+    display: none;
+  }
+}

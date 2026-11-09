@@ -35,6 +35,8 @@ export const typeDefs = `#graphql
   enum SightingSort {
     DATE_DESC
     DATE_ASC
+    "Most recently submitted first, by datePosted."
+    POSTED_DESC
     CITY_ASC
     SHAPE_ASC
   }

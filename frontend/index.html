@@ -8,11 +8,15 @@
       name="description"
       content="Explore about 80,000 reported UFO sightings. Search by place, shape or description, see each sighting on a map, and report your own."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The wordmark's font, served from the app itself (see index.css). Loaded
+         early, since the wordmark is the first text on the page. The crossorigin
+         attribute is required for fonts, even from the same origin. -->
     <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&display=swap"
+      rel="preload"
+      href="/src/assets/fonts/bricolage-grotesque-800.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <title>UFOund it</title>
     <script>

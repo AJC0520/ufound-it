@@ -1,0 +1,206 @@
+import { useMutation } from '@apollo/client/react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
+import { countryCodeFromName, countryNameFromCode } from '../utils/countries'
+import type { PlaceResult } from '../utils/place-search'
+import type { Place } from '../utils/reverse-geocode'
+import {
+  datetimeError,
+  durationInSeconds,
+  hasLocationError,
+  initialValues,
+  placeFields,
+  serverFieldErrors,
+  validate,
+  type FormErrors,
+  type FormValues,
+  type PlaceField,
+} from '../utils/sighting-form'
+import { useReverseGeocode } from './use-reverse-geocode'
+
+export type LocationMode = 'map' | 'manual'
+
+/**
+ * State and behavior of the report form: the values, validation, the
+ * submit and what happens to focus afterwards. The page only renders it.
+ */
+export function useSightingForm() {
+  const [values, setValues] = useState(initialValues)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [submittedId, setSubmittedId] = useState<string>()
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [locationMode, setLocationMode] = useState<LocationMode>('map')
+  // Set when a place is found by name, so the map moves to it.
+  const [shownPlace, setShownPlace] = useState<{
+    position: [number, number]
+  } | null>(null)
+  const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  // Only US sightings have a state. The imported data uses US state codes,
+  // and other countries' regions don't fit that field.
+  const isUnitedStates = countryCodeFromName(values.country) === 'us'
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // Set by the handlers below, so focus only moves in response to the user,
+  // never on the first render.
+  const focusFirstError = useRef(false)
+  const focusHeading = useRef(false)
+
+  // After a failed submit, screen readers hear the first invalid field
+  // together with its error, and keyboard users start fixing it right away.
+  // Runs after render so the field already has aria-describedby.
+  useEffect(() => {
+    if (!focusFirstError.current) return
+    focusFirstError.current = false
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+      ?.focus()
+  }, [errors])
+
+  // Switching between the form and the confirmation removes the focused
+  // button, so focus goes to the new heading instead of the page body.
+  useEffect(() => {
+    if (!focusHeading.current) return
+    focusHeading.current = false
+    headingRef.current?.focus()
+  }, [submittedId])
+
+  function updateValue(field: keyof FormValues, value: string) {
+    setValues((previous) => ({ ...previous, [field]: value }))
+    setErrors((previous) => ({ ...previous, [field]: undefined }))
+  }
+
+  // Tell the user as soon as they leave the date field, not only on submit.
+  // An empty value is left alone, since the browser reports one while the
+  // date is half typed. Typing clears the message again (see updateValue).
+  function checkDatetime(datetime: string) {
+    const message = datetime ? datetimeError(datetime) : undefined
+    if (message) setErrors((previous) => ({ ...previous, datetime: message }))
+  }
+
+  // The pin decides the place. Whatever the fields held before, typed or
+  // from an earlier pin, belongs to the old location, so every field is
+  // replaced, and emptied where the lookup found nothing (e.g. at sea).
+  // The user can still edit the fields after the pin.
+  function fillPlace(place: Place | null) {
+    const found: Record<PlaceField, string> = {
+      city: place?.city ?? '',
+      state: place?.state ?? '',
+      country: (place?.country && countryNameFromCode(place.country)) ?? '',
+    }
+    for (const field of placeFields) {
+      if (values[field] !== found[field]) updateValue(field, found[field])
+    }
+  }
+
+  const lookup = useReverseGeocode(fillPlace)
+
+  // Only map clicks look up the place. Typed coordinates would send a
+  // request for every keystroke.
+  function updatePosition(position: [number, number]) {
+    const [latitude, longitude] = position
+    updateValue('latitude', latitude.toFixed(6))
+    updateValue('longitude', longitude.toFixed(6))
+    void lookup.lookUp(position)
+  }
+
+  // A place found by name already has its address, so there is nothing to
+  // look up. Any lookup still running for an earlier pin is cancelled, so
+  // its answer can't overwrite the fields.
+  function selectPlace({ position, place }: PlaceResult) {
+    lookup.reset()
+    updateValue('latitude', position[0].toFixed(6))
+    updateValue('longitude', position[1].toFixed(6))
+    fillPlace(place)
+    setShownPlace({ position })
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (loading) return
+    setSaveFailed(false)
+    const nextErrors = validate(values)
+    setErrors(nextErrors)
+    // The form shows country names, but the database stores codes.
+    // validate() has already reported a name that has no code.
+    const country = countryCodeFromName(values.country)
+    if (Object.keys(nextErrors).length > 0 || country === null) {
+      if (hasLocationError(nextErrors) || country === null) {
+        setLocationMode('manual')
+      }
+      focusFirstError.current = true
+      return
+    }
+
+    try {
+      const { data } = await createSighting({
+        // The cached lists don't contain the new sighting. Dropping them
+        // makes the search page fetch fresh results when it is opened.
+        update: (cache) => {
+          cache.evict({ fieldName: 'sightings' })
+          cache.evict({ fieldName: 'onThisDay' })
+        },
+        variables: {
+          input: {
+            // datetime-local gives local time without timezone, which is
+            // the format the API stores.
+            datetime: values.datetime,
+            city: values.city.trim(),
+            // A state typed before switching to another country is hidden,
+            // so it isn't sent either.
+            state: isUnitedStates ? values.state.trim() || null : null,
+            country,
+            shape: values.shape,
+            durationSeconds: durationInSeconds(values),
+            comments: values.comments.trim(),
+            latitude: Number(values.latitude),
+            longitude: Number(values.longitude),
+          },
+        },
+      })
+      if (!data) throw new Error('createSighting returned no data')
+      focusHeading.current = true
+      setSubmittedId(data.createSighting.id)
+    } catch (error) {
+      const fieldErrors = serverFieldErrors(error)
+      if (fieldErrors) {
+        if (hasLocationError(fieldErrors)) setLocationMode('manual')
+        focusFirstError.current = true
+        setErrors(fieldErrors)
+      } else {
+        setSaveFailed(true)
+      }
+    }
+  }
+
+  function startOver() {
+    setValues(initialValues)
+    lookup.reset()
+    setLocationMode('map')
+    setShownPlace(null)
+    focusHeading.current = true
+    setSubmittedId(undefined)
+  }
+
+  return {
+    values,
+    setValues,
+    errors,
+    submittedId,
+    saveFailed,
+    saving: loading,
+    locationMode,
+    setLocationMode,
+    isUnitedStates,
+    lookupStatus: lookup.status,
+    formRef,
+    headingRef,
+    updateValue,
+    checkDatetime,
+    updatePosition,
+    selectPlace,
+    shownPlace,
+    handleSubmit,
+    startOver,
+  }
+}
