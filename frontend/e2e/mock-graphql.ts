@@ -104,6 +104,15 @@ const sorters = {
 export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
+  const anonymousUser = {
+    __typename: 'User',
+    id: 'anonymous-user-1',
+    username: 'anonymous_test',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const anonymousKey = 'e2e-anonymous-key'
+  let userCreated = false
 
   // A pattern for the host, since Leaflet's tiles come from a.tile, b.tile and
   // c.tile.openstreetmap.org, and the list thumbnails from tile.openstreetmap.org.
@@ -113,6 +122,30 @@ export async function mockGraphql(page: Page) {
     const { operationName, variables } = route.request().postDataJSON() as {
       operationName: string
       variables: Record<string, unknown>
+    }
+
+    if (operationName === 'CreateAnonymousUser') {
+      userCreated = true
+      return route.fulfill({
+        json: {
+          data: {
+            createAnonymousUser: {
+              __typename: 'CreateAnonymousUserPayload',
+              user: anonymousUser,
+              key: anonymousKey,
+            },
+          },
+        },
+      })
+    }
+
+    if (operationName === 'Me') {
+      const authorized =
+        userCreated &&
+        route.request().headers().authorization === `Bearer ${anonymousKey}`
+      return route.fulfill({
+        json: { data: { me: authorized ? anonymousUser : null } },
+      })
     }
 
     if (operationName === 'Sightings') {

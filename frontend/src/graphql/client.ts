@@ -1,5 +1,11 @@
-import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client'
+import {
+  ApolloClient,
+  HttpLink,
+  InMemoryCache,
+  ApolloLink,
+} from '@apollo/client'
 import type { SightingsQueryData } from './queries'
+import { createAuthLink } from './auth-link'
 
 type SightingConnection = SightingsQueryData['sightings']
 
@@ -41,6 +47,6 @@ export function createCache() {
 }
 
 export const apolloClient = new ApolloClient({
-  link: new HttpLink({ uri: graphqlUrl }),
+  link: ApolloLink.from([createAuthLink(), new HttpLink({ uri: graphqlUrl })]),
   cache: createCache(),
 })

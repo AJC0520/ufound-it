@@ -8,6 +8,7 @@ import {
   insertSighting,
   type SightingsArgs,
 } from './db/sightings.ts'
+import { createAnonymousUser, type User } from './db/users.ts'
 import {
   validateCreateSighting,
   type CreateSightingInput,
@@ -30,6 +31,15 @@ export const typeDefs = `#graphql
     longitude: Float
     "True if a user submitted it through the app, false if it is from the NUFORC dataset."
     userSubmitted: Boolean!
+  }
+
+  "An anonymous user (created by createAnonymousUser)."
+  type User {
+    id: ID!
+    username: String!
+    email: String
+    "ISO 8601 timestamp when the user was created."
+    createdAt: String!
   }
 
   enum SightingSort {
@@ -122,6 +132,9 @@ export const typeDefs = `#graphql
       first: Int = 20
       after: String
     ): SightingConnection!
+
+    "Returns the current user based on the Authorization header, or null if not authenticated."
+    me: User
   }
 
   type Mutation {
@@ -131,6 +144,20 @@ export const typeDefs = `#graphql
     in the error extensions.
     """
     createSighting(input: CreateSightingInput!): Sighting!
+
+    """
+    Creates an anonymous user and returns the user and a one-time key.
+    The key should be returned to the client once; the server only stores its hash.
+    The client sends the key in the Authorization header as "Bearer <key>" on later requests.
+    """
+    createAnonymousUser: CreateAnonymousUserPayload!
+  }
+
+  "Returned by createAnonymousUser: the user and their one-time key."
+  type CreateAnonymousUserPayload {
+    user: User!
+    "One-time key to be used in Authorization: Bearer <key>. Store it securely on the client."
+    key: String!
   }
 `
 
@@ -144,6 +171,8 @@ export const resolvers = {
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
+    me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
+      context.user ?? null,
   },
   Mutation: {
     createSighting: (
@@ -157,6 +186,10 @@ export const resolvers = {
         })
       }
       return insertSighting(result.value)
+    },
+    createAnonymousUser: async () => {
+      const { user, key } = await createAnonymousUser()
+      return { user, key }
     },
   },
 }

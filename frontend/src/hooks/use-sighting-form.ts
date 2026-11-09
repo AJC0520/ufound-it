@@ -17,6 +17,7 @@ import {
   type PlaceField,
 } from '../utils/sighting-form'
 import { useReverseGeocode } from './use-reverse-geocode'
+import { useCreateAnonymousUser } from './use-auth'
 
 export type LocationMode = 'map' | 'manual'
 
@@ -35,6 +36,8 @@ export function useSightingForm() {
     position: [number, number]
   } | null>(null)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  const { ensureUser, loading: creatingUser } = useCreateAnonymousUser()
+  const submitting = useRef(false)
   // Only US sightings have a state. The imported data uses US state codes,
   // and other countries' regions don't fit that field.
   const isUnitedStates = countryCodeFromName(values.country) === 'us'
@@ -117,7 +120,7 @@ export function useSightingForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (loading) return
+    if (loading || submitting.current) return
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
@@ -132,7 +135,9 @@ export function useSightingForm() {
       return
     }
 
+    submitting.current = true
     try {
+      await ensureUser()
       const { data } = await createSighting({
         // The cached lists don't contain the new sighting. Dropping them
         // makes the search page fetch fresh results when it is opened.
@@ -170,6 +175,8 @@ export function useSightingForm() {
       } else {
         setSaveFailed(true)
       }
+    } finally {
+      submitting.current = false
     }
   }
 
@@ -188,7 +195,7 @@ export function useSightingForm() {
     errors,
     submittedId,
     saveFailed,
-    saving: loading,
+    saving: loading || creatingUser,
     locationMode,
     setLocationMode,
     isUnitedStates,
