@@ -27,6 +27,11 @@ interface SightingListProps {
   onLoadMore: () => void
 }
 
+function DateValue({ date }: { date: string | null }) {
+  if (!date) return 'Unknown'
+  return <time dateTime={date}>{formatDate(date)}</time>
+}
+
 function SightingList({
   sightings,
   totalCount,
@@ -116,12 +121,23 @@ function SightingList({
                     </h2>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
                   </div>
-                  <time dateTime={sighting.datetime ?? undefined}>
-                    {formatDate(sighting.datetime)}
-                  </time>
                 </div>
                 <dl className="sighting-list__details">
                   <div>
+                    <dt>Sighted</dt>
+                    <dd>
+                      <DateValue date={sighting.datetime} />
+                    </dd>
+                  </div>
+                  {/* Shown so the "Recently submitted" sort has a visible
+                      date to follow. */}
+                  <div>
+                    <dt>Reported on</dt>
+                    <dd>
+                      <DateValue date={sighting.datePosted} />
+                    </dd>
+                  </div>
+                  <div className="sighting-list__shape">
                     <dt>Shape</dt>
                     <dd>{formatShape(sighting.shape)}</dd>
                   </div>

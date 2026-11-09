@@ -55,6 +55,31 @@ describe('SightingList', () => {
     ).toMatch(/^https:\/\/tile\.openstreetmap\.org\/5\//)
   })
 
+  it('labels when each sighting happened and when it was reported', () => {
+    renderList({
+      sightings: [
+        {
+          ...mockSightings[0],
+          datetime: '1999-10-10T20:30:00',
+          datePosted: '2004-04-27T00:00:00',
+        },
+      ],
+    })
+
+    const value = (label: string) =>
+      screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    expect(value('Sighted')).toHaveTextContent('Oct 10, 1999')
+    expect(value('Sighted')?.querySelector('time')).toHaveAttribute(
+      'dateTime',
+      '1999-10-10T20:30:00',
+    )
+    expect(value('Reported on')).toHaveTextContent('Apr 27, 2004')
+    expect(value('Reported on')?.querySelector('time')).toHaveAttribute(
+      'dateTime',
+      '2004-04-27T00:00:00',
+    )
+  })
+
   it('marks only the sightings submitted by users', () => {
     renderList({
       sightings: [
@@ -149,6 +174,7 @@ describe('SightingList', () => {
           shape: null,
           durationSeconds: null,
           comments: null,
+          datePosted: null,
         },
       ],
     })
@@ -156,8 +182,9 @@ describe('SightingList', () => {
     expect(
       screen.getByRole('link', { name: 'Unknown location' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Unknown date')).toBeInTheDocument()
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
+    // Sighted, reported on, shape and duration.
+    expect(screen.getAllByText('Unknown')).toHaveLength(4)
+    expect(document.querySelector('time')).toBeNull()
   })
 
   it('uses plural result text and explains when no sightings match', () => {

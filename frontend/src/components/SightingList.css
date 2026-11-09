@@ -93,12 +93,6 @@
   }
 }
 
-.sighting-list__topline time {
-  color: var(--text);
-  flex: 0 0 auto;
-  font-size: 15px;
-}
-
 /* Each detail is a small label above its value, like a readout. */
 .sighting-list__details {
   display: flex;
@@ -123,7 +117,7 @@
   font-weight: 600;
 }
 
-.sighting-list__details div:first-child dd {
+.sighting-list__shape dd {
   text-transform: capitalize;
 }
 
@@ -193,12 +187,6 @@
 
   .sighting-results__header h1 {
     font-size: 28px;
-  }
-
-  .sighting-list__topline {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
   }
 
   .sighting-list__item {
