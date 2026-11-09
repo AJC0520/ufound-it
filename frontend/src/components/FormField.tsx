@@ -6,6 +6,8 @@ interface FormFieldProps {
   label: string
   required?: boolean
   error?: string
+  /** Short help under the control. It gets `${id}-hint`, for aria-describedby. */
+  hint?: string
   children: ReactNode
 }
 
@@ -15,6 +17,7 @@ export function FormField({
   label,
   required,
   error,
+  hint,
   children,
 }: FormFieldProps) {
   return (
@@ -29,6 +32,11 @@ export function FormField({
         )}
       </label>
       {children}
+      {hint && (
+        <p className="submit-sighting__hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
       {error && (
         <p className="submit-sighting__error" id={`${id}-error`}>
           {error}

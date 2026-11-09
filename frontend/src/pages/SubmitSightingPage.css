@@ -68,6 +68,13 @@
   gap: 6px;
 }
 
+.submit-sighting__hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
 .submit-sighting__duration {
   display: flex;
   gap: 8px;
