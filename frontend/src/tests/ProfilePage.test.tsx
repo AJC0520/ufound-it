@@ -46,7 +46,9 @@ describe('ProfilePage', () => {
     expect(
       await screen.findByRole('link', { name: 'Trondheim, Norway' }),
     ).toHaveAttribute('href', '/sightings/4')
-    const links = within(screen.getByRole('list')).getAllByRole('link')
+    const links = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => within(heading).getByRole('link'))
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/sightings/4',
       '/sightings/3',
@@ -64,6 +66,34 @@ describe('ProfilePage', () => {
       ),
     ).toBeInTheDocument()
     expect(document.title).toBe('Profile · UFOund it')
+    expect(
+      screen.getByRole('link', { name: 'Edit sighting in Trondheim, Norway' }),
+    ).toHaveAttribute('href', '/sightings/4/edit')
+  })
+
+  it('only offers edit actions on owned reports', async () => {
+    renderProfile([
+      {
+        ...loaded,
+        result: {
+          data: {
+            me: {
+              ...me,
+              sightings: [{ ...sightings[0], ownedByMe: false }, sightings[1]],
+            },
+          },
+        },
+      },
+    ])
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+    expect(
+      screen.queryByRole('link', {
+        name: 'Edit sighting in Trondheim, Norway',
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Edit sighting in Oslo, Norway' }),
+    ).toHaveAttribute('href', '/sightings/3/edit')
   })
 
   it('shows the empty state without sending a query or creating a user when no key exists', () => {

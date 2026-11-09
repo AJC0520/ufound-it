@@ -1,5 +1,9 @@
 import { GraphQLError } from 'graphql'
-import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from 'mysql2/promise'
 import type { NewSighting } from '../validate-sighting.ts'
 import { pool } from './pool.ts'
 
@@ -409,39 +413,45 @@ export async function findCountries(): Promise<string[]> {
   return rows.map((row) => row.value)
 }
 
-/**
- * Stores a validated user-submitted sighting and returns it as the API
- * shows it. Runs in one transaction so a failed insert does not leave a
- * new location or shape behind without a sighting.
- */
+async function findOrCreateReferences(
+  connection: PoolConnection,
+  sighting: NewSighting,
+) {
+  // Matches the import script: STATE and COUNTRY can be NULL, and the
+  // unique key does not treat NULLs as equal, so look up with <=> first.
+  const [locations] = await connection.query<RowDataPacket[]>(
+    `SELECT LOCATION_ID FROM LOCATIONS
+       WHERE CITY = ? AND STATE <=> ? AND COUNTRY <=> ? LIMIT 1`,
+    [sighting.city, sighting.state, sighting.country],
+  )
+  let locationId: number = locations[0]?.LOCATION_ID
+  if (locationId === undefined) {
+    // LAST_INSERT_ID(col) makes insertId the existing id if another
+    // request created the same location in the meantime.
+    const [created] = await connection.query<ResultSetHeader>(
+      `INSERT INTO LOCATIONS (CITY, STATE, COUNTRY) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE LOCATION_ID = LAST_INSERT_ID(LOCATION_ID)`,
+      [sighting.city, sighting.state, sighting.country],
+    )
+    locationId = created.insertId
+  }
+
+  const [shape] = await connection.query<ResultSetHeader>(
+    `INSERT INTO SHAPES (NAME) VALUES (?)
+       ON DUPLICATE KEY UPDATE SHAPE_ID = LAST_INSERT_ID(SHAPE_ID)`,
+    [sighting.shape],
+  )
+
+  return { locationId, shapeId: shape.insertId }
+}
+
 export async function insertSighting(sighting: NewSighting, userId: number) {
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-
-    // Matches the import script: STATE and COUNTRY can be NULL, and the
-    // unique key does not treat NULLs as equal, so look up with <=> first.
-    const [locations] = await connection.query<RowDataPacket[]>(
-      `SELECT LOCATION_ID FROM LOCATIONS
-       WHERE CITY = ? AND STATE <=> ? AND COUNTRY <=> ? LIMIT 1`,
-      [sighting.city, sighting.state, sighting.country],
-    )
-    let locationId: number = locations[0]?.LOCATION_ID
-    if (locationId === undefined) {
-      // LAST_INSERT_ID(col) makes insertId the existing id if another
-      // request created the same location in the meantime.
-      const [created] = await connection.query<ResultSetHeader>(
-        `INSERT INTO LOCATIONS (CITY, STATE, COUNTRY) VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE LOCATION_ID = LAST_INSERT_ID(LOCATION_ID)`,
-        [sighting.city, sighting.state, sighting.country],
-      )
-      locationId = created.insertId
-    }
-
-    const [shape] = await connection.query<ResultSetHeader>(
-      `INSERT INTO SHAPES (NAME) VALUES (?)
-       ON DUPLICATE KEY UPDATE SHAPE_ID = LAST_INSERT_ID(SHAPE_ID)`,
-      [sighting.shape],
+    const { locationId, shapeId } = await findOrCreateReferences(
+      connection,
+      sighting,
     )
 
     const [inserted] = await connection.query<ResultSetHeader>(
@@ -452,7 +462,7 @@ export async function insertSighting(sighting: NewSighting, userId: number) {
       [
         sighting.datetime,
         locationId,
-        shape.insertId,
+        shapeId,
         sighting.durationSeconds,
         sighting.comments,
         sighting.latitude,
@@ -467,6 +477,58 @@ export async function insertSighting(sighting: NewSighting, userId: number) {
     )
     await connection.commit()
     // A new sighting may belong to any date's answer.
+    clearOnThisDayCache()
+    return toNode(rows[0])
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
+}
+
+export async function updateSightingById(
+  id: string,
+  sighting: NewSighting,
+  userId: number,
+) {
+  const connection = await pool.getConnection()
+  try {
+    await connection.beginTransaction()
+    const [owned] = await connection.query<RowDataPacket[]>(
+      'SELECT UFO_SIGHTING_ID FROM UFO_SIGHTINGS WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ? FOR UPDATE',
+      [id, userId],
+    )
+    if (owned.length === 0) {
+      throw new GraphQLError('You can only edit your own sightings.', {
+        extensions: { code: 'FORBIDDEN' },
+      })
+    }
+    const { locationId, shapeId } = await findOrCreateReferences(
+      connection,
+      sighting,
+    )
+    await connection.query<ResultSetHeader>(
+      `UPDATE UFO_SIGHTINGS SET SIGHTING_DATETIME = ?, LOCATION_ID = ?, SHAPE_ID = ?,
+       DURATION_SECONDS = ?, COMMENTS = ?, LATITUDE = ?, LONGITUDE = ?
+       WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ?`,
+      [
+        sighting.datetime,
+        locationId,
+        shapeId,
+        sighting.durationSeconds,
+        sighting.comments,
+        sighting.latitude,
+        sighting.longitude,
+        id,
+        userId,
+      ],
+    )
+    const [rows] = await connection.query<RowDataPacket[]>(
+      `${SELECT} ${FROM} WHERE s.UFO_SIGHTING_ID = ?`,
+      [id],
+    )
+    await connection.commit()
     clearOnThisDayCache()
     return toNode(rows[0])
   } catch (error) {

@@ -124,6 +124,13 @@ export async function mockGraphql(page: Page) {
       operationName: string
       variables: Record<string, unknown>
     }
+    const authorized =
+      userCreated &&
+      route.request().headers().authorization === `Bearer ${anonymousKey}`
+    const forCurrentUser = (node: (typeof nodes)[number]) => ({
+      ...node,
+      ownedByMe: authorized && submittedIds.has(node.id),
+    })
 
     if (operationName === 'CreateAnonymousUser') {
       userCreated = true
@@ -141,9 +148,6 @@ export async function mockGraphql(page: Page) {
     }
 
     if (operationName === 'Me' || operationName === 'Profile') {
-      const authorized =
-        userCreated &&
-        route.request().headers().authorization === `Bearer ${anonymousKey}`
       return route.fulfill({
         json: {
           data: {
@@ -182,7 +186,7 @@ export async function mockGraphql(page: Page) {
               edges: pageNodes.map((node) => ({
                 __typename: 'SightingEdge',
                 cursor: node.id,
-                node,
+                node: forCurrentUser(node),
               })),
               pageInfo: {
                 __typename: 'PageInfo',
@@ -223,7 +227,10 @@ export async function mockGraphql(page: Page) {
             onThisDay: {
               __typename: 'OnThisDay',
               count: onDate.length,
-              sightings: onDate.filter((node) => node.comments).slice(0, 3),
+              sightings: onDate
+                .filter((node) => node.comments)
+                .slice(0, 3)
+                .map(forCurrentUser),
             },
           },
         },
@@ -237,11 +244,53 @@ export async function mockGraphql(page: Page) {
 
     if (operationName === 'Sighting') {
       const sighting = nodes.find((s) => s.id === variables.id)
-      return route.fulfill({ json: { data: { sighting: sighting ?? null } } })
+      return route.fulfill({
+        json: {
+          data: { sighting: sighting ? forCurrentUser(sighting) : null },
+        },
+      })
+    }
+
+    if (operationName === 'UpdateSighting') {
+      const { id, input } = variables as {
+        id: string
+        input: CreateSightingInput
+      }
+      const index = nodes.findIndex((node) => node.id === id)
+      if (!authorized || !submittedIds.has(id) || index < 0) {
+        return route.fulfill({
+          json: {
+            errors: [
+              { message: 'Forbidden', extensions: { code: 'FORBIDDEN' } },
+            ],
+          },
+        })
+      }
+      nodes[index] = {
+        ...nodes[index],
+        ...input,
+        city: input.city.trim().toLowerCase(),
+        comments: input.comments.trim(),
+      }
+      return route.fulfill({
+        json: { data: { updateSighting: forCurrentUser(nodes[index]) } },
+      })
     }
 
     // Accepts any input. Tests that need BAD_USER_INPUT use answerOnce.
     if (operationName === 'CreateSighting') {
+      if (!authorized) {
+        return route.fulfill({
+          json: {
+            errors: [
+              {
+                message: 'Key required',
+                extensions: { code: 'UNAUTHENTICATED' },
+              },
+            ],
+          },
+        })
+      }
       const { input } = variables as { input: CreateSightingInput }
       const created = {
         __typename: 'Sighting',
