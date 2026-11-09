@@ -118,6 +118,8 @@ export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
   const submittedIds = new Set<string>()
+  // In the order they were saved, which the profile lists newest first.
+  const favoriteIds = new Set<string>()
   const anonymousUser = {
     __typename: 'User',
     id: 'anonymous-user-1',
@@ -143,6 +145,7 @@ export async function mockGraphql(page: Page) {
     const forCurrentUser = (node: (typeof nodes)[number]) => ({
       ...node,
       ownedByMe: authorized && submittedIds.has(node.id),
+      favoritedByMe: authorized && favoriteIds.has(node.id),
     })
 
     if (operationName === 'CreateAnonymousUser') {
@@ -169,7 +172,13 @@ export async function mockGraphql(page: Page) {
                   ...anonymousUser,
                   sightings: nodes
                     .filter((node) => submittedIds.has(node.id))
+                    .map(forCurrentUser)
                     .reverse(),
+                  favorites: [...favoriteIds]
+                    .reverse()
+                    .map((id) =>
+                      forCurrentUser(nodes.find((n) => n.id === id)!),
+                    ),
                 }
               : null,
           },
@@ -314,6 +323,32 @@ export async function mockGraphql(page: Page) {
       })
     }
 
+    if (
+      operationName === 'FavoriteSighting' ||
+      operationName === 'UnfavoriteSighting'
+    ) {
+      const { id } = variables as { id: string }
+      const fail = (message: string, code: string) =>
+        route.fulfill({
+          json: { errors: [{ message, extensions: { code } }] },
+        })
+      if (!authorized) return fail('Key required', 'UNAUTHENTICATED')
+      if (!nodes.some((node) => node.id === id)) {
+        return fail('No such sighting', 'NOT_FOUND')
+      }
+      const saved = operationName === 'FavoriteSighting'
+      if (saved) favoriteIds.add(id)
+      else favoriteIds.delete(id)
+      const result = { __typename: 'Sighting', id, favoritedByMe: saved }
+      return route.fulfill({
+        json: {
+          data: saved
+            ? { favoriteSighting: result }
+            : { unfavoriteSighting: result },
+        },
+      })
+    }
+
     // Accepts any input. Tests that need BAD_USER_INPUT use answerOnce.
     if (operationName === 'CreateSighting') {
       if (!authorized) {
@@ -336,6 +371,7 @@ export async function mockGraphql(page: Page) {
         datePosted: new Date().toISOString().slice(0, 10),
         userSubmitted: true,
         ownedByMe: true,
+        favoritedByMe: false,
       }
       nodes.push(created)
       submittedIds.add(created.id)

@@ -2,10 +2,17 @@ import {
   MockedProvider,
   type MockedProviderProps,
 } from '@apollo/client/testing/react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localStorageAuthStorage } from '../graphql/auth-link'
+import { UNFAVORITE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { PROFILE_QUERY } from '../graphql/queries'
 import ProfilePage from '../pages/ProfilePage'
 import { mockSightings } from './mock-sightings'
@@ -23,6 +30,7 @@ const me = {
   email: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   sightings,
+  favorites: [],
 }
 const loaded = { request: { query: PROFILE_QUERY }, result: { data: { me } } }
 
@@ -151,5 +159,102 @@ describe('ProfilePage', () => {
       await screen.findByRole('link', { name: 'Trondheim, Norway' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('favorites', () => {
+    // Saved most recently first, as the server sends them.
+    const favorites = [mockSightings[5], mockSightings[6]].map((sighting) => ({
+      ...sighting,
+      __typename: 'Sighting',
+      favoritedByMe: true,
+    }))
+    const withFavorites = {
+      ...loaded,
+      result: { data: { me: { ...me, favorites } } },
+    }
+    const section = () => screen.getByRole('region', { name: 'Favorites' })
+
+    it('lists the favorites under their own heading, with Unfavorite on each', async () => {
+      renderProfile([withFavorites])
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Favorites' }),
+      ).toBeInTheDocument()
+      const links = within(section())
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => within(heading).getByRole('link'))
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/sightings/6',
+        '/sightings/7',
+      ])
+      const buttons = within(section()).getAllByRole('button', {
+        name: 'Unfavorite',
+      })
+      expect(buttons).toHaveLength(2)
+      // Which sighting it is, after the name.
+      expect(buttons[0]).toHaveAccessibleDescription(links[0].textContent!)
+      // The two lists have a heading each, with different ids.
+      const ids = [...document.querySelectorAll('[id]')].map((el) => el.id)
+      expect(new Set(ids).size).toBe(ids.length)
+    })
+
+    it('says how to get one when there are none', async () => {
+      renderProfile([loaded])
+
+      expect(
+        await within(
+          await screen.findByRole('region', { name: 'Favorites' }),
+        ).findByText(/You haven't saved any favorites yet/),
+      ).toBeInTheDocument()
+      expect(
+        within(section()).getByRole('link', { name: 'Browse sightings' }),
+      ).toHaveAttribute('href', '/')
+    })
+
+    it('removes a favorite at once and moves focus to the heading', async () => {
+      renderProfile([
+        withFavorites,
+        {
+          request: {
+            query: UNFAVORITE_SIGHTING_MUTATION,
+            variables: { id: '6' },
+          },
+          delay: 300,
+          result: {
+            data: {
+              unfavoriteSighting: {
+                __typename: 'Sighting',
+                id: '6',
+                favoritedByMe: false,
+              },
+            },
+          },
+        },
+      ])
+      await screen.findByRole('heading', { level: 2, name: 'Favorites' })
+      const [first] = within(section()).getAllByRole('button', {
+        name: 'Unfavorite',
+      })
+
+      fireEvent.click(first)
+
+      // Before the server has answered, the first one is gone and the
+      // second is left.
+      await waitFor(
+        () =>
+          expect(
+            within(section())
+              .getAllByRole('heading', { level: 3 })
+              .map((heading) =>
+                within(heading).getByRole('link').getAttribute('href'),
+              ),
+          ).toEqual(['/sightings/7']),
+        { timeout: 150 },
+      )
+      // The button that was pressed has left, so focus is on the heading.
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Favorites' }),
+      ).toHaveFocus()
+    })
   })
 })

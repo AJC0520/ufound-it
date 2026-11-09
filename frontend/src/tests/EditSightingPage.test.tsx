@@ -31,6 +31,7 @@ const original = {
   latitude: 63.43,
   longitude: 10.39,
   ownedByMe: true,
+  favoritedByMe: false,
   userSubmitted: true,
 }
 const loaded = {
@@ -123,6 +124,7 @@ describe('EditSightingPage', () => {
       email: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       sightings: [original],
+      favorites: [],
     }
     cache.writeQuery({
       query: PROFILE_QUERY,

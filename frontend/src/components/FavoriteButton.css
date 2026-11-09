@@ -1,0 +1,53 @@
+/* Looks like the Edit link next to it (SightingList.css), so the actions of
+   a sighting are one family. */
+.favorite-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--accent-strong);
+  background: var(--accent-bg);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--accent-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* Saved: a stronger tint besides the filled heart, so it is not shown by
+     colour alone. */
+  &[aria-pressed='true'] {
+    border-color: var(--accent-strong);
+    background: var(--accent-bg-strong);
+  }
+}
+
+.favorite-button__error {
+  margin: 8px 0 0;
+  color: var(--error);
+  font-size: 14px;
+}
+
+@media (forced-colors: active) {
+  .favorite-button {
+    border-color: CanvasText;
+
+    &[aria-pressed='true'] {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
+}

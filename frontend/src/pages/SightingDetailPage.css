@@ -155,3 +155,18 @@
     height: 280px;
   }
 }
+
+/* The favorite button and the edit link side by side, and wrapping on a
+   narrow screen. Their own top margin is replaced by this one. */
+.sighting-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+
+  .favorite-button,
+  .sighting-edit {
+    margin-top: 0;
+  }
+}

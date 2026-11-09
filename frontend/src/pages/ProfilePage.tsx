@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client/react'
 import { Link } from 'react-router'
 import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
+import { UnfavoriteButton } from '../components/FavoriteButton'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { PROFILE_QUERY } from '../graphql/queries'
@@ -18,6 +19,12 @@ function ProfilePage() {
     fetchPolicy: 'network-only',
   })
   const sightings = hasKey ? (data?.me?.sightings ?? []) : []
+  // A favorite that is removed leaves the list at once, since its own state
+  // in the cache is what is read, and the list from the server is not asked
+  // for again.
+  const favorites = hasKey
+    ? (data?.me?.favorites ?? []).filter((sighting) => sighting.favoritedByMe)
+    : []
 
   return (
     <section className="profile-page" aria-labelledby="profile-heading">
@@ -25,7 +32,7 @@ function ProfilePage() {
       <h1 id="profile-heading">Profile</h1>
       <p className="profile-page__notice">
         This profile belongs to this browser. Clearing site data removes access
-        to your submitted sightings.
+        to your submitted sightings and favorites.
       </p>
       <SightingList
         heading="Your sightings"
@@ -57,6 +64,41 @@ function ProfilePage() {
           </>
         }
       />
+      {/* Not shown while loading or after an error, which the list above
+          already reports, so they are not announced twice. */}
+      {!loading && !error && (
+        <SightingList
+          heading="Favorites"
+          headingId="favorites-heading"
+          headingLevel={2}
+          sightings={favorites}
+          totalCount={favorites.length}
+          loading={false}
+          error={false}
+          onRetry={() => {}}
+          hasNextPage={false}
+          loadingMore={false}
+          loadMoreFailed={false}
+          onLoadMore={() => {}}
+          renderActions={(sighting, titleId) => (
+            <UnfavoriteButton
+              sighting={sighting}
+              describedBy={titleId}
+              // The button leaves with the sighting, so focus goes to the
+              // heading of the list, which stays.
+              onRemove={() =>
+                document.getElementById('favorites-heading')?.focus()
+              }
+            />
+          )}
+          emptyMessage={
+            <>
+              You haven't saved any favorites yet. Use the Favorite button on a
+              sighting to keep it here. <Link to="/">Browse sightings</Link>
+            </>
+          }
+        />
+      )}
     </section>
   )
 }

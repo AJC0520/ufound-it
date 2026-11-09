@@ -61,10 +61,11 @@ export const SIGHTING_FIELDS = gql`
     longitude
     userSubmitted
     ownedByMe
+    favoritedByMe
   }
 `
 export const PROFILE_QUERY: TypedDocumentNode<{
-  me: (User & { sightings: UfoSighting[] }) | null
+  me: (User & { sightings: UfoSighting[]; favorites: UfoSighting[] }) | null
 }> = gql`
   query Profile {
     me {
@@ -73,6 +74,9 @@ export const PROFILE_QUERY: TypedDocumentNode<{
       email
       createdAt
       sightings {
+        ...SightingFields
+      }
+      favorites {
         ...SightingFields
       }
     }

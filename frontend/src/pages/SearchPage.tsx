@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
+import { FavoriteButton } from '../components/FavoriteButton'
 import HomeSplash from '../components/HomeSplash'
 import SearchBar from '../components/SearchBar'
 import SearchFilters from '../components/SearchFilters'
@@ -95,6 +96,9 @@ function SearchPage() {
           loadingMore={loadingMore}
           loadMoreFailed={loadMoreFailed}
           onLoadMore={loadMore}
+          renderActions={(sighting, titleId) => (
+            <FavoriteButton sighting={sighting} describedBy={titleId} />
+          )}
         />
       )}
     </>

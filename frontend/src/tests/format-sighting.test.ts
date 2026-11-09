@@ -23,6 +23,7 @@ const sighting: UfoSighting = {
   longitude: 10.7,
   userSubmitted: false,
   ownedByMe: false,
+  favoritedByMe: false,
 }
 
 describe('sighting formatters', () => {

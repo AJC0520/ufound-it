@@ -93,3 +93,36 @@ export const UPDATE_SIGHTING_MUTATION: TypedDocumentNode<
   }
   ${SIGHTING_FIELDS}
 `
+
+/**
+ * Saves or removes a favorite. Only the fields that change are asked for, so
+ * the answer updates the sighting wherever the cache holds it, and an
+ * optimistic response can be written out in full.
+ */
+type FavoriteResult = Pick<UfoSighting, 'id' | 'favoritedByMe'> & {
+  __typename: 'Sighting'
+}
+
+export const FAVORITE_SIGHTING_MUTATION: TypedDocumentNode<
+  { favoriteSighting: FavoriteResult },
+  { id: string }
+> = gql`
+  mutation FavoriteSighting($id: ID!) {
+    favoriteSighting(id: $id) {
+      id
+      favoritedByMe
+    }
+  }
+`
+
+export const UNFAVORITE_SIGHTING_MUTATION: TypedDocumentNode<
+  { unfavoriteSighting: FavoriteResult },
+  { id: string }
+> = gql`
+  mutation UnfavoriteSighting($id: ID!) {
+    unfavoriteSighting(id: $id) {
+      id
+      favoritedByMe
+    }
+  }
+`

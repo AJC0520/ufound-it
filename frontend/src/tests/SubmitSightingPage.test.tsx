@@ -110,6 +110,7 @@ const created = {
   longitude: 10.39,
   userSubmitted: true,
   ownedByMe: true,
+  favoritedByMe: false,
 }
 
 function renderPage(

@@ -23,6 +23,8 @@ export interface UfoSighting {
   /** True if a user reported it through the app, false if it is from NUFORC. */
   userSubmitted: boolean
   ownedByMe: boolean
+  /** True if the current user has saved it. False without a user key. */
+  favoritedByMe: boolean
 }
 
 // Kept as a runtime list so values read from the URL can be validated.
