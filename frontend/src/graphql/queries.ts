@@ -63,6 +63,23 @@ export const SIGHTING_FIELDS = gql`
     ownedByMe
   }
 `
+export const PROFILE_QUERY: TypedDocumentNode<{
+  me: (User & { sightings: UfoSighting[] }) | null
+}> = gql`
+  query Profile {
+    me {
+      id
+      username
+      email
+      createdAt
+      sightings {
+        ...SightingFields
+      }
+    }
+  }
+  ${SIGHTING_FIELDS}
+`
+
 export const ON_THIS_DAY_QUERY: TypedDocumentNode<
   { onThisDay: { count: number; sightings: UfoSighting[] } },
   { month: number; day: number }

@@ -5,6 +5,7 @@ function header(page: Page) {
   const banner = page.getByRole('banner')
   return {
     home: banner.getByRole('link', { name: 'UFOund it' }),
+    profile: banner.getByRole('link', { name: 'Profile', exact: true }),
     report: banner.getByRole('link', { name: 'Report a sighting' }),
     theme: banner.getByRole('switch', { name: 'Dark mode' }),
   }
@@ -18,9 +19,13 @@ async function boxOf(locator: ReturnType<Page['locator']>) {
 
 // Whether every part shares the logo's row.
 async function expectOneRow(page: Page) {
-  const { home, report, theme } = header(page)
+  const { home, profile, report, theme } = header(page)
   const homeBox = await boxOf(home)
-  for (const box of [await boxOf(report), await boxOf(theme)]) {
+  for (const box of [
+    await boxOf(profile),
+    await boxOf(report),
+    await boxOf(theme),
+  ]) {
     expect(box.y).toBeLessThan(homeBox.y + homeBox.height)
     expect(box.y + box.height).toBeGreaterThan(homeBox.y)
   }
@@ -36,7 +41,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await mockGraphql(page)
     await page.goto('./')
-    const { home, report, theme } = header(page)
+    const { home, profile, report, theme } = header(page)
 
     await expectOneRow(page)
     expect(
@@ -49,6 +54,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     await home.focus()
     await page.keyboard.press('Tab')
+    await expect(profile).toBeFocused()
+    await expect(page.getByRole('tooltip')).toHaveText('Your sightings')
+    await page.keyboard.press('Tab')
     await expect(report).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(theme).toBeFocused()
@@ -57,11 +65,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 // 480 px is the widest with the short link, and 481 to 520 px the range
 // where the smaller logo keeps the full link from wrapping.
-for (const width of [375, 480, 481, 520]) {
+for (const width of [375, 480, 481, 520, 600, 601, 640, 641]) {
   test(`keeps the header on one row at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 640 })
     await mockGraphql(page)
     await page.goto('./')
     await expectOneRow(page)
+    const { profile, report } = header(page)
+    const profileBox = await boxOf(profile)
+    const reportBox = await boxOf(report)
+    expect(reportBox.x - profileBox.x - profileBox.width).toBeLessThanOrEqual(
+      12,
+    )
   })
 }

@@ -104,6 +104,7 @@ const sorters = {
 export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
+  const submittedIds = new Set<string>()
   const anonymousUser = {
     __typename: 'User',
     id: 'anonymous-user-1',
@@ -139,12 +140,23 @@ export async function mockGraphql(page: Page) {
       })
     }
 
-    if (operationName === 'Me') {
+    if (operationName === 'Me' || operationName === 'Profile') {
       const authorized =
         userCreated &&
         route.request().headers().authorization === `Bearer ${anonymousKey}`
       return route.fulfill({
-        json: { data: { me: authorized ? anonymousUser : null } },
+        json: {
+          data: {
+            me: authorized
+              ? {
+                  ...anonymousUser,
+                  sightings: nodes
+                    .filter((node) => submittedIds.has(node.id))
+                    .reverse(),
+                }
+              : null,
+          },
+        },
       })
     }
 
@@ -240,6 +252,7 @@ export async function mockGraphql(page: Page) {
         ownedByMe: true,
       }
       nodes.push(created)
+      submittedIds.add(created.id)
       return route.fulfill({ json: { data: { createSighting: created } } })
     }
 

@@ -9,6 +9,7 @@ import './App.css'
 // fetched when their route is first visited, including by direct link.
 const SightingDetailPage = lazy(() => import('./pages/SightingDetailPage'))
 const SubmitSightingPage = lazy(() => import('./pages/SubmitSightingPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 
 function App() {
   return (
@@ -23,6 +24,7 @@ function App() {
             <Route path="/" element={<SearchPage />} />
             <Route path="/sightings/:id" element={<SightingDetailPage />} />
             <Route path="/submit" element={<SubmitSightingPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
           </Routes>
         </Suspense>
       </main>

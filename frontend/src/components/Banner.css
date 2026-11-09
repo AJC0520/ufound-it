@@ -37,7 +37,8 @@
   letter-spacing: -0.03em;
 }
 
-.banner__title:focus-visible {
+.banner__title:focus-visible,
+.banner__profile:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 4px;
@@ -47,6 +48,68 @@
   flex: 0 0 auto;
   width: 44px;
   height: 40px;
+}
+
+.banner__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.banner__profile-control {
+  position: relative;
+  display: flex;
+}
+
+.banner__profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-h);
+  background: var(--code-bg);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.banner__profile:hover {
+  border-color: var(--accent-strong);
+}
+
+.banner__profile[aria-current='page'] {
+  color: var(--accent-strong);
+  border-color: var(--accent-strong);
+  background: var(--accent-bg);
+}
+
+.banner__tooltip {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  right: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-h);
+  background: var(--code-bg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.banner__profile-control:hover .banner__tooltip,
+.banner__profile-control:focus-within .banner__tooltip {
+  visibility: visible;
 }
 
 /* A link, since it opens a page, styled as the header's main action. */
@@ -99,7 +162,7 @@
 /* The full-size logo, the link and the switch need about 490 px, so the
    smaller logo starts above the 480 px where the link is shortened.
    Otherwise the header would wrap on its own. */
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .banner__title {
     gap: 8px;
     font-size: 1.3rem;
@@ -192,7 +255,16 @@
    the link's text stays for screen readers, so its name is still "Report
    a sighting" and still starts with the word that shows. The header can
    still wrap, so a wider font or larger text never pushes it off screen. */
-@media (max-width: 480px) {
+@media (max-width: 600px) {
+  .banner__profile {
+    width: 40px;
+    padding: 8px;
+  }
+
+  .banner__profile-label {
+    display: none;
+  }
+
   .banner__content,
   .banner__nav {
     gap: 8px;
@@ -231,5 +303,24 @@
 
   .banner__theme-icon {
     padding: 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .banner__content,
+  .banner__nav {
+    gap: 6px;
+  }
+
+  .banner__logo {
+    display: none;
+  }
+
+  .banner__submit {
+    padding: 8px;
+  }
+
+  .banner__theme {
+    --theme-icon: 24px;
   }
 }
