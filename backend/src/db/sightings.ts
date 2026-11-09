@@ -225,6 +225,51 @@ function facetQuery(
   }
 }
 
+type SightingFacetCount = { value: string; count: number }
+type SightingFacetCacheEntry = {
+  at: number
+  values: SightingFacetCount[]
+}
+
+const SIGHTING_FACET_TTL_MS = 60 * 60 * 1000
+const SIGHTING_FACET_CACHE_SIZE = 500
+const sightingFacetCache = new Map<string, SightingFacetCacheEntry>()
+
+/** Forgets cached counts after sighting data changes, and for tests. */
+export function clearSightingsFacetCache() {
+  sightingFacetCache.clear()
+}
+
+async function findFacetCounts(
+  query: ReturnType<typeof facetQuery>,
+  isFirstPage: boolean,
+): Promise<SightingFacetCount[]> {
+  const key = JSON.stringify([query.sql, query.params])
+  const cached = sightingFacetCache.get(key)
+  if (
+    cached &&
+    (!isFirstPage || Date.now() - cached.at < SIGHTING_FACET_TTL_MS)
+  ) {
+    return cached.values
+  }
+  if (!isFirstPage) return []
+  if (cached) sightingFacetCache.delete(key)
+
+  const [rows] = await pool.query<
+    (RowDataPacket & { value: string; count: number })[]
+  >(query.sql, query.params)
+  const values = rows.map((row) => ({
+    value: row.value,
+    count: Number(row.count),
+  }))
+
+  if (sightingFacetCache.size >= SIGHTING_FACET_CACHE_SIZE) {
+    sightingFacetCache.clear()
+  }
+  sightingFacetCache.set(key, { at: Date.now(), values })
+  return values
+}
+
 // The last row of a page, so the next page can seek past it instead of
 // skipping rows with OFFSET. `value` is null for a missing city or shape.
 interface Cursor {
@@ -298,25 +343,19 @@ export async function findSightings(args: SightingsArgs) {
     search,
     buildFilters(args, 'country'),
   )
-  const [countResult, shapeResult, countryResult] = await Promise.all([
+  const [countResult, [shapeCounts, countryCounts]] = await Promise.all([
     pool.query<(RowDataPacket & { total: number })[]>(
       `SELECT COUNT(*) AS total FROM (
          SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
          ${toWhere(filters.conditions)} LIMIT ?) counted`,
       [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
     ),
-    pool.query<(RowDataPacket & { value: string; count: number })[]>(
-      shapeFacet.sql,
-      shapeFacet.params,
-    ),
-    pool.query<(RowDataPacket & { value: string; count: number })[]>(
-      countryFacet.sql,
-      countryFacet.params,
-    ),
+    Promise.all([
+      findFacetCounts(shapeFacet, !cursor),
+      findFacetCounts(countryFacet, !cursor),
+    ]),
   ])
   const total = countResult[0][0]?.total ?? 0
-  const shapeCounts = shapeResult[0]
-  const countryCounts = countryResult[0]
   const capped = total > COUNT_LIMIT
 
   // With many matches, the date sorts read in date order and stop after a
@@ -359,14 +398,8 @@ export async function findSightings(args: SightingsArgs) {
     },
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
-    shapeCounts: shapeCounts.map((row) => ({
-      value: row.value,
-      count: Number(row.count),
-    })),
-    countryCounts: countryCounts.map((row) => ({
-      value: row.value,
-      count: Number(row.count),
-    })),
+    shapeCounts,
+    countryCounts,
   }
 }
 
@@ -676,6 +709,7 @@ export async function insertSighting(sighting: NewSighting, userId: number) {
     // A new sighting may belong to any date's answer, or to a map group.
     clearOnThisDayCache()
     clearClusterCache()
+    clearSightingsFacetCache()
     return toNode(rows[0])
   } catch (error) {
     await connection.rollback()
@@ -697,6 +731,7 @@ export async function deleteSightingById(id: string, userId: number) {
   }
   clearOnThisDayCache()
   clearClusterCache()
+  clearSightingsFacetCache()
   return id
 }
 
@@ -743,6 +778,7 @@ export async function updateSightingById(
     )
     await connection.commit()
     clearOnThisDayCache()
+    clearSightingsFacetCache()
     return toNode(rows[0])
   } catch (error) {
     await connection.rollback()

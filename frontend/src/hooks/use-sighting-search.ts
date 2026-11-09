@@ -153,7 +153,7 @@ export function useSightingSearch() {
       search: debouncedQuery || undefined,
       ...(Object.keys(filter).length > 0 && { filter }),
       sort: sightingSortEnum[sort],
-      first: view === 'map' ? 1 : PAGE_SIZE,
+      first: PAGE_SIZE,
     },
   })
 

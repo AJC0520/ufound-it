@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
-import { clearClusterCache } from './db/sightings.ts'
+import { clearClusterCache, clearSightingsFacetCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
@@ -83,6 +83,7 @@ const listCall = () =>
 beforeEach(() => {
   calls = []
   clearClusterCache()
+  clearSightingsFacetCache()
 })
 afterEach(() => {
   mock.restoreAll()
@@ -597,6 +598,63 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
+  it('caches facet counts from the first page for later pages and repeat requests', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)], 2, {
+      shapes: [{ value: 'light', count: 7 }],
+      countries: [{ value: 'no', count: 8 }],
+    })
+    const query = `query ($filter: SightingFilter, $first: Int, $after: String) {
+      sightings(filter: $filter, first: $first, after: $after) {
+        edges { cursor node { id } }
+        pageInfo { endCursor }
+        totalCount
+        shapeCounts { value count }
+        countryCounts { value count }
+      }
+    }`
+    const variables = {
+      filter: { shape: ['light'], country: ['no'] },
+      first: 1,
+    }
+
+    const firstPage = await run(query, variables)
+    assert.deepEqual(firstPage.sightings.shapeCounts, [
+      { value: 'light', count: 7 },
+    ])
+    assert.deepEqual(firstPage.sightings.countryCounts, [
+      { value: 'no', count: 8 },
+    ])
+    assert.equal(
+      calls.filter((call) => call.sql.includes('GROUP BY')).length,
+      2,
+    )
+
+    calls = []
+    const nextPage = await run(query, {
+      ...variables,
+      after: firstPage.sightings.pageInfo.endCursor,
+    })
+    assert.deepEqual(
+      nextPage.sightings.shapeCounts,
+      firstPage.sightings.shapeCounts,
+    )
+    assert.deepEqual(
+      nextPage.sightings.countryCounts,
+      firstPage.sightings.countryCounts,
+    )
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+
+    calls = []
+    await run(query, variables)
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+  })
+
   it('accepts multiple shape and country filters and returns self-excluding counts', async () => {
     fakeDatabase([sightingRow(1)], 1, {
       shapes: [

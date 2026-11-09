@@ -828,7 +828,7 @@ describe('SearchPage', () => {
         expect(requests.at(-1)).toEqual({
           search: 'oslo',
           sort: 'DATE_DESC',
-          first: 1,
+          first: 10,
           filter: { shape: ['light'] },
         }),
       )
@@ -836,6 +836,22 @@ describe('SearchPage', () => {
       expect(
         await screen.findByRole('checkbox', { name: 'Norway (4)' }),
       ).toBeInTheDocument()
+    })
+
+    it('uses the same page size when switching between map and list views', async () => {
+      const user = userEvent.setup()
+      const requests = renderSearchPage('/?view=map')
+
+      await screen.findByTestId('cluster-map')
+      await waitFor(() => expect(requests.at(-1)?.first).toBe(10))
+      const requestCount = requests.length
+
+      await user.click(screen.getByRole('button', { name: 'List' }))
+
+      expect(
+        await screen.findByText('Showing 5 of 12 results'),
+      ).toBeInTheDocument()
+      expect(requests).toHaveLength(requestCount)
     })
 
     it('goes back to the list and removes view from the URL', async () => {
