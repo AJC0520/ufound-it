@@ -136,7 +136,10 @@ export function useSightingForm() {
       const { data } = await createSighting({
         // The cached lists don't contain the new sighting. Dropping them
         // makes the search page fetch fresh results when it is opened.
-        update: (cache) => cache.evict({ fieldName: 'sightings' }),
+        update: (cache) => {
+          cache.evict({ fieldName: 'sightings' })
+          cache.evict({ fieldName: 'onThisDay' })
+        },
         variables: {
           input: {
             // datetime-local gives local time without timezone, which is

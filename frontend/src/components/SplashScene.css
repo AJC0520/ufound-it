@@ -1,0 +1,153 @@
+/* The stage, over the whole hero. Nothing on it can be clicked, so the alien
+   stays pressable, to skip the scene. */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The lights going down, so the beam has something to shine against. */
+.scene__dim {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: light-dark(rgb(14 20 48 / 0.12), rgb(0 0 0 / 0.18));
+}
+
+/* The bars of a wide film. */
+.scene__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 16px;
+  background: light-dark(var(--night), #03050d);
+}
+
+.scene__bar--top {
+  top: 0;
+}
+
+.scene__bar--bottom {
+  bottom: 0;
+}
+
+/* Where Green stands, on the line of the text. Actors are placed from here in
+   em, so the same scene fits any size of heading. Its place is measured. */
+.scene__origin {
+  position: absolute;
+}
+
+.scene__purple {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0.66em;
+}
+
+.scene__purple .alien {
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+
+.scene__saucer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1.2em;
+}
+
+.scene__saucer-body {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0.04em 0.05em rgb(0 0 0 / 0.3));
+}
+
+.scene__dome {
+  fill: light-dark(var(--night), #e9f3ff);
+}
+
+.scene__hull {
+  fill: light-dark(var(--night), #c9d3e6);
+}
+
+.scene__deck {
+  fill: light-dark(#2a3354, #e9f3ff);
+}
+
+.scene__light {
+  fill: var(--lime);
+}
+
+/* It starts under the hull and reaches the ground, whose distance is measured
+   and set on the stage. It widens downwards, like the beam in the logo. */
+.scene__beam {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1.1em;
+  height: var(--beam, 1em);
+  margin-left: -0.55em;
+  opacity: 0;
+  transform-origin: top;
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  background: linear-gradient(
+    to bottom,
+    light-dark(rgb(182 242 74 / 0.75), rgb(182 242 74 / 0.5)),
+    light-dark(rgb(182 242 74 / 0.18), rgb(182 242 74 / 0.04))
+  );
+}
+
+/* Under the middle of an alien, which is 0.66em wide. */
+.scene__shadow {
+  position: absolute;
+  left: 0.33em;
+  bottom: -0.05em;
+  width: 0.6em;
+  height: 0.1em;
+  margin-left: -0.3em;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    closest-side,
+    light-dark(rgb(14 20 48 / 0.35), rgb(0 0 0 / 0.55)),
+    transparent
+  );
+}
+
+/* Against the question mark, at the height of Purple's face. */
+.scene__pow {
+  position: absolute;
+  left: 0.02em;
+  bottom: 0.55em;
+  width: 0.6em;
+  height: 0.6em;
+  opacity: 0;
+  overflow: visible;
+  fill: #f5c542;
+  stroke: #e0752d;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.scene__puff {
+  position: absolute;
+  bottom: 0;
+  width: 0.2em;
+  height: 0.2em;
+  margin-left: -0.1em;
+  border-radius: 50%;
+  opacity: 0;
+  background: light-dark(rgb(61 68 96 / 0.4), rgb(195 201 219 / 0.4));
+}
+
+/* A short hero has no room for the bars. */
+@media (max-width: 760px) {
+  .scene__bar {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql'
 import {
   findCountries,
+  findOnThisDay,
   findShapes,
   findSightingById,
   findSightings,
@@ -89,9 +90,23 @@ export const typeDefs = `#graphql
     longitude: Float!
   }
 
+  "The sightings on a day of the year, in any year."
+  type OnThisDay {
+    "All of them, also those without a description."
+    count: Int!
+    "The oldest three that have a description."
+    sightings: [Sighting!]!
+  }
+
   type Query {
     "Returns \\"ok\\" when the server is up."
     health: String!
+
+    """
+    The sightings on a date, in any year. Fails with code BAD_USER_INPUT if it
+    is not a date. Kept for an hour for each date, until a sighting is added.
+    """
+    onThisDay(month: Int!, day: Int!): OnThisDay!
 
     shapes: [String!]!
     countries: [String!]!
@@ -122,6 +137,8 @@ export const typeDefs = `#graphql
 export const resolvers = {
   Query: {
     health: () => 'ok',
+    onThisDay: (_parent: unknown, args: { month: number; day: number }) =>
+      findOnThisDay(args.month, args.day),
     shapes: () => findShapes(),
     countries: () => findCountries(),
     sighting: (_parent: unknown, args: { id: string }) =>

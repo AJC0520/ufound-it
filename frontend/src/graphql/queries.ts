@@ -41,6 +41,21 @@ export const SIGHTING_FIELDS = gql`
     userSubmitted
   }
 `
+export const ON_THIS_DAY_QUERY: TypedDocumentNode<
+  { onThisDay: { count: number; sightings: UfoSighting[] } },
+  { month: number; day: number }
+> = gql`
+  query OnThisDay($month: Int!, $day: Int!) {
+    onThisDay(month: $month, day: $day) {
+      count
+      sightings {
+        ...SightingFields
+      }
+    }
+  }
+  ${SIGHTING_FIELDS}
+`
+
 export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]

@@ -1,3 +1,4 @@
+import HomeSplash from '../components/HomeSplash'
 import SearchBar from '../components/SearchBar'
 import SearchFilters from '../components/SearchFilters'
 import SightingList from '../components/SightingList'
@@ -33,6 +34,7 @@ function SearchPage() {
 
   return (
     <>
+      <HomeSplash />
       <div className="search-page__controls">
         <SearchBar
           query={query}

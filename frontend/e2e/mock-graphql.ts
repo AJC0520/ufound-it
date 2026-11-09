@@ -165,6 +165,25 @@ export async function mockGraphql(page: Page) {
         },
       })
     }
+    // Like the backend: the oldest three on the date with a description.
+    if (operationName === 'OnThisDay') {
+      const { month, day } = variables as { month: number; day: number }
+      const date = `-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      const onDate = nodes
+        .filter((node) => node.datetime?.slice(4, 10) === date)
+        .sort(compareBy('datetime'))
+      return route.fulfill({
+        json: {
+          data: {
+            onThisDay: {
+              __typename: 'OnThisDay',
+              count: onDate.length,
+              sightings: onDate.filter((node) => node.comments).slice(0, 3),
+            },
+          },
+        },
+      })
+    }
     if (operationName === 'Shapes') {
       return route.fulfill({
         json: { data: { shapes: distinctValues('shape') } },
