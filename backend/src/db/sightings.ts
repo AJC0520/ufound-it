@@ -42,7 +42,8 @@ const SELECT = `
     s.DATE_POSTED AS datePosted,
     s.LATITUDE AS latitude,
     s.LONGITUDE AS longitude,
-    s.IS_USER_SUBMITTED AS userSubmitted`
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    s.CREATED_BY_USER_ID AS createdByUserId`
 
 // Looked up here, never built from user input, so it cannot inject SQL.
 // The id breaks ties so pages stay stable when values repeat.
@@ -108,6 +109,8 @@ function toNode(row: RowDataPacket) {
     datePosted: row.datePosted?.replace(' ', 'T') ?? null,
     // BOOLEAN is TINYINT(1) in MySQL, so it arrives as 0 or 1.
     userSubmitted: Boolean(row.userSubmitted),
+    createdByUserId:
+      row.createdByUserId == null ? null : Number(row.createdByUserId),
   }
 }
 
@@ -475,6 +478,15 @@ export async function findSightingById(id: string) {
   return rows[0] ? toNode(rows[0]) : null
 }
 
+export async function findSightingsByUserId(userId: number) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `${SELECT} ${FROM} WHERE s.CREATED_BY_USER_ID = ?
+     ORDER BY s.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC`,
+    [userId],
+  )
+  return rows.map(toNode)
+}
+
 export async function findShapes(): Promise<string[]> {
   const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
     'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME ASC',
@@ -556,7 +568,7 @@ export async function findCountries(): Promise<string[]> {
  * shows it. Runs in one transaction so a failed insert does not leave a
  * new location or shape behind without a sighting.
  */
-export async function insertSighting(sighting: NewSighting) {
+export async function insertSighting(sighting: NewSighting, userId: number) {
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -589,8 +601,8 @@ export async function insertSighting(sighting: NewSighting) {
     const [inserted] = await connection.query<ResultSetHeader>(
       `INSERT INTO UFO_SIGHTINGS (SIGHTING_DATETIME, LOCATION_ID, SHAPE_ID,
          DURATION_SECONDS, COMMENTS, DATE_POSTED, LATITUDE, LONGITUDE,
-         IS_USER_SUBMITTED)
-       VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, TRUE)`,
+         IS_USER_SUBMITTED, CREATED_BY_USER_ID)
+       VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, TRUE, ?)`,
       [
         sighting.datetime,
         locationId,
@@ -599,6 +611,7 @@ export async function insertSighting(sighting: NewSighting) {
         sighting.comments,
         sighting.latitude,
         sighting.longitude,
+        userId,
       ],
     )
 

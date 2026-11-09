@@ -8,6 +8,7 @@ import BackLink from '../components/BackLink'
 import { SHAPES_QUERY } from '../graphql/queries'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
+import { SHAPE_HELP_REPORT } from '../utils/shape-help'
 import { durationUnits, type DurationUnit } from '../utils/sighting-form'
 import './SubmitSightingPage.css'
 
@@ -102,12 +103,18 @@ function SubmitSightingPage() {
             label="Shape"
             required
             error={errors.shape}
+            hint={SHAPE_HELP_REPORT}
           >
             <select
               {...fieldProps(
                 'sighting-shape',
                 errors.shape,
-                shapesUnavailable ? 'sighting-shape-status' : undefined,
+                [
+                  'sighting-shape-hint',
+                  shapesUnavailable && 'sighting-shape-status',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
               )}
               value={values.shape}
               onChange={(event) =>

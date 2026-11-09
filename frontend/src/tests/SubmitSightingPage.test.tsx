@@ -109,6 +109,7 @@ const created = {
   latitude: 63.43,
   longitude: 10.39,
   userSubmitted: true,
+  ownedByMe: true,
 }
 
 function renderPage(
@@ -237,6 +238,15 @@ function renderWithFakeDatabase(
 }
 
 describe('SubmitSightingPage', () => {
+  it('explains what shape means, to everyone and as its description', async () => {
+    renderPage([])
+
+    const shape = await screen.findByLabelText('Shape *')
+    expect(shape).toHaveAccessibleDescription(/What the object looked like/)
+    // Visible, not only a tooltip, so touch and keyboard users get it too.
+    expect(screen.getByText(/What the object looked like/)).toBeVisible()
+  })
+
   it('shows and submits shapes returned by the API rather than the fallback list', async () => {
     renderPage([
       {
@@ -279,7 +289,8 @@ describe('SubmitSightingPage', () => {
     await screen.findByText(/Showing default shapes instead/)
     expect(screen.getByLabelText('Shape *')).toBeEnabled()
     expect(screen.getByLabelText('Shape *')).toHaveAccessibleDescription(
-      'Could not load shapes. Showing default shapes instead.',
+      // After the help text that every shape field has.
+      /Choose the closest match\. Could not load shapes\. Showing default shapes instead\.$/,
     )
     expect(screen.getByRole('option', { name: 'circle' })).toBeInTheDocument()
     fillForm()
@@ -769,6 +780,42 @@ describe('SubmitSightingPage', () => {
         await screen.findByRole('heading', { name: 'Sighting submitted' }),
       ).toBeInTheDocument()
       expect(operations).toEqual(['CreateSighting'])
+    })
+
+    it('does not create a user on a visit or an invalid submission', () => {
+      const operations = renderWithFakeDatabase('/submit', {
+        withAuthKey: false,
+      })
+
+      expect(operations).toEqual([])
+      expect(localStorageAuthStorage.getKey()).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+      expect(
+        screen.getByText('Please correct the highlighted fields.'),
+      ).toBeInTheDocument()
+      expect(operations).toEqual([])
+      expect(localStorageAuthStorage.getKey()).toBeNull()
+    })
+
+    it('creates one user and one sighting when the first submission is clicked twice', async () => {
+      const operations = renderWithFakeDatabase('/submit', {
+        withAuthKey: false,
+        latencyMs: 50,
+      })
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Shape *')).toBeEnabled(),
+      )
+      fillFields()
+      const button = screen.getByRole('button', { name: 'Submit sighting' })
+      fireEvent.click(button)
+      fireEvent.click(button)
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+      expect(operations).toEqual(['CreateAnonymousUser', 'CreateSighting'])
+      expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
 
     it('creates and stores an anonymous key before the first sighting submission', async () => {

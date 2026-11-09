@@ -160,6 +160,14 @@ function renderSearchPage(
 const DEBOUNCE_MS = 300
 
 describe('SearchPage', () => {
+  it('describes the shape filter to screen readers', async () => {
+    renderSearchPage('/')
+
+    expect(await screen.findByLabelText('Shape')).toHaveAccessibleDescription(
+      /The shape the witness reported/,
+    )
+  })
+
   it('lists New Zealand from the API and finds an enriched Gisborne sighting', async () => {
     const requests = renderSearchPage('/', {
       sightings: [

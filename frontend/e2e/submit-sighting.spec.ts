@@ -267,9 +267,10 @@ test('empty required fields show errors next to each field', async ({
   )
   // aria-describedby ties each message to its field, which is what puts it
   // "next to" the field for screen reader users.
-  const expectedErrors: [Locator, string][] = [
+  // The shape also has its help text in the description, after the error.
+  const expectedErrors: [Locator, string | RegExp][] = [
     [fields.datetime, 'Enter when you saw the object.'],
-    [fields.shape, 'Choose the closest shape.'],
+    [fields.shape, /^Choose the closest shape\. What the object looked like/],
     [fields.duration, 'Enter how long it lasted, at least 1 second.'],
     [fields.city, 'Enter the city.'],
     [fields.country, 'Enter the country.'],

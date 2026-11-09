@@ -16,6 +16,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 29.8830556,
     longitude: -97.9411111,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '2',
@@ -31,6 +32,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 28.9783333,
     longitude: -96.6458333,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '3',
@@ -46,6 +48,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 59.9138688,
     longitude: 10.7522454,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '4',
@@ -61,6 +64,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 63.4305149,
     longitude: 10.3950528,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '5',
@@ -76,6 +80,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 33.4483333,
     longitude: -112.0733333,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '6',
@@ -91,6 +96,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 47.6063889,
     longitude: -122.3308333,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '7',
@@ -106,6 +112,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 51.5073509,
     longitude: -0.1277583,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '8',
@@ -121,6 +128,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 33.3942655,
     longitude: -104.5230242,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '9',
@@ -136,6 +144,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 69.6492047,
     longitude: 18.9553239,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '10',
@@ -151,6 +160,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 43.653226,
     longitude: -79.3831843,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '11',
@@ -166,6 +176,7 @@ export const mockSightings: UfoSighting[] = [
     latitude: 60.3912628,
     longitude: 5.3220544,
     userSubmitted: false,
+    ownedByMe: false,
   },
   {
     id: '12',
@@ -181,5 +192,6 @@ export const mockSightings: UfoSighting[] = [
     latitude: 36.1749705,
     longitude: -115.137223,
     userSubmitted: false,
+    ownedByMe: false,
   },
 ]

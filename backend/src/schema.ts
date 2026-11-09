@@ -6,6 +6,7 @@ import {
   findSightingById,
   findSightingClusters,
   findSightings,
+  findSightingsByUserId,
   insertSighting,
   type ClustersArgs,
   type SightingsArgs,
@@ -33,6 +34,8 @@ export const typeDefs = `#graphql
     longitude: Float
     "True if a user submitted it through the app, false if it is from the NUFORC dataset."
     userSubmitted: Boolean!
+    "True if the current anonymous user submitted this sighting."
+    ownedByMe: Boolean!
   }
 
   "An anonymous user (created by createAnonymousUser)."
@@ -42,6 +45,8 @@ export const typeDefs = `#graphql
     email: String
     "ISO 8601 timestamp when the user was created."
     createdAt: String!
+    "This user's submitted sightings, most recently submitted first."
+    sightings: [Sighting!]!
   }
 
   enum SightingSort {
@@ -180,7 +185,8 @@ export const typeDefs = `#graphql
 
   type Mutation {
     """
-    Stores a user-submitted sighting and returns it. Invalid input fails
+    Stores a sighting owned by the current anonymous user. Requires authentication.
+    Invalid input fails
     with code BAD_USER_INPUT and a \`fieldErrors\` list of { field, message }
     in the error extensions.
     """
@@ -217,18 +223,34 @@ export const resolvers = {
     me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
       context.user ?? null,
   },
+  User: {
+    sightings: (user: User) => findSightingsByUserId(user.id),
+  },
+  Sighting: {
+    ownedByMe: (
+      sighting: { createdByUserId: number | null },
+      _args: unknown,
+      context: { user?: User | null },
+    ) => Boolean(context.user && sighting.createdByUserId === context.user.id),
+  },
   Mutation: {
     createSighting: (
       _parent: unknown,
       { input }: { input: CreateSightingInput },
+      context: { user?: User | null },
     ) => {
+      if (!context.user) {
+        throw new GraphQLError('A user key is required to submit a sighting.', {
+          extensions: { code: 'UNAUTHENTICATED' },
+        })
+      }
       const result = validateCreateSighting(input)
       if (!result.ok) {
         throw new GraphQLError('The sighting has invalid fields.', {
           extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
         })
       }
-      return insertSighting(result.value)
+      return insertSighting(result.value, context.user.id)
     },
     createAnonymousUser: async () => {
       const { user, key } = await createAnonymousUser()

@@ -1,0 +1,125 @@
+import {
+  MockedProvider,
+  type MockedProviderProps,
+} from '@apollo/client/testing/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { localStorageAuthStorage } from '../graphql/auth-link'
+import { PROFILE_QUERY } from '../graphql/queries'
+import ProfilePage from '../pages/ProfilePage'
+import { mockSightings } from './mock-sightings'
+
+const sightings = [mockSightings[3], mockSightings[2]].map((sighting) => ({
+  ...sighting,
+  __typename: 'Sighting',
+  userSubmitted: true,
+  ownedByMe: true,
+}))
+const me = {
+  __typename: 'User',
+  id: '41',
+  username: 'anonymous_profile',
+  email: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  sightings,
+}
+const loaded = { request: { query: PROFILE_QUERY }, result: { data: { me } } }
+
+function renderProfile(mocks: MockedProviderProps['mocks']) {
+  return render(
+    <MockedProvider mocks={mocks}>
+      <MemoryRouter>
+        <ProfilePage />
+      </MemoryRouter>
+    </MockedProvider>,
+  )
+}
+
+beforeEach(() => {
+  localStorageAuthStorage.setKey('profile-test-key')
+})
+
+describe('ProfilePage', () => {
+  it('lists the submitted sightings in server order with detail links and semantic headings', async () => {
+    renderProfile([loaded])
+    expect(
+      await screen.findByRole('link', { name: 'Trondheim, Norway' }),
+    ).toHaveAttribute('href', '/sightings/4')
+    const links = within(screen.getByRole('list')).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/sightings/4',
+      '/sightings/3',
+    ])
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Profile' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Your sightings' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2)
+    expect(
+      screen.getByText(
+        /This profile belongs to this browser.*Clearing site data/,
+      ),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Profile · UFOund it')
+  })
+
+  it('shows the empty state without sending a query or creating a user when no key exists', () => {
+    localStorageAuthStorage.clear()
+    const result = vi.fn(() => ({ data: { me } }))
+    renderProfile([{ request: { query: PROFILE_QUERY }, result }])
+    expect(
+      screen.getByText(/You haven't submitted any sightings/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Report a sighting' }),
+    ).toHaveAttribute('href', '/submit')
+    expect(result).not.toHaveBeenCalled()
+    expect(localStorageAuthStorage.getKey()).toBeNull()
+  })
+
+  it('offers reporting when the current user has no sightings', async () => {
+    renderProfile([
+      { ...loaded, result: { data: { me: { ...me, sightings: [] } } } },
+    ])
+    expect(
+      await screen.findByRole('link', { name: 'Report a sighting' }),
+    ).toHaveAttribute('href', '/submit')
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+  })
+
+  it('handles an unknown browser key without creating another user', async () => {
+    renderProfile([{ ...loaded, result: { data: { me: null } } }])
+    expect(
+      await screen.findByRole('link', { name: 'Report a sighting' }),
+    ).toBeInTheDocument()
+    expect(localStorageAuthStorage.getKey()).toBe('profile-test-key')
+  })
+
+  it('announces loading before the sightings arrive', async () => {
+    const { container } = renderProfile([{ ...loaded, delay: 50 }])
+    expect(screen.getByText('Loading sightings…')).toBeInTheDocument()
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+      'Loading…',
+    )
+    expect(screen.queryByText(/You haven't submitted/)).not.toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+  })
+
+  it('announces errors and recovers when the user retries', async () => {
+    renderProfile([
+      { request: { query: PROFILE_QUERY }, error: new Error('Offline') },
+      loaded,
+    ])
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load sightings.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(
+      await screen.findByRole('link', { name: 'Trondheim, Norway' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
