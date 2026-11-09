@@ -28,6 +28,12 @@ const pages: {
       expect(page.getByText('Showing 2 of 12 results')).toBeVisible(),
   },
   {
+    name: 'search page as a map',
+    path: './#/?view=map',
+    ready: (page) =>
+      expect(page.locator('.cluster-marker').first()).toBeVisible(),
+  },
+  {
     name: 'detail page',
     path: './#/sightings/3',
     ready: (page) =>

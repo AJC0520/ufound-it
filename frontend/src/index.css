@@ -131,16 +131,20 @@ code {
 
 /* Map tiles are images, so light-dark() can't reach them. In dark mode
    they are inverted and turned back to their own hues, which keeps water
-   blue and parks green on a dark map. Markers sit outside the tile pane
-   and keep their colors. The pictures in the result list are tiles too. */
+   blue and parks green on a dark map. Brighter and more contrasty than a
+   plain inversion, which left the thin place names grey on dark grey, and
+   less saturated so the roads don't glare. Markers sit outside the tile
+   pane and keep their colors. The pictures in the result list are tiles too. */
 :root[data-theme='dark'] .leaflet-tile-pane,
 :root[data-theme='dark'] .map-thumbnail__tiles {
-  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+  filter: invert(1) hue-rotate(180deg) brightness(1.25) contrast(1.2)
+    saturate(0.8);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .leaflet-tile-pane,
   :root:not([data-theme='light']) .map-thumbnail__tiles {
-    filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+    filter: invert(1) hue-rotate(180deg) brightness(1.25) contrast(1.2)
+      saturate(0.8);
   }
 }

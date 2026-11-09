@@ -85,7 +85,11 @@ function SightingList({
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
-        <ResultsHeading id="results-heading">{heading}</ResultsHeading>
+        {/* Focusable, so the page can move focus here after the map opens the
+            list. */}
+        <ResultsHeading id="results-heading" tabIndex={-1}>
+          {heading}
+        </ResultsHeading>
         <p aria-live="polite">{summary}</p>
       </div>
 

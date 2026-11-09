@@ -4,9 +4,11 @@ import {
   findOnThisDay,
   findShapes,
   findSightingById,
+  findSightingClusters,
   findSightings,
   findSightingsByUserId,
   insertSighting,
+  type ClustersArgs,
   type SightingsArgs,
 } from './db/sightings.ts'
 import { createAnonymousUser, type User } from './db/users.ts'
@@ -65,6 +67,8 @@ export const typeDefs = `#graphql
     dateFrom: String
     "ISO 8601 date, inclusive."
     dateTo: String
+    "Only sightings inside this part of the world, edges included."
+    bounds: MapBounds
   }
 
   type SightingEdge {
@@ -113,6 +117,30 @@ export const typeDefs = `#graphql
     sightings: [Sighting!]!
   }
 
+  "Sightings that are close together, as one point on a map."
+  type SightingCluster {
+    "The average position of the sightings in it."
+    latitude: Float!
+    longitude: Float!
+    count: Int!
+    "One of the sightings in it. If count is 1, it is the sighting."
+    sightingId: ID!
+    """
+    True if all of them are at exactly the same position, which is common
+    since many reports are placed at the centre of a town. Zooming in can
+    never split such a group, so a client can show them as a list instead.
+    """
+    exact: Boolean!
+  }
+
+  "The part of the world a map shows, in degrees."
+  input MapBounds {
+    south: Float!
+    west: Float!
+    north: Float!
+    east: Float!
+  }
+
   type Query {
     "Returns \\"ok\\" when the server is up."
     health: String!
@@ -128,6 +156,19 @@ export const typeDefs = `#graphql
 
     "Returns null if the id does not exist."
     sighting(id: ID!): Sighting
+
+    """
+    The sightings that match, grouped by position for a map. The groups are
+    about 64 px wide at the Leaflet \`zoom\` level, so a map gets about the
+    same number of points at every zoom. Takes the same \`search\` and
+    \`filter\` as \`sightings\`. Sightings without a position are left out.
+    """
+    sightingClusters(
+      search: String
+      filter: SightingFilter
+      zoom: Int!
+      bounds: MapBounds
+    ): [SightingCluster!]!
 
     "\`search\` matches city, shape and comments. \`first\` is limited to 1-100."
     sightings(
@@ -177,6 +218,8 @@ export const resolvers = {
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
+    sightingClusters: (_parent: unknown, args: ClustersArgs) =>
+      findSightingClusters(args),
     me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
       context.user ?? null,
   },
