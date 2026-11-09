@@ -302,6 +302,118 @@ export async function findSightings(args: SightingsArgs) {
   }
 }
 
+export interface ClustersArgs {
+  search?: string | null
+  filter?: SightingsArgs['filter']
+  zoom: number
+  bounds?: {
+    south: number
+    west: number
+    north: number
+    east: number
+  } | null
+}
+
+// A viewport holds a few hundred 64 px cells at most, so this is never
+// reached by a map that is zoomed the way the client asks. It only stops a
+// request for the whole world at the deepest zoom from returning every row.
+const CLUSTER_LIMIT = 1000
+const MAX_ZOOM = 18
+
+// Grouping reads every matching row, about 0.3 s for the whole dataset. The
+// map's first view is the same for every visitor, and the bounds are rounded
+// by the client, so answers are reused for a while. When the cache is full
+// it is emptied, which is simpler than choosing what to drop, and it only
+// costs the next few requests a trip to the database.
+const CLUSTER_TTL_MS = 10 * 60 * 1000
+const CLUSTER_CACHE_SIZE = 500
+type Clusters = Awaited<ReturnType<typeof queryClusters>>
+const clusterCache = new Map<string, { at: number; value: Clusters }>()
+
+/** Forgets the kept answers. For tests, and when a new sighting comes in. */
+export function clearClusterCache() {
+  clusterCache.clear()
+}
+
+/**
+ * Sightings with a position, grouped into grid cells that are 64 px wide at
+ * the given Leaflet zoom level (360 degrees is 256 * 2^zoom px wide), so
+ * the map gets the same number of markers at every zoom. Search and filters
+ * work like in `findSightings`, and the grouping is done by the database so
+ * the client never downloads individual sightings it cannot tell apart.
+ */
+export async function findSightingClusters(args: ClustersArgs) {
+  validateClusterArgs(args)
+  const key = JSON.stringify([
+    args.search?.trim() || null,
+    args.filter ?? null,
+    args.zoom,
+    args.bounds ?? null,
+  ])
+  const cached = clusterCache.get(key)
+  if (cached && Date.now() - cached.at < CLUSTER_TTL_MS) return cached.value
+
+  const value = await queryClusters(args)
+  if (clusterCache.size >= CLUSTER_CACHE_SIZE) clusterCache.clear()
+  clusterCache.set(key, { at: Date.now(), value })
+  return value
+}
+
+function validateClusterArgs(args: ClustersArgs) {
+  if (!Number.isInteger(args.zoom) || args.zoom < 0) {
+    throw new GraphQLError('zoom must be a whole number of 0 or more.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+  if (
+    args.bounds &&
+    Object.values(args.bounds).some((value) => !Number.isFinite(value))
+  ) {
+    throw new GraphQLError('bounds must be finite numbers.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+}
+
+async function queryClusters(args: ClustersArgs) {
+  const cellSize = 360 / 2 ** (Math.min(args.zoom, MAX_ZOOM) + 2)
+
+  const search = args.search?.trim() ? searchSql(args.search) : null
+  const filters = buildFilters(args)
+  // Sightings without a position cannot be shown on a map.
+  const conditions = [
+    's.LATITUDE IS NOT NULL',
+    's.LONGITUDE IS NOT NULL',
+    ...filters.conditions,
+  ]
+  const params = [...filters.params]
+
+  const { bounds } = args
+  if (bounds) {
+    conditions.push('s.LATITUDE BETWEEN ? AND ?', 's.LONGITUDE BETWEEN ? AND ?')
+    params.push(bounds.south, bounds.north, bounds.west, bounds.east)
+  }
+
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT COUNT(*) AS count,
+            AVG(s.LATITUDE) AS latitude,
+            AVG(s.LONGITUDE) AS longitude,
+            MIN(s.UFO_SIGHTING_ID) AS sightingId
+     FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+     ${toWhere(conditions)}
+     GROUP BY FLOOR(s.LATITUDE / ?), FLOOR(s.LONGITUDE / ?)
+     LIMIT ?`,
+    [...(search?.params ?? []), ...params, cellSize, cellSize, CLUSTER_LIMIT],
+  )
+
+  return rows.map((row) => ({
+    count: Number(row.count),
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    sightingId: String(row.sightingId),
+  }))
+}
+
 export async function findSightingById(id: string) {
   // MySQL reads '1abc' as 1 when comparing it with a number column, which
   // would show the wrong sighting instead of "not found".
@@ -446,8 +558,9 @@ export async function insertSighting(sighting: NewSighting) {
       [inserted.insertId],
     )
     await connection.commit()
-    // A new sighting may belong to any date's answer.
+    // A new sighting may belong to any date's answer, or to a map group.
     clearOnThisDayCache()
+    clearClusterCache()
     return toNode(rows[0])
   } catch (error) {
     await connection.rollback()

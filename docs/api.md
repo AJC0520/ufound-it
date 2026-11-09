@@ -11,6 +11,16 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   default and at most 100. Search matches city, shape and comments.
   Filters are shape, country, state and a date range. Sort is date (newest or
   oldest), city or shape. All of it runs in the database.
+- `sightingClusters(search, filter, zoom, bounds)` returns the matching
+  sightings that have a position, grouped for the search page's map. The
+  groups are grid cells that are 64 px wide at the Leaflet `zoom` level, so
+  the map gets a few hundred points at any zoom instead of every sighting.
+  Each has an average position, a `count` and the `sightingId` of one sighting
+  in it, which is the sighting itself when `count` is 1. It takes the same
+  `search` and `filter` as `sightings`, and `bounds` limits it to the part of
+  the world on screen. At most 1,000 groups are returned. Answers are kept
+  for ten minutes, since grouping reads every match and the first view is the
+  same for everyone. They are dropped when a sighting is added.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid

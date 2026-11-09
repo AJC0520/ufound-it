@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
+import { clearClusterCache } from './db/sightings.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
@@ -60,6 +61,7 @@ const listCall = () => calls.find((call) => !call.sql.includes('COUNT(*)'))!
 
 beforeEach(() => {
   calls = []
+  clearClusterCache()
 })
 afterEach(() => {
   mock.restoreAll()
@@ -486,5 +488,97 @@ describe('sighting', () => {
 
     assert.equal(sighting, null)
     assert.equal(calls.length, 0)
+  })
+})
+
+describe('sightingClusters', () => {
+  const CLUSTERS = `
+    query ($search: String, $filter: SightingFilter, $zoom: Int!, $bounds: MapBounds) {
+      sightingClusters(search: $search, filter: $filter, zoom: $zoom, bounds: $bounds) {
+        latitude longitude count sightingId
+      }
+    }`
+
+  // Always answers with the rows, also though the SQL has COUNT(*) in it,
+  // which fakeDatabase takes for the list's count query.
+  function fakeClusters(rows: unknown[]) {
+    mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      return Promise.resolve([rows])
+    })
+  }
+
+  it('returns the groups the database made, with numbers and string ids', async () => {
+    // MySQL gives COUNT and AVG as strings or BigInts, and ids as numbers.
+    fakeClusters([
+      { count: '3', latitude: '63.4', longitude: '10.4', sightingId: 7 },
+    ])
+    const { sightingClusters } = await run(CLUSTERS, { zoom: 4 })
+
+    assert.deepEqual(sightingClusters, [
+      { latitude: 63.4, longitude: 10.4, count: 3, sightingId: '7' },
+    ])
+  })
+
+  it('groups in cells that are 64 px wide at the zoom level', async () => {
+    fakeClusters([])
+    await run(CLUSTERS, { zoom: 2 })
+    await run(CLUSTERS, { zoom: 3 })
+
+    // 360 degrees are 256 * 2^zoom px wide, so a cell is 360 / 2^(zoom + 2).
+    assert.deepEqual(calls[0].params.slice(-3), [22.5, 22.5, 1000])
+    assert.deepEqual(calls[1].params.slice(-3), [11.25, 11.25, 1000])
+  })
+
+  it('only counts sightings with a position, inside the bounds', async () => {
+    fakeClusters([])
+    const bounds = { south: 50, west: 0, north: 70, east: 20 }
+    await run(CLUSTERS, { zoom: 5, bounds })
+
+    const { sql, params } = calls[0]
+    assert.match(sql, /s\.LATITUDE IS NOT NULL/)
+    assert.match(sql, /s\.LATITUDE BETWEEN \? AND \?/)
+    assert.deepEqual(params.slice(0, 4), [50, 70, 0, 20])
+  })
+
+  it('applies the same search and filters as the list', async () => {
+    fakeClusters([])
+    await run(CLUSTERS, {
+      search: 'oslo',
+      filter: { shape: 'light', country: 'no' },
+      zoom: 5,
+    })
+
+    const { sql, params } = calls[0]
+    assert.match(
+      sql,
+      /JOIN \(.*\) matches ON matches\.id = s\.UFO_SIGHTING_ID/s,
+    )
+    assert.match(sql, /sh\.NAME = \?/)
+    assert.match(sql, /l\.COUNTRY = \?/)
+    assert.ok(params.includes('light') && params.includes('no'))
+    assert.ok(params.includes('oslo%'))
+  })
+
+  it('rejects a negative zoom', async () => {
+    fakeClusters([])
+    const response = await server.executeOperation({
+      query: CLUSTERS,
+      variables: { zoom: -1 },
+    })
+    assert.equal(response.body.kind, 'single')
+    const { errors } = response.body.singleResult
+    assert.equal(errors?.[0].extensions?.code, 'BAD_USER_INPUT')
+    assert.equal(calls.length, 0)
+  })
+
+  it('answers the same request from memory, until a different one is made', async () => {
+    fakeClusters([{ count: 1, latitude: 1, longitude: 2, sightingId: 3 }])
+    await run(CLUSTERS, { zoom: 3 })
+    await run(CLUSTERS, { zoom: 3 })
+    assert.equal(calls.length, 1)
+
+    await run(CLUSTERS, { zoom: 4 })
+    assert.equal(calls.length, 2)
   })
 })
