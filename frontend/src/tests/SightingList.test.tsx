@@ -1,14 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SightingList from '../components/SightingList'
 import { formatLocation } from '../utils/format-sighting'
 import { mockSightings } from './mock-sightings'
-
-vi.mock('../components/SightingMap', () => ({
-  default: () => <div data-testid="sighting-map" />,
-}))
 
 type Props = ComponentProps<typeof SightingList>
 
@@ -41,7 +37,7 @@ function renderList(props: Partial<Props> = {}) {
 }
 
 describe('SightingList', () => {
-  it('renders sightings, formatted fields, and detail links', async () => {
+  it('renders sightings, formatted fields, and detail links', () => {
     renderList()
 
     expect(screen.getByText('1 result')).toBeInTheDocument()
@@ -53,8 +49,10 @@ describe('SightingList', () => {
     expect(
       screen.getByText(/occurred after a Boy Scout meeting/),
     ).toBeInTheDocument()
-    // The map is lazy-loaded, so it appears after the first render.
-    expect(await screen.findByTestId('sighting-map')).toBeInTheDocument()
+    // A picture of the place, not an interactive map.
+    expect(
+      document.querySelector<HTMLImageElement>('.map-thumbnail__tile')?.src,
+    ).toMatch(/^https:\/\/tile\.openstreetmap\.org\/5\//)
   })
 
   it('marks only the sightings submitted by users', () => {
@@ -203,74 +201,57 @@ describe('SightingList', () => {
   })
 })
 
-/**
- * jsdom has no IntersectionObserver, so this stands in for it and lets a
- * test decide when an element scrolls into view.
- */
-class FakeIntersectionObserver {
-  static instances: FakeIntersectionObserver[] = []
-  callback: IntersectionObserverCallback
-  options?: IntersectionObserverInit
-  element: Element | null = null
-  disconnected = false
-
-  constructor(
-    callback: IntersectionObserverCallback,
-    options?: IntersectionObserverInit,
-  ) {
-    this.callback = callback
-    this.options = options
-    FakeIntersectionObserver.instances.push(this)
-  }
-
-  observe(element: Element) {
-    this.element = element
-  }
-
-  disconnect() {
-    this.disconnected = true
-  }
-
-  scrollIntoView() {
-    act(() =>
-      this.callback(
-        [
-          {
-            isIntersecting: true,
-            target: this.element,
-          } as IntersectionObserverEntry,
-        ],
-        this as unknown as IntersectionObserver,
-      ),
-    )
-  }
-}
-
 describe('SightingList maps', () => {
-  beforeEach(() => {
-    FakeIntersectionObserver.instances = []
-    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
-  })
-
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('only loads a map once its row is near the viewport', async () => {
-    renderList({ sightings: mockSightings.slice(0, 3) })
-
-    // One observer per row, and no map until a row comes into view.
-    expect(FakeIntersectionObserver.instances).toHaveLength(3)
-    expect(FakeIntersectionObserver.instances[0].options?.rootMargin).toBe(
-      '200px',
+  it('has a picture of the place in each row, and no interactive map', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <SightingList
+          sightings={mockSightings.slice(0, 3)}
+          totalCount={3}
+          loading={false}
+          error={false}
+          onRetry={vi.fn()}
+          hasNextPage={false}
+          loadingMore={false}
+          loadMoreFailed={false}
+          onLoadMore={vi.fn()}
+        />
+      </MemoryRouter>,
     )
-    expect(screen.queryByTestId('sighting-map')).not.toBeInTheDocument()
 
-    FakeIntersectionObserver.instances[0].scrollIntoView()
+    expect(container.querySelectorAll('.map-thumbnail')).toHaveLength(3)
+    expect(container.querySelector('.leaflet-container')).toBeNull()
+  })
 
-    expect(await screen.findAllByTestId('sighting-map')).toHaveLength(1)
-    // The map stays once loaded, so it is not fetched again on scrolling.
-    expect(FakeIntersectionObserver.instances[0].disconnected).toBe(true)
-    expect(FakeIntersectionObserver.instances[1].disconnected).toBe(false)
+  it('credits OpenStreetMap, which the tiles come from', () => {
+    renderList({ sightings: mockSightings.slice(0, 2) })
+
+    expect(
+      screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
+    ).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright')
+  })
+
+  it('has no credit when there are no pictures to credit', () => {
+    vi.stubGlobal('navigator', { connection: { saveData: true } })
+    renderList({ sightings: mockSightings.slice(0, 2) })
+
+    expect(document.querySelector('.map-thumbnail')).toBeNull()
+    expect(
+      screen.queryByRole('link', { name: 'OpenStreetMap contributors' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('has no credit when no sighting has a position', () => {
+    renderList({
+      sightings: [{ ...mockSightings[0], latitude: null, longitude: null }],
+    })
+
+    expect(
+      screen.queryByRole('link', { name: 'OpenStreetMap contributors' }),
+    ).not.toBeInTheDocument()
   })
 })

@@ -4,6 +4,7 @@ import './SearchBar.css'
 const sortOptions: { value: SightingSortOption; label: string }[] = [
   { value: 'date-desc', label: 'Newest first' },
   { value: 'date-asc', label: 'Oldest first' },
+  { value: 'posted-desc', label: 'Recently submitted' },
   { value: 'city-asc', label: 'City (A–Z)' },
   { value: 'shape-asc', label: 'Shape (A–Z)' },
 ]

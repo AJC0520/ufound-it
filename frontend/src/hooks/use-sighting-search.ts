@@ -15,7 +15,11 @@ export type ResultsView = 'list' | 'map'
 
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
-const PAGE_SIZE = 20
+// Most people only look at the first results, so a page is kept small, and
+// "Load more" adds the next one. Each result carries a description and a map
+// picture, so every result left out of the first request is data and tiles
+// that are never fetched.
+const PAGE_SIZE = 10
 
 /**
  * Owns the search, filters and sort order and fetches matching sightings

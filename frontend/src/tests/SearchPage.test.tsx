@@ -35,6 +35,13 @@ vi.mock('../components/SightingClusterMap', () => ({
  */
 const FAKE_PAGE_SIZE = 5
 
+// The links of the results, not the credit for the map pictures under them.
+function resultLinks() {
+  return screen.getAllByRole('link', {
+    name: (name) => name !== 'OpenStreetMap contributors',
+  })
+}
+
 function CurrentUrl() {
   return <output aria-label="Current URL">{useLocation().search}</output>
 }
@@ -180,7 +187,7 @@ describe('SearchPage', () => {
     expect(requests[0]).toEqual({
       search: 'london',
       sort: 'CITY_ASC',
-      first: 20,
+      first: 10,
       filter: {
         shape: 'disk',
         country: 'gb',
@@ -241,7 +248,7 @@ describe('SearchPage', () => {
       expect(requests.at(-1)).toEqual({
         search: 'oslo',
         sort: 'CITY_ASC',
-        first: 20,
+        first: 10,
       }),
     )
     expect(screen.getByLabelText('Current URL')).toHaveTextContent(
@@ -308,7 +315,7 @@ describe('SearchPage', () => {
     await screen.findByText('6 results')
     expect(requests.at(-1)).toEqual({
       sort: 'DATE_ASC',
-      first: 20,
+      first: 10,
       filter: { country: 'us' },
       after: '5',
     })
@@ -357,7 +364,7 @@ describe('SearchPage', () => {
     expect(
       await screen.findByRole('link', { name: 'Oslo, Norway' }),
     ).toBeInTheDocument()
-    expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 20 }])
+    expect(requests).toEqual([{ search: 'oslo', sort: 'DATE_DESC', first: 10 }])
   })
 
   it('names the search in the page title', () => {
@@ -384,11 +391,11 @@ describe('SearchPage', () => {
     await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS + 100))
 
     expect(requests).toHaveLength(2)
-    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(resultLinks()).toHaveLength(1)
     expect(requests[1]).toEqual({
       search: 'phoenix',
       sort: 'DATE_DESC',
-      first: 20,
+      first: 10,
     })
   })
 
@@ -413,7 +420,23 @@ describe('SearchPage', () => {
     })
 
     await waitFor(() => expect(requests).toHaveLength(2))
-    expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 20 })
+    expect(requests[1]).toEqual({ sort: 'CITY_ASC', first: 10 })
+  })
+
+  it('sorts by submission date with "Recently submitted" and keeps it in the URL', async () => {
+    const requests = renderSearchPage()
+    await waitFor(() => expect(requests).toHaveLength(1))
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Sort by' }),
+      'Recently submitted',
+    )
+
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(requests[1]).toEqual({ sort: 'POSTED_DESC', first: 10 })
+    expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+      '?sort=posted-desc',
+    )
   })
 
   it('shows an error when the backend fails and loads again on retry', async () => {
@@ -437,18 +460,18 @@ describe('SearchPage', () => {
     expect(
       await screen.findByText('Showing 5 of 12 results'),
     ).toBeInTheDocument()
-    expect(screen.getAllByRole('link')).toHaveLength(5)
+    expect(resultLinks()).toHaveLength(5)
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
     expect(
       await screen.findByText('Showing 10 of 12 results'),
     ).toBeInTheDocument()
-    expect(screen.getAllByRole('link')).toHaveLength(10)
-    expect(requests[1]).toEqual({ sort: 'DATE_DESC', first: 20, after: '5' })
+    expect(resultLinks()).toHaveLength(10)
+    expect(requests[1]).toEqual({ sort: 'DATE_DESC', first: 10, after: '5' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
     expect(await screen.findByText('12 results')).toBeInTheDocument()
-    expect(screen.getAllByRole('link')).toHaveLength(12)
+    expect(resultLinks()).toHaveLength(12)
     expect(
       screen.queryByRole('button', { name: 'Load more' }),
     ).not.toBeInTheDocument()
@@ -464,7 +487,7 @@ describe('SearchPage', () => {
     const searchbox = screen.getByRole('searchbox')
     fireEvent.change(searchbox, { target: { value: 'oslo' } })
     expect(await screen.findByText('1 result')).toBeInTheDocument()
-    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(resultLinks()).toHaveLength(1)
 
     // Back to the empty search: both loaded pages come from the cache.
     fireEvent.change(searchbox, { target: { value: '' } })
@@ -482,7 +505,7 @@ describe('SearchPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load more sightings',
     )
-    expect(screen.getAllByRole('link')).toHaveLength(5)
+    expect(resultLinks()).toHaveLength(5)
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(
@@ -534,12 +557,12 @@ describe('SearchPage', () => {
       await waitFor(() =>
         expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true'),
       )
-      expect(screen.getAllByRole('link')).toHaveLength(5)
+      expect(resultLinks()).toHaveLength(5)
       expect(screen.queryByText('Loading sightings…')).not.toBeInTheDocument()
 
       expect(await screen.findByText('1 result')).toBeInTheDocument()
       expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false')
-      expect(screen.getAllByRole('link')).toHaveLength(1)
+      expect(resultLinks()).toHaveLength(1)
     })
   })
 

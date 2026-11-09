@@ -3,6 +3,19 @@
  * follows `color-scheme`: the system setting by default, or the choice
  * from the toggle in the header, which sets data-theme on <html>.
  */
+/*
+ * Bricolage Grotesque ExtraBold, for the wordmark and the home page heading.
+ * The font is
+ * licensed under the SIL Open Font License 1.1.
+ */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/bricolage-grotesque-800.woff2') format('woff2');
+}
+
 :root {
   /* The logo's colors. Light mode uses a pale blue taken from the saucer,
      dark mode the logo's night background. */
@@ -33,7 +46,7 @@
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  /* Only loaded in weight 800, for the wordmark. */
+  /* Only has weight 800, for the wordmark. See @font-face above. */
   --logo-font: 'Bricolage Grotesque', system-ui, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
@@ -118,14 +131,16 @@ code {
    blue and parks green on a dark map. Brighter and more contrasty than a
    plain inversion, which left the thin place names grey on dark grey, and
    less saturated so the roads don't glare. Markers sit outside the tile
-   pane and keep their colors. */
-:root[data-theme='dark'] .leaflet-tile-pane {
+   pane and keep their colors. The pictures in the result list are tiles too. */
+:root[data-theme='dark'] .leaflet-tile-pane,
+:root[data-theme='dark'] .map-thumbnail__tiles {
   filter: invert(1) hue-rotate(180deg) brightness(1.25) contrast(1.2)
     saturate(0.8);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .leaflet-tile-pane {
+  :root:not([data-theme='light']) .leaflet-tile-pane,
+  :root:not([data-theme='light']) .map-thumbnail__tiles {
     filter: invert(1) hue-rotate(180deg) brightness(1.25) contrast(1.2)
       saturate(0.8);
   }

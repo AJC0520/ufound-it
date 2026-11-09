@@ -1,26 +1,10 @@
-import L from 'leaflet'
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { formatLocation } from '../utils/format-sighting'
+import { markerIcon } from '../utils/marker-icon'
 import MapLabel from './MapLabel'
 import 'leaflet/dist/leaflet.css'
 import './SightingMap.css'
-
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerIconRetina from 'leaflet/dist/images/marker-icon-2x.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-
-// Leaflet's default icon resolves image paths at runtime, which breaks
-// under Vite's bundling, so the icon is built from imported assets.
-const marker = L.icon({
-  iconUrl: markerIcon,
-  iconRetinaUrl: markerIconRetina,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-})
 
 interface SightingMapProps {
   sighting: UfoSighting
@@ -75,7 +59,7 @@ function SightingMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         {interactive && <MapLabel label={`Map showing ${location}`} />}
-        <Marker position={position} icon={marker} alt={location}>
+        <Marker position={position} icon={markerIcon} alt={location}>
           <Popup>{location}</Popup>
         </Marker>
       </MapContainer>

@@ -16,7 +16,8 @@ const sightingNodes = mockSightings.map((sighting) => ({
 }))
 
 /**
- * The app asks for 20 sightings per page, more than there are fixtures.
+ * The app asks for 10 sightings per page, which is nearly as many as there
+ * are fixtures.
  * Smaller pages make "Load more" show up, as it does with the real data,
  * even after a search and a filter leave only a few matches.
  */
@@ -72,8 +73,11 @@ function distinctValues(field: 'shape' | 'country') {
 }
 
 // Like the backend, sightings without the sorted field come last. The
-// datetimes are ISO strings, so comparing them as text sorts by date.
-function compareBy(field: 'datetime' | 'city' | 'shape', direction = 1) {
+// dates are ISO strings, so comparing them as text sorts by date.
+function compareBy(
+  field: 'datetime' | 'datePosted' | 'city' | 'shape',
+  direction = 1,
+) {
   return (a: UfoSighting, b: UfoSighting) => {
     const first = a[field]
     const second = b[field]
@@ -85,6 +89,7 @@ function compareBy(field: 'datetime' | 'city' | 'shape', direction = 1) {
 const sorters = {
   DATE_DESC: compareBy('datetime', -1),
   DATE_ASC: compareBy('datetime'),
+  POSTED_DESC: compareBy('datePosted', -1),
   CITY_ASC: compareBy('city'),
   SHAPE_ASC: compareBy('shape'),
 }
@@ -100,13 +105,48 @@ const sorters = {
 export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
+  const anonymousUser = {
+    __typename: 'User',
+    id: 'anonymous-user-1',
+    username: 'anonymous_test',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const anonymousKey = 'e2e-anonymous-key'
+  let userCreated = false
 
-  await page.route('**/tile.openstreetmap.org/**', (route) => route.abort())
+  // A pattern for the host, since Leaflet's tiles come from a.tile, b.tile and
+  // c.tile.openstreetmap.org, and the list thumbnails from tile.openstreetmap.org.
+  await page.route(/tile\.openstreetmap\.org/, (route) => route.abort())
 
   await page.route('**/project2/graphql', async (route) => {
     const { operationName, variables } = route.request().postDataJSON() as {
       operationName: string
       variables: Record<string, unknown>
+    }
+
+    if (operationName === 'CreateAnonymousUser') {
+      userCreated = true
+      return route.fulfill({
+        json: {
+          data: {
+            createAnonymousUser: {
+              __typename: 'CreateAnonymousUserPayload',
+              user: anonymousUser,
+              key: anonymousKey,
+            },
+          },
+        },
+      })
+    }
+
+    if (operationName === 'Me') {
+      const authorized =
+        userCreated &&
+        route.request().headers().authorization === `Bearer ${anonymousKey}`
+      return route.fulfill({
+        json: { data: { me: authorized ? anonymousUser : null } },
+      })
     }
 
     if (operationName === 'Sightings') {
