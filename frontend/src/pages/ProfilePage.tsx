@@ -1,11 +1,13 @@
 import { useQuery } from '@apollo/client/react'
 import { Link } from 'react-router'
+import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { PROFILE_QUERY } from '../graphql/queries'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { createRetry } from '../utils/create-retry'
+import { formatLocation } from '../utils/format-sighting'
 import './ProfilePage.css'
 
 function ProfilePage() {
@@ -37,6 +39,17 @@ function ProfilePage() {
         loadingMore={false}
         loadMoreFailed={false}
         onLoadMore={() => {}}
+        renderActions={(sighting) =>
+          sighting.ownedByMe ? (
+            <Link
+              className="sighting-edit"
+              to={`/sightings/${sighting.id}/edit`}
+              aria-label={`Edit sighting in ${formatLocation(sighting)}`}
+            >
+              <Pencil size={16} aria-hidden="true" /> Edit
+            </Link>
+          ) : null
+        }
         emptyMessage={
           <>
             You haven't submitted any sightings from this browser yet.{' '}

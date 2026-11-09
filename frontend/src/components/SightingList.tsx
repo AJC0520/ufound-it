@@ -16,6 +16,7 @@ interface SightingListProps {
   heading?: string
   headingLevel?: 1 | 2
   emptyMessage?: ReactNode
+  renderActions?: (sighting: UfoSighting) => ReactNode
   sightings: UfoSighting[]
   /** Matches across all pages, not just the sightings shown. */
   totalCount: number
@@ -39,6 +40,7 @@ function SightingList({
   heading = 'Sightings',
   headingLevel = 1,
   emptyMessage = 'No sightings match your search and filters. Try another search or adjust or clear your filters.',
+  renderActions,
   sightings,
   totalCount,
   totalCountCapped = false,
@@ -156,6 +158,11 @@ function SightingList({
                   </div>
                 </dl>
                 {sighting.comments && <p>{sighting.comments}</p>}
+                {renderActions && (
+                  <div className="sighting-list__actions">
+                    {renderActions(sighting)}
+                  </div>
+                )}
               </article>
             </li>
           ))}

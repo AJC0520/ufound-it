@@ -1,6 +1,7 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
+import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
@@ -105,6 +106,15 @@ function SightingDetailPage() {
                     </time>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
                   </div>
+                  {sighting.ownedByMe && (
+                    <Link
+                      className="sighting-edit"
+                      to={`/sightings/${sighting.id}/edit`}
+                      aria-label="Edit sighting"
+                    >
+                      <Pencil size={16} aria-hidden="true" /> Edit
+                    </Link>
+                  )}
                 </header>
 
                 {sighting.comments && (
