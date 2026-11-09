@@ -16,8 +16,29 @@ vi.mock('../components/SightingMap', () => ({
 
 // The map is tested through what the page hands it, not through Leaflet.
 vi.mock('../components/SightingClusterMap', () => ({
-  default: ({ search }: { search: object }) => (
-    <div data-testid="cluster-map">{JSON.stringify(search)}</div>
+  default: ({
+    search,
+    onShowArea,
+  }: {
+    search: object
+    onShowArea: (area: {
+      south: number
+      west: number
+      north: number
+      east: number
+    }) => void
+  }) => (
+    <div data-testid="cluster-map">
+      {JSON.stringify(search)}
+      <button
+        type="button"
+        onClick={() =>
+          onShowArea({ south: 59.91, west: 10.75, north: 59.92, east: 10.76 })
+        }
+      >
+        Show area
+      </button>
+    </div>
   ),
 }))
 
@@ -563,6 +584,69 @@ describe('SearchPage', () => {
       expect(await screen.findByText('1 result')).toBeInTheDocument()
       expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false')
       expect(resultLinks()).toHaveLength(1)
+    })
+  })
+
+  describe('map area', () => {
+    it('filters the list to the area in the URL, with a chip that removes it', async () => {
+      const user = userEvent.setup()
+      const requests = renderSearchPage('/?area=59.91,10.75,59.92,10.76')
+
+      await waitFor(() => expect(requests).toHaveLength(1))
+      expect(requests[0].filter).toEqual({
+        bounds: { south: 59.91, west: 10.75, north: 59.92, east: 10.76 },
+      })
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Map area' }),
+      )
+
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(/^$/)
+      expect(
+        screen.queryByRole('button', { name: 'Remove Map area' }),
+      ).not.toBeInTheDocument()
+      // Focus moves to the search, since the area has no field of its own.
+      expect(screen.getByLabelText('Search sightings')).toHaveFocus()
+    })
+
+    it('ignores an area that is not four numbers in order', async () => {
+      const requests = renderSearchPage('/?area=oslo')
+
+      await waitFor(() => expect(requests).toHaveLength(1))
+      expect(requests[0].filter).toBeUndefined()
+      expect(
+        screen.queryByRole('button', { name: 'Remove Map area' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('opens the list for the area when a group on the map asks for it', async () => {
+      const user = userEvent.setup()
+      renderSearchPage('/?view=map')
+
+      await user.click(await screen.findByRole('button', { name: 'Show area' }))
+
+      expect(await screen.findByLabelText('Sort by')).toBeInTheDocument()
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+        '?area=59.91%2C10.75%2C59.92%2C10.76',
+      )
+      expect(
+        screen.getByRole('button', { name: 'Remove Map area' }),
+      ).toBeInTheDocument()
+      // The map the user pressed is gone, so focus goes to the results.
+      expect(
+        screen.getByRole('heading', { name: 'Sightings', level: 1 }),
+      ).toHaveFocus()
+    })
+
+    it('clears the area with the other filters', async () => {
+      const user = userEvent.setup()
+      renderSearchPage('/?area=59.91,10.75,59.92,10.76&shape=light')
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Clear filters' }),
+      )
+
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(/^$/)
     })
   })
 

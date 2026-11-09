@@ -87,11 +87,20 @@ export interface SightingsQueryData {
   }
 }
 
+/** A part of the world in degrees, edges included. */
+export interface MapBounds {
+  south: number
+  west: number
+  north: number
+  east: number
+}
+
 export interface SightingFilter {
   shape?: string
   country?: string
   dateFrom?: string
   dateTo?: string
+  bounds?: MapBounds
 }
 
 export const FILTER_OPTIONS_QUERY: TypedDocumentNode<{
@@ -159,13 +168,15 @@ export interface SightingCluster {
   count: number
   /** One of the sightings in it. If `count` is 1, it is the sighting. */
   sightingId: string
+  /** All at the same position, so zooming in can never split the group. */
+  exact: boolean
 }
 
 export interface SightingClustersVariables {
   search?: string
   filter?: SightingFilter
   zoom: number
-  bounds?: { south: number; west: number; north: number; east: number }
+  bounds?: MapBounds
 }
 
 /**
@@ -192,6 +203,7 @@ export const SIGHTING_CLUSTERS_QUERY: TypedDocumentNode<
       longitude
       count
       sightingId
+      exact
     }
   }
 `

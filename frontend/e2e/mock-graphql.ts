@@ -63,6 +63,18 @@ function matchesFilter(sighting: UfoSighting, filter: SightingFilter) {
   if (filter.country && sighting.country !== filter.country) return false
   if (filter.dateFrom && (!date || date < filter.dateFrom)) return false
   if (filter.dateTo && (!date || date > filter.dateTo)) return false
+  const { bounds } = filter
+  if (
+    bounds &&
+    (sighting.latitude === null ||
+      sighting.longitude === null ||
+      sighting.latitude < bounds.south ||
+      sighting.latitude > bounds.north ||
+      sighting.longitude < bounds.west ||
+      sighting.longitude > bounds.east)
+  ) {
+    return false
+  }
   return true
 }
 
@@ -205,6 +217,7 @@ export async function mockGraphql(page: Page) {
                 longitude: node.longitude,
                 count: 1,
                 sightingId: node.id,
+                exact: true,
               })),
           },
         },

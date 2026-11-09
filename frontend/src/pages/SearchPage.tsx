@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import HomeSplash from '../components/HomeSplash'
 import SearchBar from '../components/SearchBar'
 import SearchFilters from '../components/SearchFilters'
@@ -17,6 +17,7 @@ function SearchPage() {
   const {
     view,
     setView,
+    showArea,
     mapSearch,
     query,
     setQuery,
@@ -36,6 +37,16 @@ function SearchPage() {
     loadingMore,
     loadMoreFailed,
   } = useSightingSearch()
+
+  // Pressing a group on the map opens the list. The map is gone then, so
+  // focus goes to the results heading, which also gets the new count read out.
+  const focusResults = useRef(false)
+  useEffect(() => {
+    if (view === 'list' && focusResults.current) {
+      focusResults.current = false
+      document.getElementById('results-heading')?.focus()
+    }
+  }, [view])
 
   // Including the search tells tabs and history entries apart, so going
   // back to an earlier search is easier.
@@ -64,7 +75,13 @@ function SearchPage() {
         <Suspense
           fallback={<p className="sighting-results__message">Loading map…</p>}
         >
-          <SightingClusterMap search={mapSearch} />
+          <SightingClusterMap
+            search={mapSearch}
+            onShowArea={(area) => {
+              focusResults.current = true
+              showArea(area)
+            }}
+          />
         </Suspense>
       ) : (
         <SightingList

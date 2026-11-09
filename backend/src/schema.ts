@@ -62,6 +62,8 @@ export const typeDefs = `#graphql
     dateFrom: String
     "ISO 8601 date, inclusive."
     dateTo: String
+    "Only sightings inside this part of the world, edges included."
+    bounds: MapBounds
   }
 
   type SightingEdge {
@@ -118,6 +120,12 @@ export const typeDefs = `#graphql
     count: Int!
     "One of the sightings in it. If count is 1, it is the sighting."
     sightingId: ID!
+    """
+    True if all of them are at exactly the same position, which is common
+    since many reports are placed at the centre of a town. Zooming in can
+    never split such a group, so a client can show them as a list instead.
+    """
+    exact: Boolean!
   }
 
   "The part of the world a map shows, in degrees."

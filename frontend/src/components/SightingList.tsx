@@ -72,7 +72,9 @@ function SightingList({
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
-        <h1 id="results-heading">Sightings</h1>
+        <h1 id="results-heading" tabIndex={-1}>
+          Sightings
+        </h1>
         <p aria-live="polite">{summary}</p>
       </div>
 

@@ -513,7 +513,7 @@ describe('sightingClusters', () => {
   const CLUSTERS = `
     query ($search: String, $filter: SightingFilter, $zoom: Int!, $bounds: MapBounds) {
       sightingClusters(search: $search, filter: $filter, zoom: $zoom, bounds: $bounds) {
-        latitude longitude count sightingId
+        latitude longitude count sightingId exact
       }
     }`
 
@@ -529,12 +529,24 @@ describe('sightingClusters', () => {
   it('returns the groups the database made, with numbers and string ids', async () => {
     // MySQL gives COUNT and AVG as strings or BigInts, and ids as numbers.
     fakeClusters([
-      { count: '3', latitude: '63.4', longitude: '10.4', sightingId: 7 },
+      {
+        count: '3',
+        latitude: '63.4',
+        longitude: '10.4',
+        sightingId: 7,
+        exact: 1,
+      },
     ])
     const { sightingClusters } = await run(CLUSTERS, { zoom: 4 })
 
     assert.deepEqual(sightingClusters, [
-      { latitude: 63.4, longitude: 10.4, count: 3, sightingId: '7' },
+      {
+        latitude: 63.4,
+        longitude: 10.4,
+        count: 3,
+        sightingId: '7',
+        exact: true,
+      },
     ])
   })
 
@@ -624,5 +636,52 @@ describe('sightingClusters', () => {
 
     await run(CLUSTERS, { zoom: 4 })
     assert.equal(calls.length, 2)
+  })
+})
+
+describe('sightings area filter', () => {
+  const BOUNDS = { south: 1, west: 2, north: 3, east: 4 }
+
+  it('limits both the page and the count to the area', async () => {
+    fakeDatabase([sightingRow(1)])
+    await run(
+      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      { filter: { bounds: BOUNDS } },
+    )
+
+    assert.equal(calls.length, 2)
+    for (const { sql, params } of calls) {
+      assert.match(
+        sql,
+        /s\.LATITUDE BETWEEN \? AND \? AND s\.LONGITUDE BETWEEN \? AND \?/,
+      )
+      // South and north, then west and east.
+      assert.deepEqual(params.slice(0, 4), [1, 3, 2, 4])
+    }
+  })
+
+  it('works together with the other filters', async () => {
+    fakeDatabase([sightingRow(1)])
+    await run(
+      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      { filter: { shape: 'light', bounds: BOUNDS } },
+    )
+
+    assert.deepEqual(calls[0].params.slice(0, 5), ['light', 1, 3, 2, 4])
+  })
+
+  it('tells whether a map group is all at one position', async () => {
+    const response = { count: 2, latitude: 1, longitude: 2, sightingId: 3 }
+    mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      return Promise.resolve([[{ ...response, exact: 0 }]])
+    })
+    const { sightingClusters } = await run(
+      `{ sightingClusters(zoom: 5) { exact } }`,
+    )
+
+    assert.deepEqual(sightingClusters, [{ exact: false }])
+    assert.match(calls[0].sql, /MIN\(s\.LATITUDE\) = MAX\(s\.LATITUDE\)/)
+    assert.match(calls[0].sql, /MIN\(s\.LONGITUDE\) = MAX\(s\.LONGITUDE\)/)
   })
 })

@@ -11,6 +11,7 @@ import {
 import { useLocation, useNavigate } from 'react-router'
 import {
   SIGHTING_CLUSTERS_QUERY,
+  type MapBounds,
   type SightingCluster,
   type SightingClustersVariables,
 } from '../graphql/queries'
@@ -150,9 +151,35 @@ function clusterIcon(count: number) {
   })
 }
 
+// About 55 m, more than the cell at the deepest zoom (38 m), so the area
+// holds every sighting of the group that was pressed.
+const AREA_PADDING = 0.0005
+
+function areaAround({ latitude, longitude }: SightingCluster): MapBounds {
+  const round = (value: number) => Math.round(value * 1e5) / 1e5
+  return {
+    south: round(latitude - AREA_PADDING),
+    west: round(longitude - AREA_PADDING),
+    north: round(latitude + AREA_PADDING),
+    east: round(longitude + AREA_PADDING),
+  }
+}
+
+// How many of the largest groups the list under the map has.
+const LARGEST_GROUPS = 8
+
+// "47.61° N, 122.33° W", so a group can be named without a map.
+function formatPosition(latitude: number, longitude: number) {
+  const part = (value: number, positive: string, negative: string) =>
+    `${Math.abs(value).toFixed(2)}° ${value >= 0 ? positive : negative}`
+  return `${part(latitude, 'N', 'S')}, ${part(longitude, 'E', 'W')}`
+}
+
 interface SightingClusterMapProps {
   /** The same search and filters as the list, so the two show the same. */
   search: Pick<SightingClustersVariables, 'search' | 'filter'>
+  /** Opens the list for a group that zooming in can't split. */
+  onShowArea: (area: MapBounds) => void
 }
 
 /**
@@ -160,14 +187,16 @@ interface SightingClusterMapProps {
  * hundred points are downloaded at any zoom. A group zooms in when pressed,
  * and a single sighting opens its page.
  *
- * The groups are not tab stops, since a screen can show hundreds of them.
- * The list is the way to read the sightings with a keyboard or a screen
- * reader, so the page keeps it one button away.
+ * The circles are not tab stops, since a screen can show hundreds of them.
+ * The list of the largest groups under the map does the same for the
+ * keyboard and screen readers, and the page's own list is one button away.
  */
-function SightingClusterMap({ search }: SightingClusterMapProps) {
+function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [viewport, setViewport] = useState<Viewport | null>(null)
+  const [map, setMap] = useState<L.Map | null>(null)
+  const listHeading = useRef<HTMLHeadingElement>(null)
   // Leaflet animates zooming and panning on its own, so it is told.
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 
@@ -179,9 +208,51 @@ function SightingClusterMap({ search }: SightingClusterMapProps) {
     },
   )
   // Keeps the groups on screen while the next ones load.
-  const clusters: SightingCluster[] =
-    (data ?? previousData)?.sightingClusters ?? []
+  const clusters = useMemo<SightingCluster[]>(
+    () => (data ?? previousData)?.sightingClusters ?? [],
+    [data, previousData],
+  )
   const total = clusters.reduce((sum, cluster) => sum + cluster.count, 0)
+  const largest = useMemo(
+    () =>
+      [...clusters]
+        .sort((first, second) => second.count - first.count)
+        .slice(0, LARGEST_GROUPS),
+    [clusters],
+  )
+
+  // Zooming in only helps while it can split the group. Past that, a list
+  // of its sightings is the only way to reach them.
+  const splits = (cluster: SightingCluster) =>
+    !cluster.exact && (viewport?.zoom ?? 0) < (map?.getMaxZoom() ?? 18)
+
+  /**
+   * What pressing a group does, on the map or in the list under it. From the
+   * list focus moves to its heading when the map zooms, since the buttons
+   * are replaced by the next groups and focus would be lost.
+   */
+  function activate(cluster: SightingCluster, fromList = false) {
+    if (cluster.count === 1) {
+      navigate(`/sightings/${cluster.sightingId}`, {
+        state: { fromSearch: location.search },
+      })
+    } else if (!map || !splits(cluster)) {
+      onShowArea(areaAround(cluster))
+    } else {
+      map.setView(
+        [cluster.latitude, cluster.longitude],
+        Math.min(map.getZoom() + ZOOM_STEP, map.getMaxZoom()),
+      )
+      if (fromList) listHeading.current?.focus()
+    }
+  }
+
+  const actionOf = (cluster: SightingCluster) =>
+    cluster.count === 1
+      ? 'Open sighting'
+      : splits(cluster)
+        ? 'Zoom in'
+        : 'Show list'
 
   const summary = error
     ? ''
@@ -213,6 +284,7 @@ function SightingClusterMap({ search }: SightingClusterMapProps) {
 
       <div className="cluster-map" aria-busy={loading}>
         <MapContainer
+          ref={setMap}
           center={START_VIEW.center}
           zoom={START_VIEW.zoom}
           minZoom={2}
@@ -239,47 +311,66 @@ function SightingClusterMap({ search }: SightingClusterMapProps) {
             <ClusterMarker
               key={`${cluster.latitude},${cluster.longitude},${cluster.count}`}
               cluster={cluster}
-              onOpen={(id) =>
-                navigate(`/sightings/${id}`, {
-                  state: { fromSearch: location.search },
-                })
-              }
+              onActivate={() => activate(cluster)}
             />
           ))}
         </MapContainer>
       </div>
+
+      {/* The circles are not tab stops, so this does the same for the
+          keyboard and screen readers: the groups that matter most, as
+          buttons. Choosing one drills down, until the sightings are shown. */}
+      {largest.length > 0 && (
+        <section
+          className="cluster-list"
+          aria-labelledby="cluster-list-heading"
+        >
+          <h2 id="cluster-list-heading" ref={listHeading} tabIndex={-1}>
+            Largest groups in view
+          </h2>
+          <ul>
+            {largest.map((cluster) => (
+              <li
+                key={`${cluster.latitude},${cluster.longitude},${cluster.count}`}
+              >
+                <button type="button" onClick={() => activate(cluster, true)}>
+                  <span>
+                    <strong>{cluster.count.toLocaleString('en')}</strong>{' '}
+                    {cluster.count === 1 ? 'sighting' : 'sightings'} near{' '}
+                    <span className="cluster-list__position">
+                      {formatPosition(cluster.latitude, cluster.longitude)}
+                    </span>
+                  </span>
+                  <span className="cluster-list__action">
+                    {actionOf(cluster)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   )
 }
 
 function ClusterMarker({
   cluster,
-  onOpen,
+  onActivate,
 }: {
   cluster: SightingCluster
-  onOpen: (sightingId: string) => void
+  onActivate: () => void
 }) {
-  const map = useMap()
-  const position: [number, number] = [cluster.latitude, cluster.longitude]
   // A new icon makes Leaflet replace the marker's element, so it is only
   // made again when the count changes.
   const icon = useMemo(() => clusterIcon(cluster.count), [cluster.count])
 
   return (
     <Marker
-      position={position}
+      position={[cluster.latitude, cluster.longitude]}
       icon={icon}
       keyboard={false}
-      eventHandlers={{
-        click: () => {
-          if (cluster.count === 1) onOpen(cluster.sightingId)
-          else
-            map.setView(
-              position,
-              Math.min(map.getZoom() + ZOOM_STEP, map.getMaxZoom()),
-            )
-        },
-      }}
+      eventHandlers={{ click: onActivate }}
     />
   )
 }

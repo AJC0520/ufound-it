@@ -11,6 +11,12 @@ export interface SightingsArgs {
     state?: string | null
     dateFrom?: string | null
     dateTo?: string | null
+    bounds?: {
+      south: number
+      west: number
+      north: number
+      east: number
+    } | null
   } | null
   sort?: keyof typeof ORDER_BY | null
   first?: number | null
@@ -183,6 +189,11 @@ function buildFilters({ filter }: SightingsArgs) {
     // dateTo is inclusive, so compare with the start of the next day.
     conditions.push('s.SIGHTING_DATETIME < DATE_ADD(?, INTERVAL 1 DAY)')
     params.push(filter.dateTo)
+  }
+  if (filter?.bounds) {
+    const { south, west, north, east } = filter.bounds
+    conditions.push('s.LATITUDE BETWEEN ? AND ?', 's.LONGITUDE BETWEEN ? AND ?')
+    params.push(south, north, west, east)
   }
 
   return { conditions, params }
@@ -432,7 +443,9 @@ async function queryClusters(args: ClustersArgs) {
     `SELECT COUNT(*) AS count,
             AVG(s.LATITUDE) AS latitude,
             AVG(s.LONGITUDE) AS longitude,
-            MIN(s.UFO_SIGHTING_ID) AS sightingId
+            MIN(s.UFO_SIGHTING_ID) AS sightingId,
+            (MIN(s.LATITUDE) = MAX(s.LATITUDE)
+              AND MIN(s.LONGITUDE) = MAX(s.LONGITUDE)) AS exact
      FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
      ${toWhere(conditions)}
      GROUP BY FLOOR(s.LATITUDE / ?), FLOOR(s.LONGITUDE / ?)
@@ -445,6 +458,8 @@ async function queryClusters(args: ClustersArgs) {
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     sightingId: String(row.sightingId),
+    // A comparison arrives as 0 or 1.
+    exact: Boolean(row.exact),
   }))
 }
 

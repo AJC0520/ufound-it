@@ -9,15 +9,19 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
   default and at most 100. Search matches city, shape and comments.
-  Filters are shape, country, state and a date range. Sort is the date it was
+  Filters are shape, country, state, a date range and `bounds`, a part of the
+  world in degrees (edges included). Sort is the date it was
   seen (newest or oldest), the date it was submitted (`POSTED_DESC`, newest
   first), city or shape. All of it runs in the database.
 - `sightingClusters(search, filter, zoom, bounds)` returns the matching
   sightings that have a position, grouped for the search page's map. The
   groups are grid cells that are 64 px wide at the Leaflet `zoom` level, so
   the map gets a few hundred points at any zoom instead of every sighting.
-  Each has an average position, a `count` and the `sightingId` of one sighting
-  in it, which is the sighting itself when `count` is 1. It takes the same
+  Each has an average position, a `count`, the `sightingId` of one sighting
+  in it, which is the sighting itself when `count` is 1, and `exact`, which is
+  true when all of them are at the very same position. Many reports are placed
+  at the centre of a town, so zooming in can never split such a group, and the
+  client shows them as a list with the `bounds` filter instead. It takes the same
   `search` and `filter` as `sightings`, and `bounds` limits it to the part of
   the world on screen. At most 1,000 groups are returned. Answers are kept
   for ten minutes, since grouping reads every match and the first view is the
