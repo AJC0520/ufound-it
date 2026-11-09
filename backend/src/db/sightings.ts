@@ -172,10 +172,7 @@ function searchSql(search: string) {
   }
 }
 
-function buildFilters(
-  { filter }: SightingsArgs,
-  omit?: 'shape' | 'country',
-) {
+function buildFilters({ filter }: SightingsArgs, omit?: 'shape' | 'country') {
   const conditions: string[] = []
   const params: (string | number)[] = []
 
@@ -295,11 +292,7 @@ export async function findSightings(args: SightingsArgs) {
   const cursor = args.after ? decodeCursor(args.after, sort) : null
 
   // The total covers every page, so it ignores the cursor.
-  const shapeFacet = facetQuery(
-    'sh.NAME',
-    search,
-    buildFilters(args, 'shape'),
-  )
+  const shapeFacet = facetQuery('sh.NAME', search, buildFilters(args, 'shape'))
   const countryFacet = facetQuery(
     'l.COUNTRY',
     search,

@@ -598,20 +598,16 @@ describe('filter options', () => {
 
 describe('sightings search', () => {
   it('accepts multiple shape and country filters and returns self-excluding counts', async () => {
-    fakeDatabase(
-      [sightingRow(1)],
-      1,
-      {
-        shapes: [
-          { value: 'light', count: 7 },
-          { value: 'triangle', count: 4 },
-        ],
-        countries: [
-          { value: 'no', count: 8 },
-          { value: 'us', count: 3 },
-        ],
-      },
-    )
+    fakeDatabase([sightingRow(1)], 1, {
+      shapes: [
+        { value: 'light', count: 7 },
+        { value: 'triangle', count: 4 },
+      ],
+      countries: [
+        { value: 'no', count: 8 },
+        { value: 'us', count: 3 },
+      ],
+    })
     const data = await run(
       `query ($filter: SightingFilter) {
         sightings(search: "bright", filter: $filter) {

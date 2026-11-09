@@ -88,13 +88,13 @@ describe('useSightingSearch filters', () => {
       '/?q=light&sort=city-asc&shape=disk&shape=light&country=no&country=us&from=1990-01-01&to=2000-12-31&area=1%2C2%2C3%2C4&other=keep',
     )
     await waitFor(() => expect(result.current.search.loading).toBe(false))
-        expect(requests[0]?.filter).toEqual({
+    expect(requests[0]?.filter).toEqual({
       shape: ['disk', 'light'],
       country: ['no', 'us'],
       dateFrom: '1990-01-01',
       dateTo: '2000-12-31',
       bounds: { south: 1, west: 2, north: 3, east: 4 },
-        })
+    })
     act(() => result.current.search.clearFilters())
     await waitFor(() => expect(requests.at(-1)).not.toHaveProperty('filter'))
     expect(requests).toHaveLength(2)

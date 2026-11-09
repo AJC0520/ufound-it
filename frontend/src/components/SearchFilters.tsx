@@ -105,11 +105,11 @@ function MultiChoiceFilter({
 }: MultiChoiceFilterProps) {
   const [search, setSearch] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const selectionLabel = selected.length
-    ? `${selected.length} selected`
-    : 'All'
+  const selectionLabel = selected.length ? `${selected.length} selected` : 'All'
   const visibleOptions = options.filter((option) =>
-    option.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    option.label
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase()),
   )
 
   function toggle(value: string) {
@@ -167,10 +167,7 @@ function MultiChoiceFilter({
           )}
           <div className="search-filters__options">
             {visibleOptions.map((option) => (
-              <label
-                className="search-filters__option"
-                key={option.value}
-              >
+              <label className="search-filters__option" key={option.value}>
                 <input
                   type="checkbox"
                   checked={selected.includes(option.value)}
@@ -253,7 +250,13 @@ export default function SearchFilters({
       label: `Country: ${formatCountry(value)}`,
     })),
     ...(filters.from
-      ? [{ key: 'from' as const, value: filters.from, label: `From: ${filters.from}` }]
+      ? [
+          {
+            key: 'from' as const,
+            value: filters.from,
+            label: `From: ${filters.from}`,
+          },
+        ]
       : []),
     ...(filters.to
       ? [{ key: 'to' as const, value: filters.to, label: `To: ${filters.to}` }]
@@ -279,7 +282,10 @@ export default function SearchFilters({
 
   function remove(key: FilterKey, value: string) {
     if (key === 'shape' || key === 'country') {
-      onChange(key, filters[key].filter((item) => item !== value))
+      onChange(
+        key,
+        filters[key].filter((item) => item !== value),
+      )
     } else {
       onChange(key, '')
     }
@@ -323,9 +329,7 @@ export default function SearchFilters({
             selected={filters.shape}
             open={openFilter === 'shape'}
             onChange={(value) => onChange('shape', value)}
-            onOpenChange={(isOpen) =>
-              setOpenFilter(isOpen ? 'shape' : null)
-            }
+            onOpenChange={(isOpen) => setOpenFilter(isOpen ? 'shape' : null)}
           />
           <MultiChoiceFilter
             id="filter-country"
@@ -335,9 +339,7 @@ export default function SearchFilters({
             open={openFilter === 'country'}
             searchable
             onChange={(value) => onChange('country', value)}
-            onOpenChange={(isOpen) =>
-              setOpenFilter(isOpen ? 'country' : null)
-            }
+            onOpenChange={(isOpen) => setOpenFilter(isOpen ? 'country' : null)}
           />
           <div className="search-bar__field">
             <label htmlFor="filter-from">From</label>

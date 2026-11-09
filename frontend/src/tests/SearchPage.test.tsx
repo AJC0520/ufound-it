@@ -131,9 +131,9 @@ function renderSearchPage(
       ),
     ]
     const shapeCounts = shapeValues.map((value) => ({
-        value,
-        count: sightings.filter((sighting) => sighting.shape === value).length,
-      }))
+      value,
+      count: sightings.filter((sighting) => sighting.shape === value).length,
+    }))
     const countryCounts = [
       ...new Set(sightings.map(({ country }) => country).filter(Boolean)),
     ].map((value) => ({
@@ -199,9 +199,9 @@ describe('SearchPage', () => {
     expect(document.getElementById('filter-shape-options')).toHaveAttribute(
       'hidden',
     )
-    expect(document.getElementById('filter-country-options')).not.toHaveAttribute(
-      'hidden',
-    )
+    expect(
+      document.getElementById('filter-country-options'),
+    ).not.toHaveAttribute('hidden')
   })
 
   it('closes filter options when the sort control receives focus', async () => {
@@ -238,18 +238,14 @@ describe('SearchPage', () => {
     const user = userEvent.setup()
     const requests = renderSearchPage()
 
-    await user.click(
-      screen.getByRole('button', { name: 'Shape All' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Shape All' }))
     expect(
       await screen.findByRole('checkbox', { name: 'light (2)' }),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: 'light (2)' }))
     await user.click(screen.getByRole('checkbox', { name: 'triangle (1)' }))
 
-    await user.click(
-      screen.getByRole('button', { name: 'Country All' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
     expect(
       await screen.findByRole('checkbox', { name: 'Norway (4)' }),
     ).toBeInTheDocument()
@@ -271,7 +267,9 @@ describe('SearchPage', () => {
     expect(params.getAll('shape')).toEqual(['light', 'triangle'])
     expect(params.getAll('country')).toEqual(['no', 'us'])
 
-    await user.click(screen.getByRole('button', { name: 'Remove Shape: light' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Remove Shape: light' }),
+    )
     await waitFor(() =>
       expect(requests.at(-1)?.filter).toEqual({
         shape: ['triangle'],
@@ -309,9 +307,7 @@ describe('SearchPage', () => {
         },
       ],
     })
-    await user.click(
-      screen.getByRole('button', { name: 'Country All' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
     await user.click(
       await screen.findByRole('checkbox', { name: 'New Zealand (1)' }),
     )
@@ -329,12 +325,8 @@ describe('SearchPage', () => {
     const requests = renderSearchPage(
       '/?q=london&sort=city-asc&shape=disk&country=gb&from=2010-01-22&to=2010-01-22',
     )
-    await user.click(
-      screen.getByRole('button', { name: 'Shape 1 selected' }),
-    )
-    await user.click(
-      screen.getByRole('button', { name: 'Country 1 selected' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Shape 1 selected' }))
+    await user.click(screen.getByRole('button', { name: 'Country 1 selected' }))
     expect(
       await screen.findByRole('checkbox', { name: 'United Kingdom (1)' }),
     ).toBeChecked()
@@ -362,13 +354,9 @@ describe('SearchPage', () => {
   it('updates the URL and query from every filter control', async () => {
     const user = userEvent.setup()
     const requests = renderSearchPage()
-    await user.click(
-      screen.getByRole('button', { name: 'Shape All' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Shape All' }))
     await user.click(screen.getByRole('checkbox', { name: 'light (2)' }))
-    await user.click(
-      screen.getByRole('button', { name: 'Country All' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
     await user.click(screen.getByRole('checkbox', { name: 'Norway (4)' }))
     fireEvent.change(screen.getByLabelText('From'), {
       target: { value: '2008-01-01' },
@@ -442,9 +430,7 @@ describe('SearchPage', () => {
     await waitFor(() =>
       expect(requests.at(-1)?.filter).toEqual({ country: ['no'] }),
     )
-    expect(
-      screen.getByRole('button', { name: 'Shape All' }),
-    ).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Shape All' })).toHaveFocus()
     expect(
       screen.getByRole('button', { name: 'Remove Country: Norway' }),
     ).toBeInTheDocument()
@@ -494,13 +480,15 @@ describe('SearchPage', () => {
       filter: { country: ['us'] },
       after: '5',
     })
+    await user.click(screen.getByRole('button', { name: 'Country 1 selected' }))
     await user.click(
-      screen.getByRole('button', { name: 'Country 1 selected' }),
+      screen.getByRole('checkbox', { name: 'United States (6)' }),
     )
-    await user.click(screen.getByRole('checkbox', { name: 'United States (6)' }))
     await screen.findByText('Showing 5 of 12 results')
     expect(requests.at(-1)).not.toHaveProperty('after')
-    await user.click(screen.getByRole('checkbox', { name: 'United States (6)' }))
+    await user.click(
+      screen.getByRole('checkbox', { name: 'United States (6)' }),
+    )
     await screen.findByText('6 results')
     expect(requests).toHaveLength(3)
   })
@@ -525,9 +513,7 @@ describe('SearchPage', () => {
     await user.click(
       screen.getByRole('button', { name: 'Retry filter options' }),
     )
-    await user.click(
-      screen.getByRole('button', { name: 'Country 1 selected' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Country 1 selected' }))
     expect(
       await screen.findByRole('checkbox', { name: 'United States (6)' }),
     ).toBeInTheDocument()

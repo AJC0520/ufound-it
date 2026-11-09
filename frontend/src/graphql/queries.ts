@@ -177,8 +177,14 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       }
       totalCount
       totalCountCapped
-      shapeCounts { value count }
-      countryCounts { value count }
+      shapeCounts {
+        value
+        count
+      }
+      countryCounts {
+        value
+        count
+      }
     }
   }
   ${SIGHTING_FIELDS}
