@@ -59,6 +59,24 @@ test.beforeEach(async ({ page }) => {
 
 test('fill in and submit the form with the keyboard', async ({ page }) => {
   const fields = form(page)
+  const requests: {
+    operationName: string
+    authorization: string | undefined
+  }[] = []
+  expect(await page.evaluate(() => localStorage.getItem('auth_key'))).toBeNull()
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/project2/graphql')) return
+    const operationName = request.postDataJSON()?.operationName
+    if (
+      operationName === 'CreateAnonymousUser' ||
+      operationName === 'CreateSighting'
+    ) {
+      requests.push({
+        operationName,
+        authorization: request.headers().authorization,
+      })
+    }
+  })
 
   // Chromium orders the parts of a datetime-local by the system language
   // (month/day/year in the US, day.month.year in Norway) and uses a
@@ -124,6 +142,12 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText(
     'Your sighting has been added to the collection.',
   )
+  const key = await page.evaluate(() => localStorage.getItem('auth_key'))
+  expect(key).toBeTruthy()
+  expect(requests).toEqual([
+    { operationName: 'CreateAnonymousUser', authorization: undefined },
+    { operationName: 'CreateSighting', authorization: `Bearer ${key}` },
+  ])
 
   await tabTo(page, page.getByRole('link', { name: 'View your sighting' }))
   await page.keyboard.press('Enter')
