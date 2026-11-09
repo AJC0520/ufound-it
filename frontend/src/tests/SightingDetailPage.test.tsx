@@ -54,6 +54,31 @@ describe('SightingDetailPage', () => {
     vi.restoreAllMocks()
   })
 
+  for (const ownedByMe of [true, false]) {
+    it(`shows an edit action only for owned reports (ownedByMe=${ownedByMe})`, async () => {
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+      renderDetailPage('/sightings/1', [
+        {
+          ...found,
+          result: {
+            data: { sighting: { ...found.result.data.sighting, ownedByMe } },
+          },
+        },
+      ])
+      await screen.findByRole('heading', {
+        name: 'San Marcos, TX, United States',
+      })
+      const edit = screen.queryByRole('link', { name: 'Edit sighting' })
+      if (ownedByMe) expect(edit).toHaveAttribute('href', '/sightings/1/edit')
+      else expect(edit).not.toBeInTheDocument()
+      const deleteButton = screen.queryByRole('button', {
+        name: /^Delete sighting in/,
+      })
+      if (ownedByMe) expect(deleteButton).toBeInTheDocument()
+      else expect(deleteButton).not.toBeInTheDocument()
+    })
+  }
+
   it('renders sighting details and preserves the originating search link', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const { container } = renderDetailPage('/sightings/1', [found], {

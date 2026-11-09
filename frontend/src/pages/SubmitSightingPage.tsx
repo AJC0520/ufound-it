@@ -6,6 +6,7 @@ import { fieldProps } from '../utils/field-props'
 import LocationSection from '../components/LocationSection'
 import BackLink from '../components/BackLink'
 import { SHAPES_QUERY } from '../graphql/queries'
+import type { UfoSighting } from '../types/ufo-sighting'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
 import { SHAPE_HELP_REPORT } from '../utils/shape-help'
@@ -26,20 +27,33 @@ const fallbackShapes = [
   'other',
 ]
 
-function SubmitSightingPage() {
-  const { formRef, headingRef, ...form } = useSightingForm()
+function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
+  const editing = Boolean(sighting)
+  const { formRef, headingRef, ...form } = useSightingForm(sighting)
   const { values, errors } = form
   const {
     data: shapeData,
     loading: shapesLoading,
     error: shapesError,
   } = useQuery(SHAPES_QUERY)
-  const shapes = shapeData?.shapes.length ? shapeData.shapes : fallbackShapes
+  const availableShapes = shapeData?.shapes.length
+    ? shapeData.shapes
+    : fallbackShapes
+  const shapes =
+    sighting?.shape && !availableShapes.includes(sighting.shape)
+      ? [...availableShapes, sighting.shape]
+      : availableShapes
   const shapesUnavailable =
     Boolean(shapesError) || shapeData?.shapes.length === 0
 
   useDocumentTitle(
-    form.submittedId ? 'Sighting submitted' : 'Report a sighting',
+    form.submittedId
+      ? editing
+        ? 'Sighting updated'
+        : 'Sighting submitted'
+      : editing
+        ? 'Edit sighting'
+        : 'Report a sighting',
   )
 
   if (form.submittedId) {
@@ -47,9 +61,13 @@ function SubmitSightingPage() {
       <section className="submit-sighting">
         <BackLink to="/">Back to sightings</BackLink>
         <h1 ref={headingRef} tabIndex={-1}>
-          Sighting submitted
+          {editing ? 'Sighting updated' : 'Sighting submitted'}
         </h1>
-        <p role="status">Your sighting has been added to the collection.</p>
+        <p role="status">
+          {editing
+            ? 'Your sighting has been updated.'
+            : 'Your sighting has been added to the collection.'}
+        </p>
         <div className="submit-sighting__actions">
           <Link
             className="submit-sighting__button"
@@ -57,9 +75,13 @@ function SubmitSightingPage() {
           >
             View your sighting
           </Link>
-          <button type="button" onClick={form.startOver}>
-            Submit another
-          </button>
+          {editing ? (
+            <Link to="/profile">Back to profile</Link>
+          ) : (
+            <button type="button" onClick={form.startOver}>
+              Submit another
+            </button>
+          )}
         </div>
       </section>
     )
@@ -67,12 +89,15 @@ function SubmitSightingPage() {
 
   return (
     <section className="submit-sighting">
-      <BackLink to="/">Back to sightings</BackLink>
+      <BackLink to={sighting ? `/sightings/${sighting.id}` : '/'}>
+        {editing ? 'Back to sighting' : 'Back to sightings'}
+      </BackLink>
       <h1 ref={headingRef} tabIndex={-1}>
-        Report a sighting
+        {editing ? 'Edit sighting' : 'Report a sighting'}
       </h1>
       <p className="submit-sighting__intro">
-        Tell us what you saw. Fields marked with an asterisk are required.
+        {editing ? 'Update your report.' : 'Tell us what you saw.'} Fields
+        marked with an asterisk are required.
       </p>
       <form
         ref={formRef}
@@ -217,8 +242,15 @@ function SubmitSightingPage() {
           type="submit"
           aria-disabled={form.saving}
         >
-          {form.saving ? 'Submitting…' : 'Submit sighting'}
+          {form.saving
+            ? editing
+              ? 'Saving…'
+              : 'Submitting…'
+            : editing
+              ? 'Save changes'
+              : 'Submit sighting'}
         </button>
+        {sighting && <Link to={`/sightings/${sighting.id}`}>Cancel</Link>}
       </form>
     </section>
   )

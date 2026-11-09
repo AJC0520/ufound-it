@@ -76,6 +76,269 @@ afterEach(() => {
   mock.restoreAll()
 })
 
+describe('sighting deletion', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_deleter',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const mutation = 'mutation ($id: ID!) { deleteSighting(id: $id) }'
+
+  function fakeDelete(createdByUserId: number | null = owner.id) {
+    const state = { exists: true }
+    mock.method(pool, 'query', async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params })
+      const deleted =
+        state.exists && params[0] === '1' && params[1] === createdByUserId
+      if (deleted) state.exists = false
+      return [{ affectedRows: deleted ? 1 : 0 }]
+    })
+    return state
+  }
+
+  async function failure(user: User | null, id = '1') {
+    const response = await server.executeOperation(
+      { query: mutation, variables: { id } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single')
+      throw new Error('Expected single response')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('atomically deletes only the owned report and returns its ID', async () => {
+    const state = fakeDelete()
+    assert.deepEqual(await run(mutation, { id: '1' }, owner), {
+      deleteSighting: '1',
+    })
+    assert.equal(state.exists, false)
+    assert.equal(calls.length, 1)
+    assert.equal(
+      calls[0].sql,
+      'DELETE FROM UFO_SIGHTINGS WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ?',
+    )
+    assert.deepEqual(calls[0].params, ['1', owner.id])
+    assert.equal(
+      calls.some((call) => call.sql.includes('FAVORITES')),
+      false,
+    )
+  })
+
+  it('rejects another user without deleting the report', async () => {
+    const state = fakeDelete()
+    assert.equal(
+      (await failure({ ...owner, id: 42 }))?.extensions.code,
+      'FORBIDDEN',
+    )
+    assert.deepEqual(calls[0].params, ['1', 42])
+    assert.equal(state.exists, true)
+  })
+
+  it('rejects a missing key without querying the database', async () => {
+    const state = fakeDelete()
+    assert.equal((await failure(null))?.extensions.code, 'FORBIDDEN')
+    assert.deepEqual(calls, [])
+    assert.equal(state.exists, true)
+  })
+
+  it('does not allow deleting imported sightings', async () => {
+    const state = fakeDelete(null)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+    assert.equal(state.exists, true)
+  })
+
+  it('returns FORBIDDEN when the report does not exist or is already deleted', async () => {
+    fakeDelete()
+    assert.equal((await failure(owner, '404'))?.extensions.code, 'FORBIDDEN')
+    await run(mutation, { id: '1' }, owner)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+  })
+
+  for (const id of ['not-an-id', '1 OR 1=1', '-1', '0']) {
+    it(`rejects invalid ID ${id} without querying the database`, async () => {
+      fakeDelete()
+      assert.equal((await failure(owner, id))?.extensions.code, 'FORBIDDEN')
+      assert.deepEqual(calls, [])
+    })
+  }
+
+  it('reports database failures without claiming the report was deleted', async () => {
+    mock.method(pool, 'query', async () => {
+      throw new Error('Database unavailable')
+    })
+    assert.equal(
+      (await failure(owner))?.extensions.code,
+      'INTERNAL_SERVER_ERROR',
+    )
+  })
+})
+
+describe('sighting edits', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_editor',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const input = {
+    datetime: '2024-03-10T21:15',
+    city: 'oslo',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 150,
+    comments: '  Updated description.  ',
+    latitude: 59.9,
+    longitude: 10.7,
+  }
+  const mutation = `mutation ($id: ID!, $input: CreateSightingInput!) {
+    updateSighting(id: $id, input: $input) { id city comments datePosted ownedByMe }
+  }`
+  const original = {
+    ...sightingRow(1),
+    createdByUserId: owner.id,
+    userSubmitted: 1,
+  }
+
+  function fakeTransaction({ owned = true, failUpdate = false } = {}) {
+    const state = { committed: false, rolledBack: false, released: false }
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string, params: unknown[]) => {
+        calls.push({ sql, params })
+        if (sql.includes('FOR UPDATE'))
+          return [owned ? [{ UFO_SIGHTING_ID: 1 }] : []]
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[]]
+        if (sql.startsWith('INSERT INTO LOCATIONS')) return [{ insertId: 8 }]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 9 }]
+        if (sql.startsWith('UPDATE UFO_SIGHTINGS')) {
+          if (failUpdate) throw new Error('Write failed')
+          return [{ affectedRows: 1 }]
+        }
+        return [[{ ...original, ...input, comments: input.comments.trim() }]]
+      },
+      commit: async () => {
+        state.committed = true
+      },
+      rollback: async () => {
+        state.rolledBack = true
+      },
+      release: () => {
+        state.released = true
+      },
+    }))
+    return state
+  }
+
+  async function failure(user: User | null, editInput = input, id = '1') {
+    const response = await server.executeOperation(
+      { query: mutation, variables: { id, input: editInput } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single')
+      throw new Error('Expected single response')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('updates only the owned report and preserves ownership and submission date', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction()
+    const data = await run(mutation, { id: '1', input }, owner)
+    assert.deepEqual(data.updateSighting, {
+      id: '1',
+      city: 'oslo',
+      comments: 'Updated description.',
+      datePosted: '2005-02-01T00:00:00',
+      ownedByMe: true,
+    })
+    const lock = calls.find((call) => call.sql.includes('FOR UPDATE'))!
+    assert.deepEqual(lock.params, ['1', owner.id])
+    const update = calls.find((call) =>
+      call.sql.startsWith('UPDATE UFO_SIGHTINGS'),
+    )!
+    assert.deepEqual(update.params.slice(-2), ['1', owner.id])
+    assert.equal(update.params[4], 'Updated description.')
+    assert.deepEqual(update.params.slice(1, 3), [8, 9])
+    assert.doesNotMatch(
+      update.sql.split('WHERE')[0],
+      /DATE_POSTED|CREATED_BY_USER_ID|IS_USER_SUBMITTED/,
+    )
+    assert.equal(
+      calls.some((call) => call.sql.startsWith('UPDATE LOCATIONS')),
+      false,
+    )
+    assert.deepEqual(state, {
+      committed: true,
+      rolledBack: false,
+      released: true,
+    })
+  })
+
+  for (const scenario of [
+    { name: 'another user', user: { ...owner, id: 42 }, rows: [original] },
+    { name: 'no key', user: null, rows: [original] },
+    {
+      name: 'an imported report',
+      user: owner,
+      rows: [{ ...original, createdByUserId: null }],
+    },
+    { name: 'a missing report', user: owner, rows: [] },
+  ]) {
+    it(`rejects ${scenario.name} with FORBIDDEN without starting a write`, async () => {
+      fakeDatabase(scenario.rows)
+      mock.method(pool, 'getConnection', async () => {
+        assert.fail('Forbidden edit must not start a transaction')
+      })
+      assert.equal((await failure(scenario.user))?.extensions.code, 'FORBIDDEN')
+      assert.equal(
+        calls.some((call) => /INSERT|UPDATE/.test(call.sql)),
+        false,
+      )
+    })
+  }
+
+  it('returns the same field errors as creation for an owned report', async () => {
+    fakeDatabase([original])
+    const error = await failure(owner, { ...input, comments: '' })
+    assert.equal(error?.extensions.code, 'BAD_USER_INPUT')
+    assert.deepEqual(error?.extensions.fieldErrors, [
+      { field: 'comments', message: 'comments is required.' },
+    ])
+  })
+
+  it('rechecks ownership under a lock before writing any location or shape', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction({ owned: false })
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+    assert.equal(
+      calls.some((call) => /^(INSERT|UPDATE)/.test(call.sql)),
+      false,
+    )
+    assert.deepEqual(state, {
+      committed: false,
+      rolledBack: true,
+      released: true,
+    })
+  })
+
+  it('rolls back a failed edit and releases its connection', async () => {
+    fakeDatabase([original])
+    const state = fakeTransaction({ failUpdate: true })
+    assert.equal(
+      (await failure(owner))?.extensions.code,
+      'INTERNAL_SERVER_ERROR',
+    )
+    assert.deepEqual(state, {
+      committed: false,
+      rolledBack: true,
+      released: true,
+    })
+  })
+})
+
 describe('profile sightings', () => {
   const user: User = {
     id: 41,

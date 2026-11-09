@@ -81,3 +81,24 @@ export const CREATE_SIGHTING_MUTATION: TypedDocumentNode<
   }
   ${SIGHTING_FIELDS}
 `
+
+export const UPDATE_SIGHTING_MUTATION: TypedDocumentNode<
+  { updateSighting: UfoSighting },
+  { id: string; input: CreateSightingInput }
+> = gql`
+  mutation UpdateSighting($id: ID!, $input: CreateSightingInput!) {
+    updateSighting(id: $id, input: $input) {
+      ...SightingFields
+    }
+  }
+  ${SIGHTING_FIELDS}
+`
+
+export const DELETE_SIGHTING_MUTATION: TypedDocumentNode<
+  { deleteSighting: string },
+  { id: string }
+> = gql`
+  mutation DeleteSighting($id: ID!) {
+    deleteSighting(id: $id)
+  }
+`

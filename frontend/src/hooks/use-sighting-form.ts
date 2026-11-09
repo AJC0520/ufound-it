@@ -1,6 +1,11 @@
 import { useMutation } from '@apollo/client/react'
+import type { ApolloCache } from '@apollo/client'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
+import {
+  CREATE_SIGHTING_MUTATION,
+  UPDATE_SIGHTING_MUTATION,
+} from '../graphql/mutations'
+import type { UfoSighting } from '../types/ufo-sighting'
 import { countryCodeFromName, countryNameFromCode } from '../utils/countries'
 import type { PlaceResult } from '../utils/place-search'
 import type { Place } from '../utils/reverse-geocode'
@@ -25,17 +30,43 @@ export type LocationMode = 'map' | 'manual'
  * State and behavior of the report form: the values, validation, the
  * submit and what happens to focus afterwards. The page only renders it.
  */
-export function useSightingForm() {
-  const [values, setValues] = useState(initialValues)
+export function useSightingForm(sighting?: UfoSighting) {
+  const [values, setValues] = useState<FormValues>(() =>
+    sighting
+      ? {
+          datetime: sighting.datetime?.slice(0, 19) ?? '',
+          city: sighting.city ?? '',
+          state: sighting.state ?? '',
+          country: sighting.country
+            ? (countryNameFromCode(sighting.country) ?? '')
+            : '',
+          shape: sighting.shape ?? '',
+          duration:
+            sighting.durationSeconds == null
+              ? ''
+              : String(sighting.durationSeconds),
+          durationUnit: 'seconds',
+          comments: sighting.comments ?? '',
+          latitude: sighting.latitude == null ? '' : String(sighting.latitude),
+          longitude:
+            sighting.longitude == null ? '' : String(sighting.longitude),
+        }
+      : initialValues,
+  )
   const [errors, setErrors] = useState<FormErrors>({})
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
-  const [locationMode, setLocationMode] = useState<LocationMode>('map')
+  const [locationMode, setLocationMode] = useState<LocationMode>(
+    sighting ? 'manual' : 'map',
+  )
   // Set when a place is found by name, so the map moves to it.
   const [shownPlace, setShownPlace] = useState<{
     position: [number, number]
   } | null>(null)
   const [createSighting, { loading }] = useMutation(CREATE_SIGHTING_MUTATION)
+  const [updateSighting, { loading: updating }] = useMutation(
+    UPDATE_SIGHTING_MUTATION,
+  )
   const { ensureUser, loading: creatingUser } = useCreateAnonymousUser()
   const submitting = useRef(false)
   // Only US sightings have a state. The imported data uses US state codes,
@@ -44,10 +75,9 @@ export function useSightingForm() {
 
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  // Set by the handlers below, so focus only moves in response to the user,
-  // never on the first render.
+  // Edits focus their heading when loaded; later moves follow user actions.
   const focusFirstError = useRef(false)
-  const focusHeading = useRef(false)
+  const focusHeading = useRef(Boolean(sighting))
 
   // After a failed submit, screen readers hear the first invalid field
   // together with its error, and keyboard users start fixing it right away.
@@ -120,7 +150,7 @@ export function useSightingForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (loading || submitting.current) return
+    if (loading || updating || submitting.current) return
     setSaveFailed(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
@@ -137,12 +167,12 @@ export function useSightingForm() {
 
     submitting.current = true
     try {
-      await ensureUser()
-      const { data } = await createSighting({
+      if (!sighting) await ensureUser()
+      const saveOptions = {
         // The cached lists don't contain the new sighting, and the filter
         // options may lack its shape or country. Dropping them makes the
         // search page fetch fresh ones when it is opened.
-        update: (cache) => {
+        update: (cache: ApolloCache) => {
           cache.evict({ fieldName: 'sightings' })
           cache.evict({ fieldName: 'onThisDay' })
           cache.evict({ fieldName: 'shapes' })
@@ -165,10 +195,22 @@ export function useSightingForm() {
             longitude: Number(values.longitude),
           },
         },
-      })
-      if (!data) throw new Error('createSighting returned no data')
+      }
+      let savedId: string
+      if (sighting) {
+        const { data } = await updateSighting({
+          ...saveOptions,
+          variables: { ...saveOptions.variables, id: sighting.id },
+        })
+        if (!data) throw new Error('updateSighting returned no data')
+        savedId = data.updateSighting.id
+      } else {
+        const { data } = await createSighting(saveOptions)
+        if (!data) throw new Error('createSighting returned no data')
+        savedId = data.createSighting.id
+      }
       focusHeading.current = true
-      setSubmittedId(data.createSighting.id)
+      setSubmittedId(savedId)
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       if (fieldErrors) {
@@ -198,7 +240,7 @@ export function useSightingForm() {
     errors,
     submittedId,
     saveFailed,
-    saving: loading || creatingUser,
+    saving: loading || updating || creatingUser,
     locationMode,
     setLocationMode,
     isUnitedStates,

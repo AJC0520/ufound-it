@@ -8,6 +8,8 @@ import {
   findSightings,
   findSightingsByUserId,
   insertSighting,
+  updateSightingById,
+  deleteSightingById,
   type ClustersArgs,
   type SightingsArgs,
 } from './db/sightings.ts'
@@ -198,6 +200,12 @@ export const typeDefs = `#graphql
     """
     createSighting(input: CreateSightingInput!): Sighting!
 
+    "Updates a sighting using the same validation as createSighting. Only its owner may edit it."
+    updateSighting(id: ID!, input: CreateSightingInput!): Sighting!
+
+    "Deletes an owned sighting and returns its ID. Missing ownership fails with FORBIDDEN."
+    deleteSighting(id: ID!): ID!
+
     """
     Creates an anonymous user and returns the user and a one-time key.
     The key should be returned to the client once; the server only stores its hash.
@@ -257,6 +265,41 @@ export const resolvers = {
         })
       }
       return insertSighting(result.value, context.user.id)
+    },
+    updateSighting: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: CreateSightingInput },
+      context: { user?: User | null },
+    ) => {
+      const current = context.user ? await findSightingById(id) : null
+      if (
+        !context.user ||
+        !current ||
+        current.createdByUserId !== context.user.id
+      ) {
+        throw new GraphQLError('You can only edit your own sightings.', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      const result = validateCreateSighting(input)
+      if (!result.ok) {
+        throw new GraphQLError('The sighting has invalid fields.', {
+          extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
+        })
+      }
+      return updateSightingById(id, result.value, context.user.id)
+    },
+    deleteSighting: (
+      _parent: unknown,
+      { id }: { id: string },
+      context: { user?: User | null },
+    ) => {
+      if (!context.user || !/^[1-9]\d*$/.test(id)) {
+        throw new GraphQLError('You can only delete your own sightings.', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      return deleteSightingById(id, context.user.id)
     },
     createAnonymousUser: async () => {
       const { user, key } = await createAnonymousUser()

@@ -1,7 +1,9 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
+import DeleteSightingButton from '../components/DeleteSightingButton'
 import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
@@ -35,6 +37,7 @@ function getFromSearch(state: unknown): string {
 }
 
 function SightingDetailPage() {
+  const navigate = useNavigate()
   const { id = '' } = useParams()
   const { sighting, loading, error, retry } = useSighting(id)
   const location = useLocation()
@@ -112,6 +115,26 @@ function SightingDetailPage() {
                       The place name and the country disagree, so the country
                       and the position on the map may be wrong.
                     </p>
+                  )}
+                  {sighting.ownedByMe && (
+                    <div className="sighting-actions">
+                      <Link
+                        className="sighting-edit"
+                        to={`/sightings/${sighting.id}/edit`}
+                        aria-label="Edit sighting"
+                      >
+                        <Pencil size={16} aria-hidden="true" /> Edit
+                      </Link>
+                      <DeleteSightingButton
+                        sighting={sighting}
+                        onDeleted={() => {
+                          navigate('/profile', {
+                            replace: true,
+                            state: { sightingDeleted: true },
+                          })
+                        }}
+                      />
+                    </div>
                   )}
                 </header>
 
