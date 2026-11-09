@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
 import { formatCountry } from '../utils/format-sighting'
+import { SHAPE_HELP_FILTER } from '../utils/shape-help'
 import './SearchFilters.css'
 
 interface DateInputProps {
@@ -141,8 +142,14 @@ export default function SearchFilters({
         <div className="search-bar search-filters__controls">
           <div className="search-bar__field">
             <label htmlFor="filter-shape">Shape</label>
+            {/* Read out with the field. The bar has no room to show it, and
+                a hidden element can still describe a control. */}
+            <p id="filter-shape-hint" hidden>
+              {SHAPE_HELP_FILTER}
+            </p>
             <select
               id="filter-shape"
+              aria-describedby="filter-shape-hint"
               value={filters.shape}
               onChange={(event) => onChange('shape', event.target.value)}
             >
