@@ -80,8 +80,16 @@ export async function findUserByKeyHash(keyHash: string): Promise<User | null> {
     id: users[0].id,
     username: users[0].username,
     email: users[0].email,
-    createdAt: users[0].createdAt,
+    createdAt: new Date(users[0].createdAt).toISOString(),
   }
+}
+
+export async function authenticateUser(
+  authorization: string | undefined,
+): Promise<User | null> {
+  const match = authorization?.match(/^Bearer\s+(\S+)$/i)
+  if (!match) return null
+  return findUserByKeyHash(hashKey(match[1]))
 }
 
 /**
@@ -101,6 +109,6 @@ export async function findUserById(userId: number): Promise<User | null> {
     id: users[0].id,
     username: users[0].username,
     email: users[0].email,
-    createdAt: users[0].createdAt,
+    createdAt: new Date(users[0].createdAt).toISOString(),
   }
 }

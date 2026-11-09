@@ -6,6 +6,9 @@ import {
   localStorageAuthStorage,
   storeAuthKey,
 } from '../graphql/auth-link'
+import type { CreateAnonymousUserPayload } from '../graphql/auth-link'
+
+let pendingUser: Promise<CreateAnonymousUserPayload | null> | undefined
 
 /**
  * Hook to get the current authenticated user.
@@ -48,7 +51,10 @@ export function useCreateAnonymousUser() {
     createUser: create,
     ensureUser: async () => {
       if (localStorageAuthStorage.getKey()) return null
-      return create()
+      pendingUser ??= create().finally(() => {
+        pendingUser = undefined
+      })
+      return pendingUser
     },
     loading,
     error,

@@ -6,7 +6,6 @@ import { fieldProps } from '../utils/field-props'
 import LocationSection from '../components/LocationSection'
 import BackLink from '../components/BackLink'
 import { SHAPES_QUERY } from '../graphql/queries'
-import { useCreateAnonymousUser } from '../hooks/use-auth'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
 import { durationUnits, type DurationUnit } from '../utils/sighting-form'
@@ -29,8 +28,6 @@ const fallbackShapes = [
 function SubmitSightingPage() {
   const { formRef, headingRef, ...form } = useSightingForm()
   const { values, errors } = form
-  const { ensureUser, loading: creatingUser } = useCreateAnonymousUser()
-  const submitting = useRef(false)
   const {
     data: shapeData,
     loading: shapesLoading,
@@ -42,11 +39,7 @@ function SubmitSightingPage() {
 
   useDocumentTitle(
     form.submittedId ? 'Sighting submitted' : 'Report a sighting',
-    if (loading || submitting.current) return
-    submitting.current = true
-      await ensureUser()
-    } finally {
-      submitting.current = false
+  )
 
   if (form.submittedId) {
     return (
@@ -215,9 +208,9 @@ function SubmitSightingPage() {
         <button
           className="submit-sighting__button"
           type="submit"
-          aria-disabled={loading || creatingUser}
+          aria-disabled={form.saving}
         >
-          {loading || creatingUser ? 'Submitting…' : 'Submit sighting'}
+          {form.saving ? 'Submitting…' : 'Submit sighting'}
         </button>
       </form>
     </section>
