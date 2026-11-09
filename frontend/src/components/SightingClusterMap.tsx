@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react'
 import L from 'leaflet'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MapContainer,
   Marker,
@@ -67,6 +67,61 @@ function FitWorld() {
   useEffect(fit, [fit])
   useMapEvents({ resize: fit })
   return null
+}
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
+const HINT_MS = 1500
+
+/**
+ * Zooms with the scroll wheel only while Ctrl (or ⌘) is held. The map is
+ * tall, so a wheel that always zoomed it would catch the page's scrolling
+ * every time the pointer passed over it. Leaflet's own wheel zoom is used,
+ * switched on while the key is down, so it keeps its smoothing and doesn't
+ * ask the server again for every tick. Scrolling without the key moves the
+ * page as usual and shows a short hint.
+ */
+function CtrlScrollZoom() {
+  const map = useMap()
+  const [hint, setHint] = useState(false)
+  const timer = useRef<number>(undefined)
+
+  useEffect(() => {
+    const container = map.getContainer()
+    const enable = (event: KeyboardEvent) => {
+      if (event.key === 'Control' || event.key === 'Meta') {
+        map.scrollWheelZoom.enable()
+      }
+    }
+    const disable = () => map.scrollWheelZoom.disable()
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return
+      setHint(true)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setHint(false), HINT_MS)
+    }
+
+    document.addEventListener('keydown', enable)
+    document.addEventListener('keyup', disable)
+    // The key can be let go while another window has focus.
+    window.addEventListener('blur', disable)
+    container.addEventListener('wheel', onWheel, { passive: true })
+    return () => {
+      document.removeEventListener('keydown', enable)
+      document.removeEventListener('keyup', disable)
+      window.removeEventListener('blur', disable)
+      container.removeEventListener('wheel', onWheel)
+      window.clearTimeout(timer.current)
+    }
+  }, [map])
+
+  // Only for those with a mouse, who can't be told by the screen reader
+  // anyway, so it is hidden from it. The zoom buttons and the keyboard do
+  // the same.
+  return (
+    <div className="cluster-map__hint" aria-hidden="true" data-shown={hint}>
+      Hold {isMac ? '⌘' : 'Ctrl'} and scroll to zoom the map
+    </div>
+  )
 }
 
 /** Tells the page which part of the world is showing, now and after moves. */
@@ -167,7 +222,7 @@ function SightingClusterMap({ search }: SightingClusterMapProps) {
           markerZoomAnimation={!reducedMotion}
           maxBounds={WORLD}
           maxBoundsViscosity={1}
-          // Scrolling the page over a big map shouldn't zoom it instead.
+          // Switched on while Ctrl is held, see CtrlScrollZoom.
           scrollWheelZoom={false}
         >
           <TileLayer
@@ -177,6 +232,7 @@ function SightingClusterMap({ search }: SightingClusterMapProps) {
           />
           <MapLabel label="Map of sightings, grouped by area. Press the List button to read them." />
           <FitWorld />
+          <CtrlScrollZoom />
           <ViewportWatcher onChange={setViewport} />
           {clusters.map((cluster) => (
             <ClusterMarker

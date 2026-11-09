@@ -53,3 +53,26 @@ test('opens a sighting from its marker, and back returns to the map', async ({
 
   await expect(page).toHaveURL(/view=map/)
 })
+
+test('zooms with the wheel only while Ctrl is held', async ({ page }) => {
+  // Tall enough that the whole map is on screen for the pointer to be over.
+  await page.setViewportSize({ width: 1280, height: 1600 })
+  await page.getByRole('button', { name: 'Map' }).click()
+  const map = page.locator('.cluster-map')
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  const box = (await map.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' })
+  // It starts as far out as the map goes, where zooming out is disabled.
+  await expect(zoomOut).toBeDisabled()
+
+  // The wheel alone leaves the map and shows how to zoom it.
+  await page.mouse.wheel(0, -240)
+  await expect(page.getByText(/and scroll to zoom the map/)).toBeVisible()
+  await expect(zoomOut).toBeDisabled()
+
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -240)
+  await expect(zoomOut).toBeEnabled()
+  await page.keyboard.up('Control')
+})
