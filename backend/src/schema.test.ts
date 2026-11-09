@@ -1170,8 +1170,8 @@ describe('sightingClusters', () => {
       sql,
       /JOIN \(.*\) matches ON matches\.id = s\.UFO_SIGHTING_ID/s,
     )
-    assert.match(sql, /sh\.NAME = \?/)
-    assert.match(sql, /l\.COUNTRY = \?/)
+    assert.match(sql, /sh\.NAME IN \(\?\)/)
+    assert.match(sql, /l\.COUNTRY IN \(\?\)/)
     assert.ok(params.includes('light') && params.includes('no'))
     assert.ok(params.includes('oslo%'))
   })
@@ -1209,8 +1209,11 @@ describe('sightings area filter', () => {
       { filter: { bounds: BOUNDS } },
     )
 
-    assert.equal(calls.length, 2)
-    for (const { sql, params } of calls) {
+    const pageAndTotal = calls.filter((call) => !call.sql.includes('GROUP BY'))
+    const facets = calls.filter((call) => call.sql.includes('GROUP BY'))
+    assert.equal(pageAndTotal.length, 2)
+    assert.equal(facets.length, 2)
+    for (const { sql, params } of [...pageAndTotal, ...facets]) {
       assert.match(
         sql,
         /s\.LATITUDE BETWEEN \? AND \? AND s\.LONGITUDE BETWEEN \? AND \?/,
