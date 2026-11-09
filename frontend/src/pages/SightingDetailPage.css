@@ -29,6 +29,12 @@
   margin-top: 16px;
 }
 
+.sighting-detail__caution {
+  margin-top: 12px;
+  max-width: 60ch;
+  font-size: 15px;
+}
+
 .sighting-detail__layout {
   display: grid;
   gap: 32px;

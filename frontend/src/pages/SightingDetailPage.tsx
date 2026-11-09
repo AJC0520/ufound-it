@@ -2,6 +2,7 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
 import { useLocation, useParams } from 'react-router'
 import BackLink from '../components/BackLink'
+import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useDocumentTitle } from '../hooks/use-document-title'
@@ -104,7 +105,14 @@ function SightingDetailPage() {
                       {formatDate(sighting.datetime)}
                     </time>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
+                    {sighting.locationUncertain && <LocationUncertainBadge />}
                   </div>
+                  {sighting.locationUncertain && (
+                    <p className="sighting-detail__caution">
+                      The place name and the country disagree, so the country
+                      and the position on the map may be wrong.
+                    </p>
+                  )}
                 </header>
 
                 {sighting.comments && (

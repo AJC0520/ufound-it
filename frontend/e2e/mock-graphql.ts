@@ -286,6 +286,7 @@ export async function mockGraphql(page: Page) {
         id: `user-${nodes.length + 1}`,
         datePosted: new Date().toISOString().slice(0, 10),
         userSubmitted: true,
+        locationUncertain: false,
         ownedByMe: true,
       }
       nodes.push(created)

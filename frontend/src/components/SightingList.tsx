@@ -8,6 +8,7 @@ import {
   formatShape,
 } from '../utils/format-sighting'
 import { prefersLessData } from '../utils/map-tile'
+import LocationUncertainBadge from './LocationUncertainBadge'
 import MapThumbnail from './MapThumbnail'
 import UserSubmittedBadge from './UserSubmittedBadge'
 import './SightingList.css'
@@ -129,6 +130,7 @@ function SightingList({
                       </Link>
                     </SightingHeading>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
+                    {sighting.locationUncertain && <LocationUncertainBadge />}
                   </div>
                 </div>
                 <dl className="sighting-list__details">
