@@ -60,6 +60,7 @@ export const SIGHTING_FIELDS = gql`
     latitude
     longitude
     userSubmitted
+    ownedByMe
   }
 `
 export const ON_THIS_DAY_QUERY: TypedDocumentNode<
