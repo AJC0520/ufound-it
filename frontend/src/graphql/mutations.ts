@@ -93,3 +93,12 @@ export const UPDATE_SIGHTING_MUTATION: TypedDocumentNode<
   }
   ${SIGHTING_FIELDS}
 `
+
+export const DELETE_SIGHTING_MUTATION: TypedDocumentNode<
+  { deleteSighting: string },
+  { id: string }
+> = gql`
+  mutation DeleteSighting($id: ID!) {
+    deleteSighting(id: $id)
+  }
+`

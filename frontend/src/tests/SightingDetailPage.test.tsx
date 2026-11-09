@@ -71,6 +71,11 @@ describe('SightingDetailPage', () => {
       const edit = screen.queryByRole('link', { name: 'Edit sighting' })
       if (ownedByMe) expect(edit).toHaveAttribute('href', '/sightings/1/edit')
       else expect(edit).not.toBeInTheDocument()
+      const deleteButton = screen.queryByRole('button', {
+        name: /^Delete sighting in/,
+      })
+      if (ownedByMe) expect(deleteButton).toBeInTheDocument()
+      else expect(deleteButton).not.toBeInTheDocument()
     })
   }
 

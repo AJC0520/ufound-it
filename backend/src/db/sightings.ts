@@ -642,6 +642,21 @@ export async function insertSighting(sighting: NewSighting, userId: number) {
   }
 }
 
+export async function deleteSightingById(id: string, userId: number) {
+  const [result] = await pool.query<ResultSetHeader>(
+    'DELETE FROM UFO_SIGHTINGS WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ?',
+    [id, userId],
+  )
+  if (result.affectedRows !== 1) {
+    throw new GraphQLError('You can only delete your own sightings.', {
+      extensions: { code: 'FORBIDDEN' },
+    })
+  }
+  clearOnThisDayCache()
+  clearClusterCache()
+  return id
+}
+
 export async function updateSightingById(
   id: string,
   sighting: NewSighting,
