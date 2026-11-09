@@ -93,8 +93,11 @@ h2 {
   color: var(--text-h);
 }
 
+/* Set here because the root's 145% is inherited as a fixed size (about
+   26px), which made wrapped headings overlap. */
 h1 {
   font-size: 56px;
+  line-height: 118%;
   letter-spacing: -1.68px;
   margin: 32px 0;
   @media (max-width: 1024px) {
