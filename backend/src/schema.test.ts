@@ -1063,3 +1063,186 @@ describe('sightings area filter', () => {
     assert.match(calls[0].sql, /MIN\(s\.LONGITUDE\) = MAX\(s\.LONGITUDE\)/)
   })
 })
+
+describe('favorites', () => {
+  const me: User = {
+    id: 7,
+    username: 'anonymous_7',
+    email: null,
+    createdAt: '2025-01-01T00:00:00.000Z',
+  }
+  // Newest last, like rows added over time.
+  let saved: { user: number; sighting: number }[]
+
+  // A database that keeps what is saved, so the tests check what the API
+  // does and not only which SQL it sends. Sightings 1 to 3 exist.
+  function fakeFavorites(existing: { user: number; sighting: number }[] = []) {
+    saved = [...existing]
+    const exists = (id: unknown) => ['1', '2', '3'].includes(String(id))
+    mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      if (sql.includes('INSERT INTO FAVORITES')) {
+        const [user, sighting] = [params[0] as number, Number(params[1])]
+        if (!saved.some((f) => f.user === user && f.sighting === sighting)) {
+          saved.push({ user, sighting })
+        }
+        return Promise.resolve([{}])
+      }
+      if (sql.includes('DELETE FROM FAVORITES')) {
+        const [user, sighting] = [params[0] as number, Number(params[1])]
+        saved = saved.filter((f) => f.user !== user || f.sighting !== sighting)
+        return Promise.resolve([{}])
+      }
+      if (sql.includes('FROM FAVORITES f')) {
+        const rows = saved
+          .filter((f) => f.user === params[0])
+          .reverse()
+          .map((f) => sightingRow(f.sighting))
+        return Promise.resolve([rows])
+      }
+      if (sql.includes('UFO_SIGHTING_ID IN (?)')) {
+        const ids = (params[1] as string[]).map(String)
+        const rows = saved
+          .filter(
+            (f) => f.user === params[0] && ids.includes(String(f.sighting)),
+          )
+          .map((f) => ({ id: f.sighting }))
+        return Promise.resolve([rows])
+      }
+      if (sql.includes('CREATED_BY_USER_ID = ?')) {
+        return Promise.resolve([[1, 2, 3].map(sightingRow)])
+      }
+      if (sql.includes('s.UFO_SIGHTING_ID = ?')) {
+        return Promise.resolve([
+          exists(params[0]) ? [sightingRow(Number(params[0]))] : [],
+        ])
+      }
+      throw new Error(`Unexpected query: ${sql}`)
+    })
+  }
+
+  const lookups = () => calls.filter((c) => c.sql.includes('IN (?)'))
+
+  async function errorCode(query: string, user: User | null) {
+    const response = await server.executeOperation(
+      { query },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    return response.body.singleResult.errors?.[0]?.extensions?.code
+  }
+
+  const FAVORITE = (id: string) =>
+    `mutation { favoriteSighting(id: "${id}") { id favoritedByMe } }`
+  const UNFAVORITE = (id: string) =>
+    `mutation { unfavoriteSighting(id: "${id}") { id favoritedByMe } }`
+
+  it('saves a favorite for the user from the context, and says so', async () => {
+    fakeFavorites()
+    const data = await run(FAVORITE('2'), undefined, me)
+
+    assert.deepEqual(data.favoriteSighting, { id: '2', favoritedByMe: true })
+    assert.deepEqual(saved, [{ user: 7, sighting: 2 }])
+    const insert = calls.find((c) => c.sql.includes('INSERT INTO FAVORITES'))!
+    assert.deepEqual(insert.params, [7, '2'])
+    assert.match(insert.sql, /ON DUPLICATE KEY UPDATE/)
+  })
+
+  it('does not fail, or save twice, when it is saved again', async () => {
+    fakeFavorites()
+    await run(FAVORITE('2'), undefined, me)
+    const again = await run(FAVORITE('2'), undefined, me)
+
+    assert.equal(again.favoriteSighting.favoritedByMe, true)
+    assert.equal(saved.length, 1)
+  })
+
+  it('removes a favorite, and does not fail when it is removed again', async () => {
+    fakeFavorites([{ user: 7, sighting: 2 }])
+    const first = await run(UNFAVORITE('2'), undefined, me)
+    const second = await run(UNFAVORITE('2'), undefined, me)
+
+    assert.equal(first.unfavoriteSighting.favoritedByMe, false)
+    assert.equal(second.unfavoriteSighting.favoritedByMe, false)
+    assert.deepEqual(saved, [])
+  })
+
+  it('leaves the favorites of other users alone', async () => {
+    fakeFavorites([{ user: 8, sighting: 2 }])
+    await run(UNFAVORITE('2'), undefined, me)
+
+    assert.deepEqual(saved, [{ user: 8, sighting: 2 }])
+    const data = await run(
+      `{ sighting(id: "2") { favoritedByMe } }`,
+      undefined,
+      me,
+    )
+    assert.equal(data.sighting.favoritedByMe, false)
+  })
+
+  for (const [name, query] of [
+    ['saving', FAVORITE('1')],
+    ['removing', UNFAVORITE('1')],
+  ] as const) {
+    it(`requires a user key for ${name}, before touching the database`, async () => {
+      fakeFavorites()
+
+      assert.equal(await errorCode(query, null), 'UNAUTHENTICATED')
+      assert.equal(calls.length, 0)
+    })
+  }
+
+  it('reports a sighting that does not exist, and saves nothing', async () => {
+    fakeFavorites()
+
+    assert.equal(await errorCode(FAVORITE('99'), me), 'NOT_FOUND')
+    assert.equal(await errorCode(UNFAVORITE('99'), me), 'NOT_FOUND')
+    assert.deepEqual(saved, [])
+    assert.ok(calls.every((c) => !c.sql.includes('INSERT')))
+  })
+
+  it('lists the favorites of me, the most recently saved first', async () => {
+    fakeFavorites([
+      { user: 7, sighting: 1 },
+      { user: 8, sighting: 2 },
+      { user: 7, sighting: 3 },
+      { user: 7, sighting: 2 },
+    ])
+    const data = await run(`{ me { favorites { id } } }`, undefined, me)
+
+    assert.deepEqual(
+      data.me.favorites.map((sighting: { id: string }) => sighting.id),
+      ['2', '3', '1'],
+    )
+    const list = calls.find((c) => c.sql.includes('FROM FAVORITES f'))!
+    assert.match(list.sql, /ORDER BY f\.CREATED_AT DESC/)
+    assert.deepEqual(list.params, [7])
+  })
+
+  it('finds out which of a page of sightings are saved with one query', async () => {
+    fakeFavorites([
+      { user: 7, sighting: 1 },
+      { user: 7, sighting: 3 },
+    ])
+    const data = await run(
+      `{ me { sightings { id favoritedByMe } } }`,
+      undefined,
+      me,
+    )
+
+    assert.deepEqual(
+      data.me.sightings.map((s: { favoritedByMe: boolean }) => s.favoritedByMe),
+      [true, false, true],
+    )
+    assert.equal(lookups().length, 1)
+    assert.deepEqual(lookups()[0].params, [7, ['1', '2', '3']])
+  })
+
+  it('says false without asking the database when there is no user', async () => {
+    fakeFavorites([{ user: 7, sighting: 1 }])
+    const data = await run(`{ sighting(id: "1") { favoritedByMe } }`)
+
+    assert.equal(data.sighting.favoritedByMe, false)
+    assert.equal(lookups().length, 0)
+  })
+})

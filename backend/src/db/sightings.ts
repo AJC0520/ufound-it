@@ -491,6 +491,19 @@ export async function findSightingsByUserId(userId: number) {
   return rows.map(toNode)
 }
 
+/** The sightings the user has saved, the most recently saved first. */
+export async function findFavoriteSightings(userId: number) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `${SELECT}
+     FROM FAVORITES f
+     JOIN UFO_SIGHTINGS s ON s.UFO_SIGHTING_ID = f.UFO_SIGHTING_ID ${JOINS}
+     WHERE f.USER_ID = ?
+     ORDER BY f.CREATED_AT DESC, f.UFO_SIGHTING_ID DESC`,
+    [userId],
+  )
+  return rows.map(toNode)
+}
+
 export async function findShapes(): Promise<string[]> {
   const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
     'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME ASC',

@@ -31,6 +31,16 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   coordinate ranges and that the date is real and not in the future. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
   can show each message next to its field.
+- `favoriteSighting(id)` and `unfavoriteSighting(id)` save and remove a
+  favorite of the current user, who is recognised by the key in the
+  `Authorization` header. Doing either twice is not an error. Without a key
+  they fail with `UNAUTHENTICATED`, and an id that does not exist fails with
+  `NOT_FOUND`. Both return the sighting. Favorites are kept in the `FAVORITES`
+  table, one row for each user and sighting.
+- `me.favorites` lists the sightings the user has saved, the most recently
+  saved first. `Sighting.favoritedByMe` says if the current user has saved one,
+  and is `false` without a key. A response asks the database once for all of
+  its sightings, not once for each.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
 - `onThisDay(month, day)` returns how many sightings there have been on a date
