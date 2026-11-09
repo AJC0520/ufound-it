@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
 import type {
+  SightingClustersVariables,
   SightingFilter,
   SightingsQueryVariables,
 } from '../src/graphql/queries'
@@ -142,6 +143,29 @@ export async function mockGraphql(page: Page) {
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
             },
+          },
+        },
+      })
+    }
+
+    // A group for each sighting that has a position, which is enough to see
+    // the map draw markers. The grouping itself is the backend's job.
+    if (operationName === 'SightingClusters') {
+      const { search, filter } = variables as Partial<SightingClustersVariables>
+      return route.fulfill({
+        json: {
+          data: {
+            sightingClusters: nodes
+              .filter((node) => !search || matchesSearch(node, search))
+              .filter((node) => !filter || matchesFilter(node, filter))
+              .filter((node) => node.latitude !== null)
+              .map((node) => ({
+                __typename: 'SightingCluster',
+                latitude: node.latitude,
+                longitude: node.longitude,
+                count: 1,
+                sightingId: node.id,
+              })),
           },
         },
       })

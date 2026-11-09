@@ -14,6 +14,13 @@ vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
 }))
 
+// The map is tested through what the page hands it, not through Leaflet.
+vi.mock('../components/SightingClusterMap', () => ({
+  default: ({ search }: { search: object }) => (
+    <div data-testid="cluster-map">{JSON.stringify(search)}</div>
+  ),
+}))
+
 /**
  * Renders the page with a fake backend that records the variables of every
  * request, so the tests can check what is sent and how often. The search
@@ -533,6 +540,48 @@ describe('SearchPage', () => {
       expect(await screen.findByText('1 result')).toBeInTheDocument()
       expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false')
       expect(screen.getAllByRole('link')).toHaveLength(1)
+    })
+  })
+
+  describe('map view', () => {
+    it('shows the list until the Map button is pressed', async () => {
+      const user = userEvent.setup()
+      renderSearchPage('/')
+
+      expect(
+        screen.getByRole('button', { name: 'List', pressed: true }),
+      ).toBeInTheDocument()
+      expect(screen.queryByTestId('cluster-map')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Map' }))
+
+      expect(await screen.findByTestId('cluster-map')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Map', pressed: true }))
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(
+        '?view=map',
+      )
+    })
+
+    it('opens on the map from the URL, without sort and without asking for the list', async () => {
+      const requests = renderSearchPage('/?view=map&shape=light&q=oslo')
+
+      const map = await screen.findByTestId('cluster-map')
+      expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument()
+      // The map gets the filters, once the search has been debounced.
+      await waitFor(() =>
+        expect(map).toHaveTextContent('"filter":{"shape":"light"}'),
+      )
+      expect(requests).toHaveLength(0)
+    })
+
+    it('goes back to the list and removes view from the URL', async () => {
+      const user = userEvent.setup()
+      renderSearchPage('/?view=map')
+
+      await user.click(await screen.findByRole('button', { name: 'List' }))
+
+      expect(await screen.findByLabelText('Sort by')).toBeInTheDocument()
+      expect(screen.getByLabelText('Current URL')).toHaveTextContent(/^$/)
     })
   })
 })
