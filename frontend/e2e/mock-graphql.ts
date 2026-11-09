@@ -56,10 +56,26 @@ function matchesSearch(sighting: UfoSighting, search: string) {
 // Same rules as the backend: shape and country match exactly, and the
 // date range includes both days. Datetimes are ISO strings, so comparing
 // the date part as text compares dates.
-function matchesFilter(sighting: UfoSighting, filter: SightingFilter) {
+function matchesFilter(
+  sighting: UfoSighting,
+  filter: SightingFilter,
+  omit?: 'shape' | 'country',
+) {
   const date = sighting.datetime?.slice(0, 10)
-  if (filter.shape && sighting.shape !== filter.shape) return false
-  if (filter.country && sighting.country !== filter.country) return false
+  if (
+    omit !== 'shape' &&
+    filter.shape?.length &&
+    (!sighting.shape || !filter.shape.includes(sighting.shape))
+  ) {
+    return false
+  }
+  if (
+    omit !== 'country' &&
+    filter.country?.length &&
+    (!sighting.country || !filter.country.includes(sighting.country))
+  ) {
+    return false
+  }
   if (filter.dateFrom && (!date || date < filter.dateFrom)) return false
   if (filter.dateTo && (!date || date > filter.dateTo)) return false
   return true
@@ -163,6 +179,19 @@ export async function mockGraphql(page: Page) {
     if (operationName === 'Sightings') {
       const { search, filter, sort, after } =
         variables as SightingsQueryVariables
+      const countOptions = (field: 'shape' | 'country') => {
+        const counts = new Map<string, number>()
+        for (const node of nodes) {
+          if (search && !matchesSearch(node, search)) continue
+          if (filter && !matchesFilter(node, filter, field)) continue
+          const value = node[field]
+          if (!value) continue
+          counts.set(value, (counts.get(value) ?? 0) + 1)
+        }
+        return [...counts]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([value, count]) => ({ value, count }))
+      }
       const matches = nodes
         .filter((node) => !search || matchesSearch(node, search))
         .filter((node) => !filter || matchesFilter(node, filter))
@@ -193,6 +222,8 @@ export async function mockGraphql(page: Page) {
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
+              shapeCounts: countOptions('shape'),
+              countryCounts: countOptions('country'),
             },
           },
         },
