@@ -153,10 +153,14 @@ function fillFields() {
   }
 }
 
+const distinctSorted = (values: (string | null)[]) =>
+  [...new Set(values.filter((value) => value !== null))].sort()
+
 /**
  * A fake backend that behaves like the database: createSighting stores
- * the sighting, and later `sightings` queries return it first. It records
- * the name of every request, so tests can count them. `latencyMs` delays
+ * the sighting with its shape and country, and later `sightings` and
+ * filter option queries include it. It records the name of every request
+ * except the option lists, so tests can count them. `latencyMs` delays
  * every answer like a real network.
  */
 function renderWithFakeDatabase(
@@ -177,11 +181,23 @@ function renderWithFakeDatabase(
         delay(latencyMs),
       )
     }
+    if (operation.operationName === 'FilterOptions') {
+      return of({
+        data: {
+          shapes: distinctSorted(database.map((sighting) => sighting.shape)),
+          countries: distinctSorted(
+            database.map((sighting) => sighting.country),
+          ),
+        },
+      }).pipe(delay(latencyMs))
+    }
     operations.push(operation.operationName ?? 'unknown')
 
     if (operation.operationName === 'CreateSighting') {
-      database.unshift(created)
-      return of({ data: { createSighting: created } }).pipe(delay(latencyMs))
+      const { shape, country } = operation.variables.input as typeof input
+      const sighting = { ...created, shape, country }
+      database.unshift(sighting)
+      return of({ data: { createSighting: sighting } }).pipe(delay(latencyMs))
     }
 
     if (operation.operationName === 'CreateAnonymousUser') {
@@ -838,6 +854,34 @@ describe('SubmitSightingPage', () => {
       )
       expect(
         screen.getByRole('link', { name: 'trondheim, Norway' }),
+      ).toBeInTheDocument()
+    })
+
+    // The form only offers shapes already in the database, so a new
+    // country is how a report adds a filter option.
+    it('offers a new country as a filter afterwards', async () => {
+      renderWithFakeDatabase('/')
+      // The filter options have been loaded and are now in Apollo's cache.
+      const countryFilter = screen.getByLabelText('Country')
+      await within(countryFilter).findByRole('option', { name: 'Norway' })
+      expect(
+        within(countryFilter).queryByRole('option', { name: 'Sweden' }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('link', { name: 'Report a sighting' }))
+      fillFields()
+      fireEvent.change(screen.getByLabelText('Country *'), {
+        target: { value: 'Sweden' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+      await screen.findByRole('heading', { name: 'Sighting submitted' })
+
+      fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
+
+      expect(
+        await within(screen.getByLabelText('Country')).findByRole('option', {
+          name: 'Sweden',
+        }),
       ).toBeInTheDocument()
     })
   })
