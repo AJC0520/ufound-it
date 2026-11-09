@@ -109,6 +109,7 @@ const created = {
   latitude: 63.43,
   longitude: 10.39,
   userSubmitted: true,
+  ownedByMe: true,
 }
 
 function renderPage(
@@ -769,6 +770,42 @@ describe('SubmitSightingPage', () => {
         await screen.findByRole('heading', { name: 'Sighting submitted' }),
       ).toBeInTheDocument()
       expect(operations).toEqual(['CreateSighting'])
+    })
+
+    it('does not create a user on a visit or an invalid submission', () => {
+      const operations = renderWithFakeDatabase('/submit', {
+        withAuthKey: false,
+      })
+
+      expect(operations).toEqual([])
+      expect(localStorageAuthStorage.getKey()).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
+      expect(
+        screen.getByText('Please correct the highlighted fields.'),
+      ).toBeInTheDocument()
+      expect(operations).toEqual([])
+      expect(localStorageAuthStorage.getKey()).toBeNull()
+    })
+
+    it('creates one user and one sighting when the first submission is clicked twice', async () => {
+      const operations = renderWithFakeDatabase('/submit', {
+        withAuthKey: false,
+        latencyMs: 50,
+      })
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Shape *')).toBeEnabled(),
+      )
+      fillFields()
+      const button = screen.getByRole('button', { name: 'Submit sighting' })
+      fireEvent.click(button)
+      fireEvent.click(button)
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+      expect(operations).toEqual(['CreateAnonymousUser', 'CreateSighting'])
+      expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
 
     it('creates and stores an anonymous key before the first sighting submission', async () => {

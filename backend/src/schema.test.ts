@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
+import type { User } from './db/users.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
@@ -38,8 +39,15 @@ function fakeDatabase(rows: unknown[], total = rows.length) {
 
 const server = new ApolloServer({ typeDefs, resolvers })
 
-async function run(query: string, variables?: Record<string, unknown>) {
-  const response = await server.executeOperation({ query, variables })
+async function run(
+  query: string,
+  variables?: Record<string, unknown>,
+  user: User | null = null,
+) {
+  const response = await server.executeOperation(
+    { query, variables },
+    { contextValue: { user } },
+  )
   assert.equal(response.body.kind, 'single')
   const { data, errors } = response.body.singleResult
   assert.equal(errors, undefined)
@@ -63,6 +71,138 @@ beforeEach(() => {
 })
 afterEach(() => {
   mock.restoreAll()
+})
+
+describe('sighting ownership', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_owner',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const input = {
+    datetime: '2005-01-01T00:30',
+    city: 'Trondheim',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 120,
+    comments: 'Bright light.',
+    latitude: 63.43,
+    longitude: 10.39,
+  }
+  const create = `mutation ($input: CreateSightingInput!) {
+    createSighting(input: $input) { id ownedByMe }
+  }`
+
+  for (const scenario of [
+    { label: 'owner', user: owner, createdByUserId: '41', expected: true },
+    {
+      label: 'another user',
+      user: { ...owner, id: 42 },
+      createdByUserId: 41,
+      expected: false,
+    },
+    { label: 'no user key', user: null, createdByUserId: 41, expected: false },
+    {
+      label: 'an imported report',
+      user: owner,
+      createdByUserId: null,
+      expected: false,
+    },
+  ]) {
+    it(`returns correct ownership in list and detail for ${scenario.label}`, async () => {
+      fakeDatabase([
+        { ...sightingRow(1), createdByUserId: scenario.createdByUserId },
+      ])
+      const data = await run(
+        `{
+        sighting(id: "1") { ownedByMe }
+        sightings { edges { node { ownedByMe } } }
+      }`,
+        undefined,
+        scenario.user,
+      )
+      assert.equal(data.sighting.ownedByMe, scenario.expected)
+      assert.equal(data.sightings.edges[0].node.ownedByMe, scenario.expected)
+      assert.ok(
+        listCall().sql.includes('s.CREATED_BY_USER_ID AS createdByUserId'),
+      )
+    })
+  }
+
+  it('inserts the current user ID and returns an owned report', async () => {
+    let committed = false
+    let released = false
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string, params: unknown[]) => {
+        calls.push({ sql, params })
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('INSERT INTO UFO_SIGHTINGS'))
+          return [{ insertId: 50 }]
+        return [
+          [{ ...sightingRow(50), userSubmitted: 1, createdByUserId: owner.id }],
+        ]
+      },
+      commit: async () => {
+        committed = true
+      },
+      rollback: async () => {
+        assert.fail('Valid submission should not roll back')
+      },
+      release: () => {
+        released = true
+      },
+    }))
+    const data = await run(create, { input }, owner)
+    assert.deepEqual(data.createSighting, { id: '50', ownedByMe: true })
+    const insert = calls.find((call) =>
+      call.sql.startsWith('INSERT INTO UFO_SIGHTINGS'),
+    )!
+    assert.ok(insert.sql.includes('CREATED_BY_USER_ID'))
+    assert.equal(insert.params.at(-1), owner.id)
+    assert.ok(committed)
+    assert.ok(released)
+  })
+
+  it('rejects submission with no context user before accessing the database', async () => {
+    let accessedDatabase = false
+    mock.method(pool, 'getConnection', async () => {
+      accessedDatabase = true
+      assert.fail('Unauthenticated submission must not access the database')
+    })
+    const response = await server.executeOperation(
+      { query: create, variables: { input } },
+      { contextValue: { user: null } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single') return
+    assert.equal(
+      response.body.singleResult.errors?.[0].extensions.code,
+      'UNAUTHENTICATED',
+    )
+    assert.equal(accessedDatabase, false)
+  })
+
+  it('still validates authenticated submissions before inserting', async () => {
+    const response = await server.executeOperation(
+      { query: create, variables: { input: { ...input, comments: '' } } },
+      { contextValue: { user: owner } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single') return
+    assert.equal(
+      response.body.singleResult.errors?.[0].extensions.code,
+      'BAD_USER_INPUT',
+    )
+    assert.deepEqual(
+      response.body.singleResult.errors?.[0].extensions.fieldErrors,
+      [{ field: 'comments', message: 'comments is required.' }],
+    )
+    assert.equal(calls.length, 0)
+  })
 })
 
 describe('filter options', () => {
