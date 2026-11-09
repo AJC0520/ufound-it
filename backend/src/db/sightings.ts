@@ -324,6 +324,15 @@ export async function findSightingById(id: string) {
   return rows[0] ? toNode(rows[0]) : null
 }
 
+export async function findSightingsByUserId(userId: number) {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `${SELECT} ${FROM} WHERE s.CREATED_BY_USER_ID = ?
+     ORDER BY s.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC`,
+    [userId],
+  )
+  return rows.map(toNode)
+}
+
 export async function findShapes(): Promise<string[]> {
   const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
     'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME ASC',

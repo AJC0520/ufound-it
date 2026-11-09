@@ -5,6 +5,7 @@ import {
   findShapes,
   findSightingById,
   findSightings,
+  findSightingsByUserId,
   insertSighting,
   type SightingsArgs,
 } from './db/sightings.ts'
@@ -42,6 +43,8 @@ export const typeDefs = `#graphql
     email: String
     "ISO 8601 timestamp when the user was created."
     createdAt: String!
+    "This user's submitted sightings, most recently submitted first."
+    sightings: [Sighting!]!
   }
 
   enum SightingSort {
@@ -176,6 +179,9 @@ export const resolvers = {
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
     me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
       context.user ?? null,
+  },
+  User: {
+    sightings: (user: User) => findSightingsByUserId(user.id),
   },
   Sighting: {
     ownedByMe: (

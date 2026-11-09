@@ -27,6 +27,10 @@ describe('Banner', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'UFOund it' })).toBeVisible()
+    expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute(
+      'href',
+      '/profile',
+    )
     expect(
       within(nav).getByRole('link', { name: 'Report a sighting' }),
     ).toBeVisible()
@@ -87,8 +91,10 @@ describe('Dark mode toggle', () => {
     const user = userEvent.setup()
     const toggle = renderBanner()
 
-    await user.tab()
-    await user.tab()
+    for (const name of ['UFOund it', 'Profile', 'Report a sighting']) {
+      await user.tab()
+      expect(screen.getByRole('link', { name })).toHaveFocus()
+    }
     await user.tab()
     expect(toggle).toHaveFocus()
     await user.keyboard('{Enter}')

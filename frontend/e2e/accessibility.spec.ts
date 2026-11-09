@@ -41,6 +41,14 @@ const pages: {
     ready: (page) => expect(page.getByLabel('Shape')).toBeEnabled(),
   },
   {
+    name: 'profile page',
+    path: './#/profile',
+    ready: (page) =>
+      expect(
+        page.getByRole('heading', { level: 1, name: 'Profile' }),
+      ).toBeVisible(),
+  },
+  {
     name: 'submit page with errors',
     path: './#/submit',
     ready: async (page) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { UfoSighting } from '../types/ufo-sighting'
 import {
@@ -13,6 +13,9 @@ import UserSubmittedBadge from './UserSubmittedBadge'
 import './SightingList.css'
 
 interface SightingListProps {
+  heading?: string
+  headingLevel?: 1 | 2
+  emptyMessage?: ReactNode
   sightings: UfoSighting[]
   /** Matches across all pages, not just the sightings shown. */
   totalCount: number
@@ -28,6 +31,9 @@ interface SightingListProps {
 }
 
 function SightingList({
+  heading = 'Sightings',
+  headingLevel = 1,
+  emptyMessage = 'No sightings match your search and filters. Try another search or adjust or clear your filters.',
   sightings,
   totalCount,
   totalCountCapped = false,
@@ -39,6 +45,8 @@ function SightingList({
   loadMoreFailed,
   onLoadMore,
 }: SightingListProps) {
+  const ResultsHeading = headingLevel === 2 ? 'h2' : 'h1'
+  const SightingHeading = headingLevel === 2 ? 'h3' : 'h2'
   const location = useLocation()
   const listRef = useRef<HTMLUListElement>(null)
   // Index of the first sighting a pending "load more" will add.
@@ -72,7 +80,7 @@ function SightingList({
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
-        <h1 id="results-heading">Sightings</h1>
+        <ResultsHeading id="results-heading">{heading}</ResultsHeading>
         <p aria-live="polite">{summary}</p>
       </div>
 
@@ -90,10 +98,7 @@ function SightingList({
       ) : initialLoad ? (
         <p className="sighting-results__message">Loading sightings…</p>
       ) : sightings.length === 0 ? (
-        <p className="sighting-results__message">
-          No sightings match your search and filters. Try another search or
-          adjust or clear your filters.
-        </p>
+        <p className="sighting-results__message">{emptyMessage}</p>
       ) : (
         // aria-busy tells screen readers the list is about to change, and
         // dims it visually while a new search loads.
@@ -104,7 +109,7 @@ function SightingList({
               <article className="sighting-list__content">
                 <div className="sighting-list__topline">
                   <div className="sighting-list__heading">
-                    <h2>
+                    <SightingHeading>
                       {/* Carries the current search so the detail page can
                           link back to the same results. */}
                       <Link
@@ -113,7 +118,7 @@ function SightingList({
                       >
                         {formatLocation(sighting)}
                       </Link>
-                    </h2>
+                    </SightingHeading>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
                   </div>
                   <time dateTime={sighting.datetime ?? undefined}>

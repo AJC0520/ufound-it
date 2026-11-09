@@ -73,6 +73,80 @@ afterEach(() => {
   mock.restoreAll()
 })
 
+describe('profile sightings', () => {
+  const user: User = {
+    id: 41,
+    username: 'anonymous_profile',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const profile = '{ me { id username sightings { id datePosted ownedByMe } } }'
+
+  it('returns null without querying sightings when no user is authenticated', async () => {
+    fakeDatabase([])
+    assert.deepEqual(await run(profile), { me: null })
+    assert.deepEqual(calls, [])
+  })
+
+  it('returns an empty list for a user with no submitted sightings', async () => {
+    fakeDatabase([])
+    assert.deepEqual(await run(profile, undefined, user), {
+      me: { id: '41', username: user.username, sightings: [] },
+    })
+    assert.deepEqual(calls[0].params, [user.id])
+  })
+
+  it("selects only the current user's sightings in newest submission order", async () => {
+    fakeDatabase([
+      {
+        ...sightingRow(3),
+        createdByUserId: '41',
+        datePosted: '2026-11-09 12:00:00',
+      },
+      {
+        ...sightingRow(2),
+        createdByUserId: 41,
+        datePosted: '2026-11-09 12:00:00',
+      },
+      {
+        ...sightingRow(1),
+        createdByUserId: 41,
+        datePosted: '2026-11-08 12:00:00',
+      },
+    ])
+    const data = await run(profile, undefined, user)
+    assert.deepEqual(data.me.sightings, [
+      { id: '3', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
+      { id: '2', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
+      { id: '1', datePosted: '2026-11-08T12:00:00', ownedByMe: true },
+    ])
+    assert.equal(calls.length, 1)
+    assert.match(calls[0].sql, /WHERE s\.CREATED_BY_USER_ID = \?/)
+    assert.match(
+      calls[0].sql,
+      /ORDER BY s\.DATE_POSTED DESC, s\.UFO_SIGHTING_ID DESC/,
+    )
+    assert.deepEqual(calls[0].params, [41])
+  })
+
+  it("uses the context user rather than another user's ID", async () => {
+    mock.method(pool, 'query', async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params })
+      return [
+        [{ ...sightingRow(Number(params[0])), createdByUserId: params[0] }],
+      ]
+    })
+    const first = await run(profile, undefined, user)
+    const second = await run(profile, undefined, { ...user, id: 42 })
+    assert.equal(first.me.sightings[0].id, '41')
+    assert.equal(second.me.sightings[0].id, '42')
+    assert.deepEqual(
+      calls.map((call) => call.params),
+      [[41], [42]],
+    )
+  })
+})
+
 describe('sighting ownership', () => {
   const owner: User = {
     id: 41,
