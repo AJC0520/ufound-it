@@ -63,6 +63,10 @@ CREATE TABLE IF NOT EXISTS UFO_SIGHTINGS (
     -- primary key to every index, so it also orders ties by id. Existing
     -- databases get it from migrations/003-add-date-posted-index.sql.
     KEY IDX_SIGHTINGS_DATE_POSTED (DATE_POSTED),
+    -- Serves the map: the groups and the list of an area both ask for a box
+    -- of latitudes and longitudes. Existing databases get it from
+    -- migrations/004-add-position-index.sql.
+    KEY IDX_SIGHTINGS_POSITION (LATITUDE, LONGITUDE),
     KEY IDX_SIGHTINGS_LOCATION (LOCATION_ID),
     KEY IDX_SIGHTINGS_SHAPE (SHAPE_ID),
     -- Lets search match whole words in the comments without reading every

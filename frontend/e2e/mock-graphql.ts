@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { CreateSightingInput } from '../src/graphql/mutations'
 import type {
+  SightingClustersVariables,
   SightingFilter,
   SightingsQueryVariables,
 } from '../src/graphql/queries'
@@ -62,6 +63,18 @@ function matchesFilter(sighting: UfoSighting, filter: SightingFilter) {
   if (filter.country && sighting.country !== filter.country) return false
   if (filter.dateFrom && (!date || date < filter.dateFrom)) return false
   if (filter.dateTo && (!date || date > filter.dateTo)) return false
+  const { bounds } = filter
+  if (
+    bounds &&
+    (sighting.latitude === null ||
+      sighting.longitude === null ||
+      sighting.latitude < bounds.south ||
+      sighting.latitude > bounds.north ||
+      sighting.longitude < bounds.west ||
+      sighting.longitude > bounds.east)
+  ) {
+    return false
+  }
   return true
 }
 
@@ -198,6 +211,30 @@ export async function mockGraphql(page: Page) {
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
             },
+          },
+        },
+      })
+    }
+
+    // A group for each sighting that has a position, which is enough to see
+    // the map draw markers. The grouping itself is the backend's job.
+    if (operationName === 'SightingClusters') {
+      const { search, filter } = variables as Partial<SightingClustersVariables>
+      return route.fulfill({
+        json: {
+          data: {
+            sightingClusters: nodes
+              .filter((node) => !search || matchesSearch(node, search))
+              .filter((node) => !filter || matchesFilter(node, filter))
+              .filter((node) => node.latitude !== null)
+              .map((node) => ({
+                __typename: 'SightingCluster',
+                latitude: node.latitude,
+                longitude: node.longitude,
+                count: 1,
+                sightingId: node.id,
+                exact: true,
+              })),
           },
         },
       })

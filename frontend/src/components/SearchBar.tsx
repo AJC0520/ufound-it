@@ -14,6 +14,8 @@ interface SearchBarProps {
   onQueryChange: (query: string) => void
   sort: SightingSortOption
   onSortChange: (sort: SightingSortOption) => void
+  /** Sorting only applies to the list, so the map hides it. */
+  showSort?: boolean
 }
 
 function SearchBar({
@@ -21,6 +23,7 @@ function SearchBar({
   onQueryChange,
   sort,
   onSortChange,
+  showSort = true,
 }: SearchBarProps) {
   return (
     // Results update as the user types, so submitting must not reload the page.
@@ -39,22 +42,24 @@ function SearchBar({
           onChange={(event) => onQueryChange(event.target.value)}
         />
       </div>
-      <div className="search-bar__field">
-        <label htmlFor="sighting-sort">Sort by</label>
-        <select
-          id="sighting-sort"
-          value={sort}
-          onChange={(event) =>
-            onSortChange(event.target.value as SightingSortOption)
-          }
-        >
-          {sortOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showSort && (
+        <div className="search-bar__field">
+          <label htmlFor="sighting-sort">Sort by</label>
+          <select
+            id="sighting-sort"
+            value={sort}
+            onChange={(event) =>
+              onSortChange(event.target.value as SightingSortOption)
+            }
+          >
+            {sortOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </form>
   )
 }

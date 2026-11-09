@@ -72,7 +72,7 @@ describe('useSightingSearch filters', () => {
 
   it('clears all filters atomically while keeping search, sort and other parameters', async () => {
     const { result, requests } = setup(
-      '/?q=light&sort=city-asc&shape=disk&country=no&from=1990-01-01&to=2000-12-31&other=keep',
+      '/?q=light&sort=city-asc&shape=disk&country=no&from=1990-01-01&to=2000-12-31&area=1%2C2%2C3%2C4&other=keep',
     )
     await waitFor(() => expect(result.current.search.loading).toBe(false))
     act(() => result.current.search.clearFilters())
@@ -86,6 +86,7 @@ describe('useSightingSearch filters', () => {
       country: '',
       from: '',
       to: '',
+      area: '',
     })
   })
 })
