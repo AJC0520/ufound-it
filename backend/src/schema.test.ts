@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
-import { clearClusterCache } from './db/sightings.ts'
+import { clearClusterCache, clearSightingsFacetCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
@@ -32,10 +32,20 @@ function sightingRow(id: number) {
   }
 }
 
-function fakeDatabase(rows: unknown[], total = rows.length) {
+function fakeDatabase(
+  rows: unknown[],
+  total = rows.length,
+  facets: { shapes?: unknown[]; countries?: unknown[] } = {},
+) {
   mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params })
-    return Promise.resolve(sql.includes('COUNT(*)') ? [[{ total }]] : [rows])
+    if (sql.includes('SELECT COUNT(*) AS total FROM'))
+      return Promise.resolve([[{ total }]])
+    if (sql.includes('GROUP BY sh.NAME'))
+      return Promise.resolve([facets.shapes ?? []])
+    if (sql.includes('GROUP BY l.COUNTRY'))
+      return Promise.resolve([facets.countries ?? []])
+    return Promise.resolve([rows])
   })
 }
 
@@ -66,11 +76,15 @@ const SIGHTINGS = `
     }
   }`
 
-const listCall = () => calls.find((call) => !call.sql.includes('COUNT(*)'))!
+const listCall = () =>
+  calls.find(
+    (call) => !call.sql.includes('COUNT(*)') && call.sql.includes('LIMIT ?'),
+  )!
 
 beforeEach(() => {
   calls = []
   clearClusterCache()
+  clearSightingsFacetCache()
 })
 afterEach(() => {
   mock.restoreAll()
@@ -585,6 +599,132 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
+  it('caches facet counts from the first page for later pages and repeat requests', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)], 2, {
+      shapes: [{ value: 'light', count: 7 }],
+      countries: [{ value: 'no', count: 8 }],
+    })
+    const query = `query ($filter: SightingFilter, $first: Int, $after: String) {
+      sightings(filter: $filter, first: $first, after: $after) {
+        edges { cursor node { id } }
+        pageInfo { endCursor }
+        totalCount
+        shapeCounts { value count }
+        countryCounts { value count }
+      }
+    }`
+    const variables = {
+      filter: { shape: ['light'], country: ['no'] },
+      first: 1,
+    }
+
+    const firstPage = await run(query, variables)
+    assert.deepEqual(firstPage.sightings.shapeCounts, [
+      { value: 'light', count: 7 },
+    ])
+    assert.deepEqual(firstPage.sightings.countryCounts, [
+      { value: 'no', count: 8 },
+    ])
+    assert.equal(
+      calls.filter((call) => call.sql.includes('GROUP BY')).length,
+      2,
+    )
+
+    calls = []
+    const nextPage = await run(query, {
+      ...variables,
+      after: firstPage.sightings.pageInfo.endCursor,
+    })
+    assert.deepEqual(
+      nextPage.sightings.shapeCounts,
+      firstPage.sightings.shapeCounts,
+    )
+    assert.deepEqual(
+      nextPage.sightings.countryCounts,
+      firstPage.sightings.countryCounts,
+    )
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+
+    calls = []
+    await run(query, variables)
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+  })
+
+  it('accepts multiple shape and country filters and returns self-excluding counts', async () => {
+    fakeDatabase([sightingRow(1)], 1, {
+      shapes: [
+        { value: 'light', count: 7 },
+        { value: 'triangle', count: 4 },
+      ],
+      countries: [
+        { value: 'no', count: 8 },
+        { value: 'us', count: 3 },
+      ],
+    })
+    const data = await run(
+      `query ($filter: SightingFilter) {
+        sightings(search: "bright", filter: $filter) {
+          shapeCounts { value count }
+          countryCounts { value count }
+        }
+      }`,
+      {
+        filter: {
+          shape: ['light', 'triangle'],
+          country: ['no', 'us'],
+          dateFrom: '2000-01-01',
+        },
+      },
+    )
+
+    assert.deepEqual(data.sightings.shapeCounts, [
+      { value: 'light', count: 7 },
+      { value: 'triangle', count: 4 },
+    ])
+    assert.deepEqual(data.sightings.countryCounts, [
+      { value: 'no', count: 8 },
+      { value: 'us', count: 3 },
+    ])
+
+    const shapeFacet = calls.find((call) =>
+      call.sql.includes('GROUP BY sh.NAME'),
+    )!
+    assert.doesNotMatch(shapeFacet.sql, /sh\.NAME IN/)
+    assert.match(shapeFacet.sql, /l\.COUNTRY IN \(\?, \?\)/)
+    assert.deepEqual(shapeFacet.params, [
+      'bright%',
+      'bright%',
+      '+bright',
+      'no',
+      'us',
+      '2000-01-01',
+    ])
+
+    const countryFacet = calls.find((call) =>
+      call.sql.includes('GROUP BY l.COUNTRY'),
+    )!
+    assert.doesNotMatch(countryFacet.sql, /l\.COUNTRY IN/)
+    assert.match(countryFacet.sql, /sh\.NAME IN \(\?, \?\)/)
+    assert.deepEqual(countryFacet.params, [
+      'bright%',
+      'bright%',
+      '+bright',
+      'light',
+      'triangle',
+      '2000-01-01',
+    ])
+
+    const list = listCall()
+    assert.match(list.sql, /sh\.NAME IN \(\?, \?\)/)
+    assert.match(list.sql, /l\.COUNTRY IN \(\?, \?\)/)
+  })
+
   it('filters enriched New Zealand sightings in both results and counts', async () => {
     fakeDatabase([{ ...sightingRow(1), city: 'gisborne', country: 'nz' }])
     const data = await run(`{
@@ -598,10 +738,11 @@ describe('sightings search', () => {
       city: 'gisborne',
       country: 'nz',
     })
-    assert.equal(calls.length, 2)
-    for (const call of calls) {
-      assert.ok(call.sql.includes('l.COUNTRY = ?'))
-      assert.equal(call.params[0], 'nz')
+    const listingCalls = calls.filter((call) => !call.sql.includes('GROUP BY'))
+    assert.equal(listingCalls.length, 2)
+    for (const call of listingCalls) {
+      assert.ok(call.sql.includes('l.COUNTRY IN (?)'))
+      assert.ok(call.params.includes('nz'))
     }
   })
 
@@ -1108,8 +1249,8 @@ describe('sightingClusters', () => {
       sql,
       /JOIN \(.*\) matches ON matches\.id = s\.UFO_SIGHTING_ID/s,
     )
-    assert.match(sql, /sh\.NAME = \?/)
-    assert.match(sql, /l\.COUNTRY = \?/)
+    assert.match(sql, /sh\.NAME IN \(\?\)/)
+    assert.match(sql, /l\.COUNTRY IN \(\?\)/)
     assert.ok(params.includes('light') && params.includes('no'))
     assert.ok(params.includes('oslo%'))
   })
@@ -1147,8 +1288,11 @@ describe('sightings area filter', () => {
       { filter: { bounds: BOUNDS } },
     )
 
-    assert.equal(calls.length, 2)
-    for (const { sql, params } of calls) {
+    const pageAndTotal = calls.filter((call) => !call.sql.includes('GROUP BY'))
+    const facets = calls.filter((call) => call.sql.includes('GROUP BY'))
+    assert.equal(pageAndTotal.length, 2)
+    assert.equal(facets.length, 2)
+    for (const { sql, params } of [...pageAndTotal, ...facets]) {
       assert.match(
         sql,
         /s\.LATITUDE BETWEEN \? AND \? AND s\.LONGITUDE BETWEEN \? AND \?/,

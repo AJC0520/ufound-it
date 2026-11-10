@@ -26,6 +26,8 @@ function SearchPage() {
     filters,
     setFilter,
     clearFilters,
+    shapeCounts,
+    countryCounts,
     results,
     totalCount,
     totalCountCapped,
@@ -66,6 +68,8 @@ function SearchPage() {
         />
         <SearchFilters
           filters={filters}
+          shapeCounts={shapeCounts}
+          countryCounts={countryCounts}
           onChange={setFilter}
           onClear={clearFilters}
         />

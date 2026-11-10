@@ -31,7 +31,8 @@ test('shows only the sightings that match the filters', async ({ page }) => {
   await page.getByRole('button', { name: 'Map' }).click()
   await expect(page.getByText(/12 sightings in this area/)).toBeVisible()
 
-  await page.getByRole('combobox', { name: 'Country' }).selectOption('no')
+  await page.getByRole('button', { name: 'Country All' }).click()
+  await page.getByRole('checkbox', { name: /Norway \(\d+\)/ }).click()
 
   await expect(page.getByText(/ in this area/)).not.toHaveText(
     /12 sightings in this area/,
@@ -47,7 +48,8 @@ test('opens a sighting from its marker, and back returns to the map', async ({
   await expect(page.locator('.cluster-marker').first()).toBeVisible()
   // One sighting leaves one marker, so nothing overlaps it. The fixtures
   // are close enough to cover each other on a map of the whole world.
-  await page.getByRole('combobox', { name: 'Country' }).selectOption('gb')
+  await page.getByRole('button', { name: 'Country All' }).click()
+  await page.getByRole('checkbox', { name: /United Kingdom \(\d+\)/ }).click()
   await expect(page.getByText('1 sighting in this area')).toBeVisible()
   await page.locator('.cluster-marker').click()
 

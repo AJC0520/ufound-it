@@ -12,6 +12,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -157,6 +158,14 @@ function fillFields() {
 const distinctSorted = (values: (string | null)[]) =>
   [...new Set(values.filter((value) => value !== null))].sort()
 
+const countValues = (values: (string | null)[]) => {
+  const counts = new Map<string, number>()
+  for (const value of values) {
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  return [...counts].map(([value, count]) => ({ value, count }))
+}
+
 /**
  * A fake backend that behaves like the database: createSighting stores
  * the sighting with its shape and country, and later `sightings` and
@@ -232,6 +241,10 @@ function renderWithFakeDatabase(
             hasNextPage: false,
             endCursor: null,
           },
+          shapeCounts: countValues(database.map((sighting) => sighting.shape)),
+          countryCounts: countValues(
+            database.map((sighting) => sighting.country),
+          ),
           totalCount: database.length,
           totalCountCapped: false,
         },
@@ -356,6 +369,8 @@ describe('SubmitSightingPage', () => {
         sightings: {
           edges: [],
           pageInfo: { hasNextPage: false, endCursor: null },
+          shapeCounts: [],
+          countryCounts: [],
           totalCount: 0,
           totalCountCapped: false,
         },
@@ -871,12 +886,16 @@ describe('SubmitSightingPage', () => {
     // The form only offers shapes already in the database, so a new
     // country is how a report adds a filter option.
     it('offers a new country as a filter afterwards', async () => {
+      const user = userEvent.setup()
       renderWithFakeDatabase('/')
       // The filter options have been loaded and are now in Apollo's cache.
       const countryFilter = screen.getByLabelText('Country')
-      await within(countryFilter).findByRole('option', { name: 'Norway' })
+      await user.click(
+        within(countryFilter).getByRole('button', { name: 'Country All' }),
+      )
+      await within(countryFilter).findByRole('checkbox', { name: 'Norway (4)' })
       expect(
-        within(countryFilter).queryByRole('option', { name: 'Sweden' }),
+        within(countryFilter).queryByRole('checkbox', { name: /Sweden/ }),
       ).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('link', { name: 'Report a sighting' }))
@@ -889,9 +908,14 @@ describe('SubmitSightingPage', () => {
 
       fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
 
+      await user.click(
+        within(screen.getByLabelText('Country')).getByRole('button', {
+          name: 'Country All',
+        }),
+      )
       expect(
-        await within(screen.getByLabelText('Country')).findByRole('option', {
-          name: 'Sweden',
+        await within(screen.getByLabelText('Country')).findByRole('checkbox', {
+          name: 'Sweden (1)',
         }),
       ).toBeInTheDocument()
     })
