@@ -126,3 +126,12 @@ export const UNFAVORITE_SIGHTING_MUTATION: TypedDocumentNode<
     }
   }
 `
+
+export const DELETE_SIGHTING_MUTATION: TypedDocumentNode<
+  { deleteSighting: string },
+  { id: string }
+> = gql`
+  mutation DeleteSighting($id: ID!) {
+    deleteSighting(id: $id)
+  }
+`

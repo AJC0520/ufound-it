@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
-import { clearClusterCache } from './db/sightings.ts'
+import { clearClusterCache, clearSightingsFacetCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
@@ -28,13 +28,24 @@ function sightingRow(id: number) {
     latitude: 63.43,
     longitude: 10.39,
     userSubmitted: 0,
+    locationUncertain: 0,
   }
 }
 
-function fakeDatabase(rows: unknown[], total = rows.length) {
+function fakeDatabase(
+  rows: unknown[],
+  total = rows.length,
+  facets: { shapes?: unknown[]; countries?: unknown[] } = {},
+) {
   mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params })
-    return Promise.resolve(sql.includes('COUNT(*)') ? [[{ total }]] : [rows])
+    if (sql.includes('SELECT COUNT(*) AS total FROM'))
+      return Promise.resolve([[{ total }]])
+    if (sql.includes('GROUP BY sh.NAME'))
+      return Promise.resolve([facets.shapes ?? []])
+    if (sql.includes('GROUP BY l.COUNTRY'))
+      return Promise.resolve([facets.countries ?? []])
+    return Promise.resolve([rows])
   })
 }
 
@@ -65,14 +76,117 @@ const SIGHTINGS = `
     }
   }`
 
-const listCall = () => calls.find((call) => !call.sql.includes('COUNT(*)'))!
+const listCall = () =>
+  calls.find(
+    (call) => !call.sql.includes('COUNT(*)') && call.sql.includes('LIMIT ?'),
+  )!
 
 beforeEach(() => {
   calls = []
   clearClusterCache()
+  clearSightingsFacetCache()
 })
 afterEach(() => {
   mock.restoreAll()
+})
+
+describe('sighting deletion', () => {
+  const owner: User = {
+    id: 41,
+    username: 'anonymous_deleter',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const mutation = 'mutation ($id: ID!) { deleteSighting(id: $id) }'
+
+  function fakeDelete(createdByUserId: number | null = owner.id) {
+    const state = { exists: true }
+    mock.method(pool, 'query', async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params })
+      const deleted =
+        state.exists && params[0] === '1' && params[1] === createdByUserId
+      if (deleted) state.exists = false
+      return [{ affectedRows: deleted ? 1 : 0 }]
+    })
+    return state
+  }
+
+  async function failure(user: User | null, id = '1') {
+    const response = await server.executeOperation(
+      { query: mutation, variables: { id } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single')
+      throw new Error('Expected single response')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('atomically deletes only the owned report and returns its ID', async () => {
+    const state = fakeDelete()
+    assert.deepEqual(await run(mutation, { id: '1' }, owner), {
+      deleteSighting: '1',
+    })
+    assert.equal(state.exists, false)
+    assert.equal(calls.length, 1)
+    assert.equal(
+      calls[0].sql,
+      'DELETE FROM UFO_SIGHTINGS WHERE UFO_SIGHTING_ID = ? AND CREATED_BY_USER_ID = ?',
+    )
+    assert.deepEqual(calls[0].params, ['1', owner.id])
+    assert.equal(
+      calls.some((call) => call.sql.includes('FAVORITES')),
+      false,
+    )
+  })
+
+  it('rejects another user without deleting the report', async () => {
+    const state = fakeDelete()
+    assert.equal(
+      (await failure({ ...owner, id: 42 }))?.extensions.code,
+      'FORBIDDEN',
+    )
+    assert.deepEqual(calls[0].params, ['1', 42])
+    assert.equal(state.exists, true)
+  })
+
+  it('rejects a missing key without querying the database', async () => {
+    const state = fakeDelete()
+    assert.equal((await failure(null))?.extensions.code, 'FORBIDDEN')
+    assert.deepEqual(calls, [])
+    assert.equal(state.exists, true)
+  })
+
+  it('does not allow deleting imported sightings', async () => {
+    const state = fakeDelete(null)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+    assert.equal(state.exists, true)
+  })
+
+  it('returns FORBIDDEN when the report does not exist or is already deleted', async () => {
+    fakeDelete()
+    assert.equal((await failure(owner, '404'))?.extensions.code, 'FORBIDDEN')
+    await run(mutation, { id: '1' }, owner)
+    assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
+  })
+
+  for (const id of ['not-an-id', '1 OR 1=1', '-1', '0']) {
+    it(`rejects invalid ID ${id} without querying the database`, async () => {
+      fakeDelete()
+      assert.equal((await failure(owner, id))?.extensions.code, 'FORBIDDEN')
+      assert.deepEqual(calls, [])
+    })
+  }
+
+  it('reports database failures without claiming the report was deleted', async () => {
+    mock.method(pool, 'query', async () => {
+      throw new Error('Database unavailable')
+    })
+    assert.equal(
+      (await failure(owner))?.extensions.code,
+      'INTERNAL_SERVER_ERROR',
+    )
+  })
 })
 
 describe('sighting edits', () => {
@@ -485,6 +599,132 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
+  it('caches facet counts from the first page for later pages and repeat requests', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)], 2, {
+      shapes: [{ value: 'light', count: 7 }],
+      countries: [{ value: 'no', count: 8 }],
+    })
+    const query = `query ($filter: SightingFilter, $first: Int, $after: String) {
+      sightings(filter: $filter, first: $first, after: $after) {
+        edges { cursor node { id } }
+        pageInfo { endCursor }
+        totalCount
+        shapeCounts { value count }
+        countryCounts { value count }
+      }
+    }`
+    const variables = {
+      filter: { shape: ['light'], country: ['no'] },
+      first: 1,
+    }
+
+    const firstPage = await run(query, variables)
+    assert.deepEqual(firstPage.sightings.shapeCounts, [
+      { value: 'light', count: 7 },
+    ])
+    assert.deepEqual(firstPage.sightings.countryCounts, [
+      { value: 'no', count: 8 },
+    ])
+    assert.equal(
+      calls.filter((call) => call.sql.includes('GROUP BY')).length,
+      2,
+    )
+
+    calls = []
+    const nextPage = await run(query, {
+      ...variables,
+      after: firstPage.sightings.pageInfo.endCursor,
+    })
+    assert.deepEqual(
+      nextPage.sightings.shapeCounts,
+      firstPage.sightings.shapeCounts,
+    )
+    assert.deepEqual(
+      nextPage.sightings.countryCounts,
+      firstPage.sightings.countryCounts,
+    )
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+
+    calls = []
+    await run(query, variables)
+    assert.equal(
+      calls.some((call) => call.sql.includes('GROUP BY')),
+      false,
+    )
+  })
+
+  it('accepts multiple shape and country filters and returns self-excluding counts', async () => {
+    fakeDatabase([sightingRow(1)], 1, {
+      shapes: [
+        { value: 'light', count: 7 },
+        { value: 'triangle', count: 4 },
+      ],
+      countries: [
+        { value: 'no', count: 8 },
+        { value: 'us', count: 3 },
+      ],
+    })
+    const data = await run(
+      `query ($filter: SightingFilter) {
+        sightings(search: "bright", filter: $filter) {
+          shapeCounts { value count }
+          countryCounts { value count }
+        }
+      }`,
+      {
+        filter: {
+          shape: ['light', 'triangle'],
+          country: ['no', 'us'],
+          dateFrom: '2000-01-01',
+        },
+      },
+    )
+
+    assert.deepEqual(data.sightings.shapeCounts, [
+      { value: 'light', count: 7 },
+      { value: 'triangle', count: 4 },
+    ])
+    assert.deepEqual(data.sightings.countryCounts, [
+      { value: 'no', count: 8 },
+      { value: 'us', count: 3 },
+    ])
+
+    const shapeFacet = calls.find((call) =>
+      call.sql.includes('GROUP BY sh.NAME'),
+    )!
+    assert.doesNotMatch(shapeFacet.sql, /sh\.NAME IN/)
+    assert.match(shapeFacet.sql, /l\.COUNTRY IN \(\?, \?\)/)
+    assert.deepEqual(shapeFacet.params, [
+      'bright%',
+      'bright%',
+      '+bright',
+      'no',
+      'us',
+      '2000-01-01',
+    ])
+
+    const countryFacet = calls.find((call) =>
+      call.sql.includes('GROUP BY l.COUNTRY'),
+    )!
+    assert.doesNotMatch(countryFacet.sql, /l\.COUNTRY IN/)
+    assert.match(countryFacet.sql, /sh\.NAME IN \(\?, \?\)/)
+    assert.deepEqual(countryFacet.params, [
+      'bright%',
+      'bright%',
+      '+bright',
+      'light',
+      'triangle',
+      '2000-01-01',
+    ])
+
+    const list = listCall()
+    assert.match(list.sql, /sh\.NAME IN \(\?, \?\)/)
+    assert.match(list.sql, /l\.COUNTRY IN \(\?, \?\)/)
+  })
+
   it('filters enriched New Zealand sightings in both results and counts', async () => {
     fakeDatabase([{ ...sightingRow(1), city: 'gisborne', country: 'nz' }])
     const data = await run(`{
@@ -498,10 +738,11 @@ describe('sightings search', () => {
       city: 'gisborne',
       country: 'nz',
     })
-    assert.equal(calls.length, 2)
-    for (const call of calls) {
-      assert.ok(call.sql.includes('l.COUNTRY = ?'))
-      assert.equal(call.params[0], 'nz')
+    const listingCalls = calls.filter((call) => !call.sql.includes('GROUP BY'))
+    assert.equal(listingCalls.length, 2)
+    for (const call of listingCalls) {
+      assert.ok(call.sql.includes('l.COUNTRY IN (?)'))
+      assert.ok(call.params.includes('nz'))
     }
   })
 
@@ -759,6 +1000,26 @@ describe('sightings pagination', () => {
       userSubmitted: false,
     })
   })
+
+  it('says whether the location is uncertain, and not for a missing place', async () => {
+    fakeDatabase([
+      { ...sightingRow(7), locationUncertain: 1 },
+      { ...sightingRow(8), locationUncertain: 0 },
+      // No location row, so the LEFT JOIN gives NULL.
+      { ...sightingRow(9), locationUncertain: null },
+    ])
+    const { sightings } = await run(`{
+      sightings { edges { node { locationUncertain } } }
+    }`)
+
+    assert.deepEqual(
+      sightings.edges.map(
+        (edge: { node: { locationUncertain: boolean } }) =>
+          edge.node.locationUncertain,
+      ),
+      [true, false, false],
+    )
+  })
 })
 
 describe('sightings cursor', () => {
@@ -988,8 +1249,8 @@ describe('sightingClusters', () => {
       sql,
       /JOIN \(.*\) matches ON matches\.id = s\.UFO_SIGHTING_ID/s,
     )
-    assert.match(sql, /sh\.NAME = \?/)
-    assert.match(sql, /l\.COUNTRY = \?/)
+    assert.match(sql, /sh\.NAME IN \(\?\)/)
+    assert.match(sql, /l\.COUNTRY IN \(\?\)/)
     assert.ok(params.includes('light') && params.includes('no'))
     assert.ok(params.includes('oslo%'))
   })
@@ -1027,8 +1288,11 @@ describe('sightings area filter', () => {
       { filter: { bounds: BOUNDS } },
     )
 
-    assert.equal(calls.length, 2)
-    for (const { sql, params } of calls) {
+    const pageAndTotal = calls.filter((call) => !call.sql.includes('GROUP BY'))
+    const facets = calls.filter((call) => call.sql.includes('GROUP BY'))
+    assert.equal(pageAndTotal.length, 2)
+    assert.equal(facets.length, 2)
+    for (const { sql, params } of [...pageAndTotal, ...facets]) {
       assert.match(
         sql,
         /s\.LATITUDE BETWEEN \? AND \? AND s\.LONGITUDE BETWEEN \? AND \?/,

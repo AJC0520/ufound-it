@@ -9,8 +9,8 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from cleanAndInsertDatatoDb import clean_source_row, parse_clean_row, read_source
-from country_lookup import CountryBorders, country_borders, enrich_location
+from cleanAndInsertDatatoDb import build_import_sql, clean_source_row, parse_clean_row, read_source
+from country_lookup import CountryBorders, country_borders, enrich_location, location_conflicts
 
 
 class CountryEnrichmentTests(unittest.TestCase):
@@ -104,6 +104,59 @@ class CountryEnrichmentTests(unittest.TestCase):
             self.assertEqual(borders.lookup(0, -179.9), ("nz", True))
 
 
+class LocationConflictTests(unittest.TestCase):
+    # "demming (canada)" is in the dataset with coordinates in Deming, New
+    # Mexico, so its country became "us" from the coordinates.
+    demming = [
+        "1999-01-01 22:00:00", "demming (canada)", "ns", "", "light", "60", "1",
+        "A light", "2000-01-03", "32.268698", "-107.75864",
+    ]
+
+    def test_city_naming_another_country_conflicts(self):
+        for city, country, named in (
+            ("demming (canada)", "us", "ca"),
+            ("haren (netherlands)", "de", "nl"),
+            ("sydney (nsw, australia)", "nz", "au"),
+            ("goose air base (labrador) (canada)", "US", "ca"),
+        ):
+            with self.subTest(city=city):
+                self.assertEqual(location_conflicts(city, country), named)
+
+    def test_agreeing_or_unknown_places_do_not_conflict(self):
+        for city, country in (
+            ("vega baja (puerto rico)", "us"),  # A territory of the US
+            ("st. helier (uk/england)", "je"),
+            ("berlin (germany)", "de"),
+            ("sacramento (ca)", "us"),  # Two letters: a state, not Canada
+            ("london (near airport)", "gb"),
+            ("gisborne", "nz"),
+            ("demming (canada)", None),
+        ):
+            with self.subTest(city=city, country=country):
+                self.assertIsNone(location_conflicts(city, country))
+
+    def test_clean_warns_and_insert_flags_the_place(self):
+        sighting, issues = clean_source_row(self.demming, 2)
+        self.assertIsNotNone(sighting, issues)
+        self.assertEqual(sighting.country, "us")
+        self.assertTrue(any("City names ca" in issue["message"] for issue in issues))
+
+        sighting = parse_clean_row(self.demming, 2)
+        self.assertTrue(sighting.location_uncertain)
+        sql = build_import_sql([sighting])
+        self.assertIn("LOCATION_UNCERTAIN) VALUES", sql)
+        self.assertIn(",TRUE)", sql)
+        self.assertIn("SELECT DISTINCT I.CITY, I.STATE, I.COUNTRY, I.LOCATION_UNCERTAIN", sql)
+
+    def test_agreeing_places_are_not_flagged(self):
+        sighting = parse_clean_row([
+            "1982-10-10 07:00:00", "gisborne (new zealand)", "", "",
+            "disk", "120", "2", "A disk", "2002-01-11", "-38.662334", "178.017649",
+        ], 2)
+        self.assertFalse(sighting.location_uncertain)
+        self.assertIn(",FALSE)", build_import_sql([sighting]))
+
+
 class MigrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -166,6 +219,59 @@ class MigrationTests(unittest.TestCase):
         self.assertNotIn("USERS", sql)
 
 
+class FlagUncertainLocationsMigrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.migration = runpy.run_path(str(
+            Path(__file__).resolve().parents[1] / "db-design/migrations/006-flag-uncertain-locations.py"
+        ))
+
+    def row(self, location_id=1, **overrides):
+        return {
+            "location_id": location_id, "city": "demming (canada)", "state": "ns",
+            "country": "us", "location_uncertain": 0, **overrides,
+        }
+
+    def test_flags_conflicts_clears_stale_flags_and_is_repeatable(self):
+        changes = self.migration["plan_changes"]([
+            self.row(),
+            self.row(2, city="gisborne", country="nz", location_uncertain=1),
+            self.row(3, city="berlin", country="de"),
+        ])
+        self.assertEqual(
+            [(row["location_id"], row["location_uncertain"]) for row in changes],
+            [(1, True), (2, False)],
+        )
+        self.assertEqual(changes[0]["named_country"], "ca")
+        applied = [{**row, "location_uncertain": int(row["location_uncertain"])} for row in changes]
+        self.assertEqual(self.migration["plan_changes"](applied), [])
+
+    def test_sql_only_updates_unchanged_places(self):
+        sql = self.migration["build_migration_sql"](self.migration["plan_changes"]([self.row()]))
+        self.assertIn("START TRANSACTION;", sql)
+        self.assertIn("COMMIT;", sql)
+        self.assertIn("SET L.LOCATION_UNCERTAIN = T.LOCATION_UNCERTAIN", sql)
+        self.assertIn("BINARY L.CITY = BINARY T.CITY", sql)
+        self.assertIn("BINARY L.COUNTRY <=> BINARY T.COUNTRY", sql)
+        self.assertNotIn("DELETE FROM", sql)
+        self.assertNotIn("UFO_SIGHTINGS", sql.split("COMMIT;")[0])
+
+    def test_generation_refuses_to_overwrite_audit_or_sql(self):
+        main = self.migration["main"]
+        for suffix in (".sql", ".csv"):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "migration.sql"
+                existing = output.with_suffix(suffix)
+                existing.write_text("keep this", encoding="utf-8")
+                query = Mock()
+                with patch.object(sys, "argv", ["migration", "--output", str(output)]), \
+                     patch.dict(main.__globals__, {"run_mysql": query}), \
+                     redirect_stderr(io.StringIO()):
+                    self.assertEqual(main(), 1)
+                query.assert_not_called()
+                self.assertEqual(existing.read_text(encoding="utf-8"), "keep this")
+
+
 class DatasetCoverageTests(unittest.TestCase):
     def test_every_accepted_sighting_with_coordinates_has_a_country(self):
         source = Path(__file__).with_name("ufo_sightings_scrubbed.csv")
@@ -181,7 +287,8 @@ class DatasetCoverageTests(unittest.TestCase):
         self.assertTrue(any(row.city == "gisborne" and row.country == "nz" for row in sightings))
         print(f"Dataset: {len(sightings)} accepted; {len(rejected)} rejected; "
               f"{len({row.country for row in sightings})} countries; "
-              f"{sum('nearest-border estimate' in issue['message'] for issue in issues)} estimates")
+              f"{sum('nearest-border estimate' in issue['message'] for issue in issues)} estimates; "
+              f"{sum('flagged as uncertain' in issue['message'] for issue in issues)} uncertain locations")
 
 
 if __name__ == "__main__":

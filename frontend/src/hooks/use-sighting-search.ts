@@ -51,8 +51,8 @@ export function useSightingSearch() {
   const sortParam = searchParams.get('sort')
   const sort = isSightingSortOption(sortParam) ? sortParam : DEFAULT_SORT
   const filters = {
-    shape: searchParams.get('shape') ?? '',
-    country: searchParams.get('country') ?? '',
+    shape: [...new Set(searchParams.getAll('shape'))],
+    country: [...new Set(searchParams.getAll('country'))],
     from: searchParams.get('from') ?? '',
     to: searchParams.get('to') ?? '',
   }
@@ -60,15 +60,23 @@ export function useSightingSearch() {
   // that isn't an area is left out, so no chip shows for it.
   const area = parseArea(searchParams.get('area'))
   const filter: SightingFilter = {
-    ...(filters.shape && { shape: filters.shape }),
-    ...(filters.country && { country: filters.country }),
+    ...(filters.shape.length > 0 && { shape: filters.shape }),
+    ...(filters.country.length > 0 && { country: filters.country }),
     ...(filters.from && { dateFrom: filters.from }),
     ...(filters.to && { dateTo: filters.to }),
     ...(area && { bounds: area }),
   }
 
-  const setFilter = (key: keyof typeof filters | 'area', value: string) =>
-    updateParam(key, value, '')
+  const setFilter = (
+    key: keyof typeof filters | 'area',
+    value: string | string[],
+  ) => {
+    if (Array.isArray(value)) {
+      updateParams(key, value)
+    } else {
+      updateParam(key, value, '')
+    }
+  }
 
   // Opens the list for a part of the map. A new history entry, unlike the
   // filters, so the back button returns to the map.
@@ -107,6 +115,18 @@ export function useSightingSearch() {
     )
   }
 
+  function updateParams(key: string, values: string[]) {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        next.delete(key)
+        for (const value of values) next.append(key, value)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
   // The results are a list unless the URL asks for the map.
   const view: ResultsView = searchParams.get('view') === 'map' ? 'map' : 'list'
   const setView = (nextView: ResultsView) =>
@@ -135,8 +155,6 @@ export function useSightingSearch() {
       sort: sightingSortEnum[sort],
       first: PAGE_SIZE,
     },
-    // The map asks for its own data, so the list isn't fetched behind it.
-    skip: view === 'map',
   })
 
   // While a new search loads, keep showing the previous results instead of
@@ -183,6 +201,8 @@ export function useSightingSearch() {
     filters: { ...filters, area: area ? formatArea(area) : '' },
     setFilter,
     clearFilters,
+    shapeCounts: shownData?.sightings.shapeCounts ?? [],
+    countryCounts: shownData?.sightings.countryCounts ?? [],
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
     totalCountCapped: shownData?.sightings.totalCountCapped ?? false,

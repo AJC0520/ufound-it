@@ -25,7 +25,7 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
   page,
 }) => {
   const search = page.getByRole('searchbox', { name: 'Search sightings' })
-  const country = page.getByRole('combobox', { name: 'Country' })
+  const country = page.getByRole('button', { name: 'Country All' })
   const sort = page.getByRole('combobox', { name: 'Sort by' })
 
   // "over" is in the comments of four fixtures.
@@ -35,7 +35,8 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
 
   // Three of them are in Norway. The list shows country names, the URL
   // and the API use codes.
-  await country.selectOption({ label: 'Norway' })
+  await country.click()
+  await page.getByRole('checkbox', { name: 'Norway (3)' }).click()
   await expect(page).toHaveURL(/[?&]country=no/)
   await expect(page.getByText('Showing 2 of 3 results')).toBeVisible()
   await expect(
@@ -69,7 +70,12 @@ test('search, filter, sort, load more, open a sighting and go back', async ({
 
   await page.getByRole('link', { name: 'Back to results' }).click()
   await expect(search).toHaveValue('over')
-  await expect(country).toHaveValue('no')
+  const selectedCountry = page.getByRole('button', {
+    name: 'Country 1 selected',
+  })
+  await expect(selectedCountry).toBeVisible()
+  await selectedCountry.click()
+  await expect(page.getByRole('checkbox', { name: 'Norway (3)' })).toBeChecked()
   await expect(sort).toHaveValue('date-asc')
   await expect(resultTitles(page).first()).toHaveText(locationOf('Oslo'))
 })
