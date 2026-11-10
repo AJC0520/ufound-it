@@ -1,8 +1,10 @@
 import { useQuery } from '@apollo/client/react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
 import { UnfavoriteButton } from '../components/FavoriteButton'
+import DeleteSightingButton from '../components/DeleteSightingButton'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { PROFILE_QUERY } from '../graphql/queries'
@@ -13,6 +15,17 @@ import './ProfilePage.css'
 
 function ProfilePage() {
   useDocumentTitle('Profile')
+  const location = useLocation()
+  const arrivedAfterDelete =
+    typeof location.state === 'object' &&
+    location.state !== null &&
+    'sightingDeleted' in location.state &&
+    location.state.sightingDeleted === true
+  const [deleted, setDeleted] = useState(arrivedAfterDelete)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (arrivedAfterDelete) headingRef.current?.focus()
+  }, [arrivedAfterDelete])
   const hasKey = Boolean(localStorageAuthStorage.getKey())
   const { data, loading, error, refetch } = useQuery(PROFILE_QUERY, {
     skip: !hasKey,
@@ -29,7 +42,10 @@ function ProfilePage() {
   return (
     <section className="profile-page" aria-labelledby="profile-heading">
       <BackLink to="/">Back to sightings</BackLink>
-      <h1 id="profile-heading">Profile</h1>
+      <h1 id="profile-heading" ref={headingRef} tabIndex={-1}>
+        Profile
+      </h1>
+      {deleted && <p role="status">Your sighting was deleted.</p>}
       <p className="profile-page__notice">
         This profile belongs to this browser. Clearing site data removes access
         to your submitted sightings and favorites.
@@ -48,13 +64,22 @@ function ProfilePage() {
         onLoadMore={() => {}}
         renderActions={(sighting) =>
           sighting.ownedByMe ? (
-            <Link
-              className="sighting-edit"
-              to={`/sightings/${sighting.id}/edit`}
-              aria-label={`Edit sighting in ${formatLocation(sighting)}`}
-            >
-              <Pencil size={16} aria-hidden="true" /> Edit
-            </Link>
+            <>
+              <Link
+                className="sighting-edit"
+                to={`/sightings/${sighting.id}/edit`}
+                aria-label={`Edit sighting in ${formatLocation(sighting)}`}
+              >
+                <Pencil size={16} aria-hidden="true" /> Edit
+              </Link>
+              <DeleteSightingButton
+                sighting={sighting}
+                onDeleted={() => {
+                  setDeleted(true)
+                  headingRef.current?.focus()
+                }}
+              />
+            </>
           ) : null
         }
         emptyMessage={

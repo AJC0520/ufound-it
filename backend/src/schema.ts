@@ -16,6 +16,7 @@ import {
   findSightingsByUserId,
   insertSighting,
   updateSightingById,
+  deleteSightingById,
   type ClustersArgs,
   type SightingsArgs,
 } from './db/sightings.ts'
@@ -42,6 +43,12 @@ export const typeDefs = `#graphql
     longitude: Float
     "True if a user submitted it through the app, false if it is from the NUFORC dataset."
     userSubmitted: Boolean!
+    """
+    True if the city names another country than \`country\`, e.g.
+    "demming (canada)" in the United States. Usually the dataset placed it
+    in a same-named town elsewhere, so the country and position may be wrong.
+    """
+    locationUncertain: Boolean!
     "True if the current anonymous user submitted this sighting."
     ownedByMe: Boolean!
     "True if the current anonymous user has saved this sighting as a favorite. False without a user key."
@@ -70,10 +77,10 @@ export const typeDefs = `#graphql
     SHAPE_ASC
   }
 
-  "All fields are optional and combined with AND."
+  "All fields are optional and combined with AND. Multiple shapes or countries are combined with OR."
   input SightingFilter {
-    shape: String
-    country: String
+    shape: [String!]
+    country: [String!]
     state: String
     "ISO 8601 date, inclusive."
     dateFrom: String
@@ -97,10 +104,20 @@ export const typeDefs = `#graphql
   type SightingConnection {
     edges: [SightingEdge!]!
     pageInfo: PageInfo!
+    "Counts by shape, respecting search and all filters except shape."
+    shapeCounts: [FilterCount!]!
+    "Counts by country, respecting search and all filters except country."
+    countryCounts: [FilterCount!]!
     "Number of matches across all pages, counted up to 10000."
     totalCount: Int!
     "True if there are more than 10000 matches, so totalCount is a lower bound."
     totalCountCapped: Boolean!
+  }
+
+  "The number of matching sightings for a filter option."
+  type FilterCount {
+    value: String!
+    count: Int!
   }
 
   "A new sighting from a user. Validated on the server, see createSighting."
@@ -206,6 +223,9 @@ export const typeDefs = `#graphql
 
     "Updates a sighting using the same validation as createSighting. Only its owner may edit it."
     updateSighting(id: ID!, input: CreateSightingInput!): Sighting!
+
+    "Deletes an owned sighting and returns its ID. Missing ownership fails with FORBIDDEN."
+    deleteSighting(id: ID!): ID!
 
     """
     Saves a sighting as a favorite of the current user. Saving one that is
@@ -350,6 +370,18 @@ export const resolvers = {
       { id }: { id: string },
       context: Context,
     ) => changeFavorite(id, context, false),
+    deleteSighting: (
+      _parent: unknown,
+      { id }: { id: string },
+      context: { user?: User | null },
+    ) => {
+      if (!context.user || !/^[1-9]\d*$/.test(id)) {
+        throw new GraphQLError('You can only delete your own sightings.', {
+          extensions: { code: 'FORBIDDEN' },
+        })
+      }
+      return deleteSightingById(id, context.user.id)
+    },
     createAnonymousUser: async () => {
       const { user, key } = await createAnonymousUser()
       return { user, key }

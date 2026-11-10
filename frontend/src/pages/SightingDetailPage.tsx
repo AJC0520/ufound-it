@@ -1,9 +1,11 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
 import { useEffect } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Pencil } from 'lucide-react'
 import { FavoriteButton } from '../components/FavoriteButton'
 import BackLink from '../components/BackLink'
+import DeleteSightingButton from '../components/DeleteSightingButton'
+import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useDocumentTitle } from '../hooks/use-document-title'
@@ -36,6 +38,7 @@ function getFromSearch(state: unknown): string {
 }
 
 function SightingDetailPage() {
+  const navigate = useNavigate()
   const { id = '' } = useParams()
   const { sighting, loading, error, retry } = useSighting(id)
   const location = useLocation()
@@ -106,17 +109,35 @@ function SightingDetailPage() {
                       {formatDate(sighting.datetime)}
                     </time>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
+                    {sighting.locationUncertain && <LocationUncertainBadge />}
                   </div>
+                  {sighting.locationUncertain && (
+                    <p className="sighting-detail__caution">
+                      The place name and the country disagree, so the country
+                      and the position on the map may be wrong.
+                    </p>
+                  )}
                   <div className="sighting-detail__actions">
                     <FavoriteButton sighting={sighting} />
                     {sighting.ownedByMe && (
-                      <Link
-                        className="sighting-edit"
-                        to={`/sightings/${sighting.id}/edit`}
-                        aria-label="Edit sighting"
-                      >
-                        <Pencil size={16} aria-hidden="true" /> Edit
-                      </Link>
+                      <>
+                        <Link
+                          className="sighting-edit"
+                          to={`/sightings/${sighting.id}/edit`}
+                          aria-label="Edit sighting"
+                        >
+                          <Pencil size={16} aria-hidden="true" /> Edit
+                        </Link>
+                        <DeleteSightingButton
+                          sighting={sighting}
+                          onDeleted={() => {
+                            navigate('/profile', {
+                              replace: true,
+                              state: { sightingDeleted: true },
+                            })
+                          }}
+                        />
+                      </>
                     )}
                   </div>
                 </header>

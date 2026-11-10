@@ -17,6 +17,18 @@ COUNTRY_ALIASES = {
     "gb": {"uk", "uk/england", "uk/wales", "uk/scotland", "uk/northern ireland", "england", "wales", "scotland", "northern ireland"},
     "us": {"usa", "u.s.a.", "united states", "united states of america"},
 }
+# Places that are part of, or usually filed under, another country. A city
+# noted as "(puerto rico)" in the United States names the same place, so it
+# is not a conflict.
+TERRITORY_PAIRS = {
+    frozenset(pair)
+    for pair in (
+        ("pr", "us"), ("vi", "us"), ("gu", "us"), ("cn", "hk"), ("cn", "mo"),
+        ("gb", "je"), ("gb", "gg"), ("gb", "im"), ("gb", "gi"), ("dk", "gl"),
+        ("dk", "fo"), ("nl", "aw"), ("nl", "cw"),
+    )
+}
+CITY_NOTE = re.compile(r"\s*\(([^()]*)\)\s*$")
 
 
 class CountryBorders:
@@ -41,6 +53,23 @@ class CountryBorders:
         if not geometries:
             raise ValueError("Natural Earth borders contain no country polygons")
         self.tree = STRtree(geometries)
+        # Two-letter names are left out, since notes like "(ca)" or "(in)"
+        # are usually US states, not countries.
+        self.codes_by_name: dict[str, str] = {}
+        for code, names in self.names.items():
+            for name in names:
+                if len(name) > 2:
+                    self.codes_by_name.setdefault(name, code)
+
+    def named_country(self, city: str) -> str | None:
+        """The country a note like "(canada)" or "(ontario, canada)" names."""
+        match = CITY_NOTE.search(city)
+        if not match:
+            return None
+        note = match.group(1).strip().casefold()
+        return self.codes_by_name.get(note) or self.codes_by_name.get(
+            note.rpartition(",")[2].strip()
+        )
 
     @lru_cache(maxsize=32768)
     def lookup(self, latitude: float, longitude: float) -> tuple[str, bool]:
@@ -64,7 +93,7 @@ class CountryBorders:
 
     def clean_city(self, city: str, country: str) -> str:
         names = self.names.get(country, set())
-        while match := re.search(r"\s*\(([^()]*)\)\s*$", city):
+        while match := CITY_NOTE.search(city):
             note = match.group(1).strip()
             if note.casefold() in names:
                 candidate = city[:match.start()].strip()
@@ -93,3 +122,20 @@ def enrich_location(
     if country:
         city = country_borders().clean_city(city, country.casefold())
     return city, country, estimated
+
+
+def location_conflicts(city: str, country: str | None) -> str | None:
+    """
+    Returns the country the city names when it is not the stored one, e.g.
+    "ca" for "demming (canada)" stored in "us". Run on a city that has been
+    through clean_city, which already removed notes that match its country.
+    Mostly these are places the dataset's coordinates put in a same-named
+    town elsewhere, so the country followed the wrong position.
+    """
+    if not country:
+        return None
+    named = country_borders().named_country(city)
+    country = country.casefold()
+    if named is None or named == country or frozenset((named, country)) in TERRITORY_PAIRS:
+        return None
+    return named

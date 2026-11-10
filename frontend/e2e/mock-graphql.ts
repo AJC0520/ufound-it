@@ -57,10 +57,26 @@ function matchesSearch(sighting: UfoSighting, search: string) {
 // Same rules as the backend: shape and country match exactly, and the
 // date range includes both days. Datetimes are ISO strings, so comparing
 // the date part as text compares dates.
-function matchesFilter(sighting: UfoSighting, filter: SightingFilter) {
+function matchesFilter(
+  sighting: UfoSighting,
+  filter: SightingFilter,
+  omit?: 'shape' | 'country',
+) {
   const date = sighting.datetime?.slice(0, 10)
-  if (filter.shape && sighting.shape !== filter.shape) return false
-  if (filter.country && sighting.country !== filter.country) return false
+  if (
+    omit !== 'shape' &&
+    filter.shape?.length &&
+    (!sighting.shape || !filter.shape.includes(sighting.shape))
+  ) {
+    return false
+  }
+  if (
+    omit !== 'country' &&
+    filter.country?.length &&
+    (!sighting.country || !filter.country.includes(sighting.country))
+  ) {
+    return false
+  }
   if (filter.dateFrom && (!date || date < filter.dateFrom)) return false
   if (filter.dateTo && (!date || date > filter.dateTo)) return false
   const { bounds } = filter
@@ -117,6 +133,7 @@ const sorters = {
 export async function mockGraphql(page: Page) {
   // A copy per test, so one test's new sightings don't show up in another.
   const nodes = [...sightingNodes]
+  let nextSightingId = nodes.length + 1
   const submittedIds = new Set<string>()
   // In the order they were saved, which the profile lists newest first.
   const favoriteIds = new Set<string>()
@@ -189,6 +206,19 @@ export async function mockGraphql(page: Page) {
     if (operationName === 'Sightings') {
       const { search, filter, sort, after } =
         variables as SightingsQueryVariables
+      const countOptions = (field: 'shape' | 'country') => {
+        const counts = new Map<string, number>()
+        for (const node of nodes) {
+          if (search && !matchesSearch(node, search)) continue
+          if (filter && !matchesFilter(node, filter, field)) continue
+          const value = node[field]
+          if (!value) continue
+          counts.set(value, (counts.get(value) ?? 0) + 1)
+        }
+        return [...counts]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([value, count]) => ({ value, count }))
+      }
       const matches = nodes
         .filter((node) => !search || matchesSearch(node, search))
         .filter((node) => !filter || matchesFilter(node, filter))
@@ -219,6 +249,8 @@ export async function mockGraphql(page: Page) {
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
+              shapeCounts: countOptions('shape'),
+              countryCounts: countOptions('country'),
             },
           },
         },
@@ -297,6 +329,23 @@ export async function mockGraphql(page: Page) {
       })
     }
 
+    if (operationName === 'DeleteSighting') {
+      const { id } = variables as { id: string }
+      const index = nodes.findIndex((node) => node.id === id)
+      if (!authorized || !submittedIds.has(id) || index < 0) {
+        return route.fulfill({
+          json: {
+            errors: [
+              { message: 'Forbidden', extensions: { code: 'FORBIDDEN' } },
+            ],
+          },
+        })
+      }
+      nodes.splice(index, 1)
+      submittedIds.delete(id)
+      return route.fulfill({ json: { data: { deleteSighting: id } } })
+    }
+
     if (operationName === 'UpdateSighting') {
       const { id, input } = variables as {
         id: string
@@ -367,9 +416,10 @@ export async function mockGraphql(page: Page) {
       const created = {
         __typename: 'Sighting',
         ...input,
-        id: `user-${nodes.length + 1}`,
+        id: `user-${nextSightingId++}`,
         datePosted: new Date().toISOString().slice(0, 10),
         userSubmitted: true,
+        locationUncertain: false,
         ownedByMe: true,
         favoritedByMe: false,
       }

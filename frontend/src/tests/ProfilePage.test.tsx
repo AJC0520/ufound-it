@@ -10,7 +10,8 @@ import {
   within,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DELETE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { UNFAVORITE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { PROFILE_QUERY } from '../graphql/queries'
@@ -47,8 +48,40 @@ function renderProfile(mocks: MockedProviderProps['mocks']) {
 beforeEach(() => {
   localStorageAuthStorage.setKey('profile-test-key')
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe('ProfilePage', () => {
+  it('removes a confirmed report while preserving the other report and restoring focus', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderProfile([
+      loaded,
+      {
+        request: {
+          query: DELETE_SIGHTING_MUTATION,
+          variables: { id: sightings[0].id },
+        },
+        result: { data: { deleteSighting: sightings[0].id } },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Delete sighting in Trondheim, Norway',
+      }),
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Your sighting was deleted.',
+    )
+    expect(
+      screen.queryByRole('link', { name: /^Trondheim, Norway$/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /^Oslo, Norway$/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Profile' }),
+    ).toHaveFocus()
+  })
+
   it('lists the submitted sightings in server order with detail links and semantic headings', async () => {
     renderProfile([loaded])
     expect(

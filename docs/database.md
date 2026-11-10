@@ -36,6 +36,7 @@ erDiagram
         varchar CITY "unique with STATE and COUNTRY"
         varchar STATE "indexed"
         varchar COUNTRY "indexed"
+        boolean LOCATION_UNCERTAIN
     }
     SHAPES {
         int SHAPE_ID PK
@@ -66,6 +67,9 @@ erDiagram
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
   dataset. It is separate from `CREATED_BY_USER_ID`, since reports can be
   sent without logging in.
+- **`LOCATION_UNCERTAIN`** marks places whose city names another country
+  than `COUNTRY` (see [Where locations come from](#where-locations-come-from)).
+  It is on `LOCATIONS`, since it follows from the city and country alone.
 - **`USERS` and `FAVORITES` are not used yet.** They are a start on the
   [planned user profiles](../README.md#planned-user-profiles). `USERS` was
   made for logins, so it will change to fit anonymous users with a secret key.
@@ -116,6 +120,50 @@ bundled
 - **Offline.** No AI, network requests or geocoding API. The borders are only
   used by the Python tools, not shipped to the browser.
 
+### Where locations come from
+
+Each NUFORC row has a free-text city, a state, a country and coordinates.
+They are not equally reliable:
+
+- **City and state** are what the witness wrote, sometimes with a country in
+  brackets, like `demming (canada)`.
+- **Coordinates** were not reported by witnesses. Whoever built the dataset
+  looked them up from the city name, so a city that shares its name with a
+  place elsewhere can be put in the wrong place.
+- **Country** is in the CSV for 70,662 rows. For 9,347 it was blank and is
+  found from the coordinates, and for 322 it is the nearest-border estimate
+  above.
+
+When the coordinates went to the wrong place, the country followed them, and
+the city ends up naming another country than the stored one. Of the 80,328
+accepted rows, **206** are like that. They have three causes:
+
+| Cause                                                     | Example                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------- |
+| Coordinates in a same-named place far away (most of them) | `demming (canada)` placed in Deming, New Mexico, and stored as `us` |
+| A same-named town just across a border                    | `haren (netherlands)` placed in Haren, Germany                      |
+| The note itself is wrong                                  | `buenos aires (brazil)`, which is in Argentina                      |
+
+The import sets `LOCATION_UNCERTAIN` on these places, and lists each as a
+warning in the issues CSV. The app then shows "Location uncertain" and a note
+on the detail page, rather than a city and country that look like they
+agree. The city is kept as written, since it is the most reliable part.
+
+**Limits.**
+
+- **Territories are not flagged.** A city noted as a territory of the stored
+  country, like `vega baja (puerto rico)` in `us`, or the other way around,
+  like `st. helier (jersey channel islands) (uk/england)` in `je`, names the
+  same place.
+- **Only bracket notes are checked.** A city without a country note cannot
+  show a conflict, even when its coordinates are wrong.
+  `mayaguez (puerto rico)`, for example, is placed in West Virginia but is
+  not flagged, since Puerto Rico is part of the US.
+- **Two-letter notes are ignored**, since `(ca)` or `(in)` is usually a US
+  state, not Canada or India.
+- **Submitted sightings are not checked** yet. The form fills in the city and
+  country from the map, but the user can change them afterwards.
+
 `backend/data/ne_10m_admin_0_countries.geojson` is the unmodified
 [Natural Earth v5.1.2 file](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson),
 which is [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
@@ -131,7 +179,8 @@ python3 -m unittest discover -s backend/data -p 'test_*.py'
 
 The tests cover country borders, offshore estimates, cleaning city names,
 safe migration planning and every accepted row of the real CSV. The CSV gives
-80,328 accepted sightings, 165 country codes and 322 estimated countries. Four
+80,328 accepted sightings, 165 country codes, 322 estimated countries and 206
+uncertain locations. Four
 malformed rows are rejected; check the rejected-row report instead of importing
 them anyway. CI does not run these tests.
 
@@ -145,10 +194,12 @@ the code that needs it. The app user cannot change tables, so it runs as root:
 sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
 sudo mysql project_2_db < backend/db-design/migrations/003-add-date-posted-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/004-add-position-index.sql
+sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertain.sql
 ```
 
 `create-tables.sql` already includes the schema migrations, and a new import
-already does the [country enrichment](#country-enrichment).
+already does the [country enrichment](#country-enrichment) and sets
+`LOCATION_UNCERTAIN`.
 
 ### 002: Fill countries and clean city names
 
@@ -211,3 +262,43 @@ ssh user@your-vm.example.com "mkdir -p /home/user/project-2/db-design/migrations
 scp backend/db-design/migrations/002-fill-countries.py "$vm/db-design/migrations/"
 scp backend/data/country_lookup.py backend/data/requirements.txt backend/data/ne_10m_admin_0_countries.geojson backend/data/cleanAndInsertDatatoDb.py backend/data/test_cleanAndInsertDatatoDb.py "$vm/data/"
 ```
+
+### 005 and 006: Flag uncertain locations
+
+`005-add-location-uncertain.sql` adds the `LOCATION_UNCERTAIN` column, with
+every place set to false. `006-flag-uncertain-locations.py` is a data-only
+migration like 002: it reads the **live database** and writes SQL that flags
+the places whose city names another country (see
+[Where locations come from](#where-locations-come-from)). Run both before
+merging the code, since the API reads the column.
+
+```bash
+# With the Python environment from the setup active
+python3 -m unittest discover -s backend/data -p 'test_*.py'
+
+umask 077
+sudo mysqldump --single-transaction project_2_db > ~/project_2_db-before-location-flags.sql
+
+sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertain.sql
+
+# Only reads the database. Writes the SQL and an audit CSV, and refuses to
+# overwrite either.
+python3 backend/db-design/migrations/006-flag-uncertain-locations.py --output /tmp/006-flag-uncertain-locations.sql
+
+# Check the planned places (q to quit)
+less -S /tmp/006-flag-uncertain-locations.csv
+
+sudo mysql --default-character-set=utf8mb4 project_2_db < /tmp/006-flag-uncertain-locations.sql
+```
+
+**What it changes.** In one transaction it sets `LOCATION_UNCERTAIN` on the
+planned places, and only where their city and country are unchanged since the
+plan was made. Nothing else is touched. It also clears the flag on a place
+that no longer conflicts, so running it again is safe and finds nothing to
+change.
+
+**Check the result.** The SQL prints `updated_locations`, which should match
+the plan, and `uncertain_locations`, the total now flagged. For the NUFORC
+data that is 188 places, holding the 206 sightings, since sightings at the
+same place share one row. To roll back the code, the column can stay, since the
+old code does not read it.

@@ -1,0 +1,13 @@
+/* Shaped like UserSubmittedBadge, in amber to read as a caution. */
+.location-uncertain-badge {
+  display: inline-block;
+  flex: 0 0 auto;
+  border: 1px solid light-dark(#b45309, #d97706);
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: light-dark(#5c2c06, #fde68a);
+  background: light-dark(#fff7e6, #2e1d05);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
