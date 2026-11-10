@@ -4,6 +4,7 @@ import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
 import { clearClusterCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
+import { clearRateLimits } from './rate-limit.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
@@ -70,6 +71,7 @@ const listCall = () => calls.find((call) => !call.sql.includes('COUNT(*)'))!
 beforeEach(() => {
   calls = []
   clearClusterCache()
+  clearRateLimits()
 })
 afterEach(() => {
   mock.restoreAll()
@@ -541,6 +543,107 @@ describe('sighting ownership', () => {
       [{ field: 'comments', message: 'comments is required.' }],
     )
     assert.equal(calls.length, 0)
+  })
+})
+
+describe('rate limits', () => {
+  const user: User = {
+    id: 41,
+    username: 'anonymous_owner',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const input = {
+    datetime: '2005-01-01T00:30',
+    city: 'Trondheim',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 120,
+    comments: 'Bright light.',
+    latitude: 63.43,
+    longitude: 10.39,
+  }
+  const create = `mutation ($input: CreateSightingInput!) {
+    createSighting(input: $input) { id }
+  }`
+  const createUser = `mutation { createAnonymousUser { key } }`
+
+  let inserts: number
+  beforeEach(() => {
+    inserts = 0
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string) => {
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('INSERT INTO UFO_SIGHTINGS')) {
+          inserts++
+          return [{ insertId: 50 }]
+        }
+        return [[{ ...sightingRow(50), userSubmitted: 1 }]]
+      },
+      execute: async () => {
+        inserts++
+        return [{ insertId: 9 }]
+      },
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    }))
+  })
+
+  async function send(
+    query: string,
+    clientIp: string,
+    variables?: Record<string, unknown>,
+  ) {
+    const response = await server.executeOperation(
+      { query, variables },
+      { contextValue: { user, clientIp } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single') throw new Error('unreachable')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  it('lets one IP submit 10 sightings an hour, then fails with RATE_LIMITED', async () => {
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await send(create, '203.0.113.7', { input }), undefined)
+    }
+    const error = await send(create, '203.0.113.7', { input })
+    assert.equal(error?.extensions?.code, 'RATE_LIMITED')
+    assert.equal(error?.extensions?.retryAfterSeconds, 3600)
+    assert.equal(
+      error?.message,
+      'Too many requests from your network. Try again in 60 minutes.',
+    )
+    assert.equal(inserts, 10)
+  })
+
+  it('still lets other IPs submit', async () => {
+    for (let i = 0; i < 11; i++) await send(create, '203.0.113.7', { input })
+    assert.equal(await send(create, '198.51.100.2', { input }), undefined)
+  })
+
+  it('does not count submissions that fail validation', async () => {
+    for (let i = 0; i < 10; i++) {
+      const error = await send(create, '203.0.113.7', {
+        input: { ...input, comments: '' },
+      })
+      assert.equal(error?.extensions?.code, 'BAD_USER_INPUT')
+    }
+    assert.equal(await send(create, '203.0.113.7', { input }), undefined)
+  })
+
+  it('lets one IP create 20 users an hour, so new accounts cannot get past the limit', async () => {
+    for (let i = 0; i < 20; i++) {
+      assert.equal(await send(createUser, '203.0.113.7'), undefined)
+    }
+    const error = await send(createUser, '203.0.113.7')
+    assert.equal(error?.extensions?.code, 'RATE_LIMITED')
+    assert.equal(inserts, 20)
+    assert.equal(await send(createUser, '198.51.100.2'), undefined)
   })
 })
 

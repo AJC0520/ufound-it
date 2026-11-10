@@ -14,6 +14,7 @@ import {
   type SightingsArgs,
 } from './db/sightings.ts'
 import { createAnonymousUser, type User } from './db/users.ts'
+import { enforceRateLimit, rateLimits } from './rate-limit.ts'
 import {
   validateCreateSighting,
   type CreateSightingInput,
@@ -190,7 +191,8 @@ export const typeDefs = `#graphql
     Stores a sighting owned by the current anonymous user. Requires authentication.
     Invalid input fails
     with code BAD_USER_INPUT and a \`fieldErrors\` list of { field, message }
-    in the error extensions.
+    in the error extensions. More than 10 valid submissions from one IP address
+    in an hour fail with code RATE_LIMITED and \`retryAfterSeconds\`.
     """
     createSighting(input: CreateSightingInput!): Sighting!
 
@@ -204,6 +206,7 @@ export const typeDefs = `#graphql
     Creates an anonymous user and returns the user and a one-time key.
     The key should be returned to the client once; the server only stores its hash.
     The client sends the key in the Authorization header as "Bearer <key>" on later requests.
+    More than 20 users from one IP address in an hour fail with code RATE_LIMITED.
     """
     createAnonymousUser: CreateAnonymousUserPayload!
   }
@@ -245,7 +248,7 @@ export const resolvers = {
     createSighting: (
       _parent: unknown,
       { input }: { input: CreateSightingInput },
-      context: { user?: User | null },
+      context: { user?: User | null; clientIp?: string },
     ) => {
       if (!context.user) {
         throw new GraphQLError('A user key is required to submit a sighting.', {
@@ -258,6 +261,8 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
         })
       }
+      // Checked after validation, so fixing a rejected form costs nothing.
+      enforceRateLimit(rateLimits.createSighting, context.clientIp)
       return insertSighting(result.value, context.user.id)
     },
     updateSighting: async (
@@ -295,7 +300,14 @@ export const resolvers = {
       }
       return deleteSightingById(id, context.user.id)
     },
-    createAnonymousUser: async () => {
+    // Also limited, since a new account is all it takes to get past a
+    // limit per account.
+    createAnonymousUser: async (
+      _parent: unknown,
+      _args: unknown,
+      context: { clientIp?: string },
+    ) => {
+      enforceRateLimit(rateLimits.createAnonymousUser, context.clientIp)
       const { user, key } = await createAnonymousUser()
       return { user, key }
     },
