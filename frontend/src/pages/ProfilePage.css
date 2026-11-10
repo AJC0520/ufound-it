@@ -1,4 +1,133 @@
+/* The heading and the note about the browser are one group, with the note
+   set apart from the text of the page, since it is about the page and not a
+   part of it. */
+.profile-page__header h1 {
+  margin-bottom: 16px;
+}
+
+.profile-page__status {
+  margin: 0 0 12px;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
 .profile-page__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   max-width: 65ch;
-  line-height: 1.6;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--code-bg);
+  font-size: 15px;
+  line-height: 1.5;
+
+  svg {
+    flex: 0 0 auto;
+    /* Level with the first line of the text. */
+    margin-top: 2px;
+    color: var(--accent-strong);
+  }
+}
+
+/* The lists are spaced by the grid, not by a margin of their own, so the gap
+   is the same between them whichever is shown. */
+.profile-page__sections {
+  display: grid;
+  gap: 56px;
+  margin-top: 40px;
+}
+
+.profile-page .sighting-results {
+  margin-top: 0;
+}
+
+/* Under the heading, a message has no line of its own, since the box or the
+   list below it is the end of the section. */
+.profile-page .sighting-results__message {
+  border-bottom: 0;
+  padding: 24px 0 0;
+}
+
+/* Nothing in the list: a box with a dashed edge, which reads as a place that
+   is waiting to be filled, with what to do next. */
+.profile-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 24px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  text-align: center;
+
+  p {
+    max-width: 45ch;
+    margin: 0;
+    line-height: 1.5;
+  }
+}
+
+.profile-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: var(--accent-strong);
+  background: var(--accent-bg);
+}
+
+/* A link, since it opens a page, styled as the page's main action like the
+   Report link in the header. */
+.profile-empty__action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: light-dark(
+      color-mix(in srgb, var(--accent), black 15%),
+      color-mix(in srgb, var(--accent), white 20%)
+    );
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-page__sections {
+    gap: 40px;
+    margin-top: 28px;
+  }
+
+  .profile-empty {
+    padding: 28px 16px;
+  }
+}
+
+@media (forced-colors: active) {
+  .profile-empty__action {
+    border: 1px solid LinkText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-empty__action {
+    transition: none;
+  }
 }
