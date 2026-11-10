@@ -80,6 +80,26 @@ describe('SightingList', () => {
     )
   })
 
+  it('marks only the sightings whose place name and country disagree', () => {
+    renderList({
+      sightings: [
+        {
+          ...mockSightings[0],
+          city: 'demming (canada)',
+          state: null,
+          locationUncertain: true,
+        },
+        mockSightings[1],
+      ],
+    })
+
+    expect(screen.getAllByText('Location uncertain')).toHaveLength(1)
+    const link = screen.getByRole('link', {
+      name: 'demming (canada), United States',
+    })
+    expect(link.closest('li')).toHaveTextContent('Location uncertain')
+  })
+
   it('marks only the sightings submitted by users', () => {
     renderList({
       sightings: [

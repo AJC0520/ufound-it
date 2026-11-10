@@ -60,6 +60,7 @@ export const SIGHTING_FIELDS = gql`
     latitude
     longitude
     userSubmitted
+    locationUncertain
     ownedByMe
   }
 `

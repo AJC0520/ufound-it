@@ -47,6 +47,7 @@ const SELECT = `
     s.LATITUDE AS latitude,
     s.LONGITUDE AS longitude,
     s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
     s.CREATED_BY_USER_ID AS createdByUserId`
 
 // Looked up here, never built from user input, so it cannot inject SQL.
@@ -113,6 +114,8 @@ function toNode(row: RowDataPacket) {
     datePosted: row.datePosted?.replace(' ', 'T') ?? null,
     // BOOLEAN is TINYINT(1) in MySQL, so it arrives as 0 or 1.
     userSubmitted: Boolean(row.userSubmitted),
+    // NULL when the sighting has no location, which is not uncertain.
+    locationUncertain: Boolean(row.locationUncertain),
     createdByUserId:
       row.createdByUserId == null ? null : Number(row.createdByUserId),
   }

@@ -22,6 +22,7 @@ const sighting: UfoSighting = {
   latitude: 59.9,
   longitude: 10.7,
   userSubmitted: false,
+  locationUncertain: false,
   ownedByMe: false,
 }
 

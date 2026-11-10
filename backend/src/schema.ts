@@ -36,6 +36,12 @@ export const typeDefs = `#graphql
     longitude: Float
     "True if a user submitted it through the app, false if it is from the NUFORC dataset."
     userSubmitted: Boolean!
+    """
+    True if the city names another country than \`country\`, e.g.
+    "demming (canada)" in the United States. Usually the dataset placed it
+    in a same-named town elsewhere, so the country and position may be wrong.
+    """
+    locationUncertain: Boolean!
     "True if the current anonymous user submitted this sighting."
     ownedByMe: Boolean!
   }

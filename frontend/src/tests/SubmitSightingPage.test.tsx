@@ -109,6 +109,7 @@ const created = {
   latitude: 63.43,
   longitude: 10.39,
   userSubmitted: true,
+  locationUncertain: false,
   ownedByMe: true,
 }
 

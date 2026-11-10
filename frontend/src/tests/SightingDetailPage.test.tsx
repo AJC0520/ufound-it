@@ -202,6 +202,36 @@ describe('SightingDetailPage', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.queryByText('User submitted')).not.toBeInTheDocument()
+    expect(screen.queryByText('Location uncertain')).not.toBeInTheDocument()
+    expect(screen.queryByText(/may be wrong/)).not.toBeInTheDocument()
+  })
+
+  it('says when the place name and the country disagree', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const sighting = {
+      ...found.result.data.sighting,
+      city: 'demming (canada)',
+      state: null,
+      country: 'us',
+      locationUncertain: true,
+    }
+    renderDetailPage('/sightings/1', [
+      { ...found, result: { data: { sighting } } },
+    ])
+
+    expect(await screen.findByText('Location uncertain')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The place name and the country disagree, so the country and the position on the map may be wrong.',
+      ),
+    ).toBeInTheDocument()
+    // Outside the heading, so the page title is still just the location.
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'demming (canada), United States',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('does not suggest a retry when the server fails', async () => {

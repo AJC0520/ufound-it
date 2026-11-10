@@ -41,6 +41,16 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 - `health` returns "ok" when the server is up. It does not touch the
   database, and the deploy check calls it first.
 
+## Uncertain locations
+
+`Sighting.locationUncertain` is true when the city names another country
+than `country`, e.g. `demming (canada)` stored in `us`. Usually the dataset
+placed the sighting in a same-named town elsewhere, so the country and the
+position may both be wrong. The app shows "Location uncertain" for these. It
+is set by the import and migration 006, not worked out per request, and is
+false for submitted sightings. See
+[Where locations come from](database.md#where-locations-come-from).
+
 ## Pagination: keyset cursors and "load more"
 
 With `LIMIT/OFFSET`, the

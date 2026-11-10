@@ -28,6 +28,7 @@ function sightingRow(id: number) {
     latitude: 63.43,
     longitude: 10.39,
     userSubmitted: 0,
+    locationUncertain: 0,
   }
 }
 
@@ -857,6 +858,26 @@ describe('sightings pagination', () => {
       datetime: '2005-01-01T00:30:00',
       userSubmitted: false,
     })
+  })
+
+  it('says whether the location is uncertain, and not for a missing place', async () => {
+    fakeDatabase([
+      { ...sightingRow(7), locationUncertain: 1 },
+      { ...sightingRow(8), locationUncertain: 0 },
+      // No location row, so the LEFT JOIN gives NULL.
+      { ...sightingRow(9), locationUncertain: null },
+    ])
+    const { sightings } = await run(`{
+      sightings { edges { node { locationUncertain } } }
+    }`)
+
+    assert.deepEqual(
+      sightings.edges.map(
+        (edge: { node: { locationUncertain: boolean } }) =>
+          edge.node.locationUncertain,
+      ),
+      [true, false, false],
+    )
   })
 })
 
