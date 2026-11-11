@@ -328,12 +328,31 @@ function afterCursor({ sort, value, id }: Cursor) {
   }
 }
 
+const pageSize = (first?: number | null) =>
+  Math.min(Math.max(first ?? 20, 1), 100)
+
+// The rows are fetched with one extra, which tells whether there is a next
+// page and is left out of the page itself.
+function toPage(rows: RowDataPacket[], first: number, sort: SightingSort) {
+  const edges = rows.slice(0, first).map((row) => ({
+    cursor: encodeCursor(sort, row),
+    node: toNode(row),
+  }))
+  return {
+    edges,
+    pageInfo: {
+      hasNextPage: rows.length > first,
+      endCursor: edges.at(-1)?.cursor ?? null,
+    },
+  }
+}
+
 // Counting every match would take longer the more there are, so the count
 // stops here and the API reports that there are more.
 const COUNT_LIMIT = 10_000
 
 export async function findSightings(args: SightingsArgs) {
-  const first = Math.min(Math.max(args.first ?? 20, 1), 100)
+  const first = pageSize(args.first)
   const sort = args.sort ?? 'DATE_DESC'
   const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
@@ -388,17 +407,8 @@ export async function findSightings(args: SightingsArgs) {
     [...params, first + 1],
   )
 
-  const edges = rows.slice(0, first).map((row) => ({
-    cursor: encodeCursor(sort, row),
-    node: toNode(row),
-  }))
-
   return {
-    edges,
-    pageInfo: {
-      hasNextPage: rows.length > first,
-      endCursor: edges.at(-1)?.cursor ?? null,
-    },
+    ...toPage(rows, first, sort),
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
     shapeCounts,
@@ -561,13 +571,42 @@ export async function findSightingById(id: string) {
   return rows[0] ? toNode(rows[0]) : null
 }
 
-export async function findSightingsByUserId(userId: number) {
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `${SELECT} ${FROM} WHERE s.CREATED_BY_USER_ID = ?
-     ORDER BY s.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC`,
-    [userId],
-  )
-  return rows.map(toNode)
+/**
+ * One page of a user's sightings, most recently submitted first. Uses the
+ * same order and cursors as the public list's POSTED_DESC sort, so reports
+ * submitted at the same second are neither repeated nor skipped.
+ */
+export async function findSightingsByUserId(
+  userId: number,
+  args: { first?: number | null; after?: string | null } = {},
+) {
+  const first = pageSize(args.first)
+  const sort = 'POSTED_DESC'
+  const conditions = ['s.CREATED_BY_USER_ID = ?']
+  const params: (string | number)[] = [userId]
+  if (args.after) {
+    const after = afterCursor(decodeCursor(args.after, sort))
+    conditions.push(after.condition)
+    params.push(...after.params)
+  }
+
+  // A user has few sightings next to the dataset, and the foreign key's
+  // index on CREATED_BY_USER_ID finds them, so the count needs no limit.
+  const [[countRows], [rows]] = await Promise.all([
+    pool.query<(RowDataPacket & { total: number })[]>(
+      'SELECT COUNT(*) AS total FROM UFO_SIGHTINGS WHERE CREATED_BY_USER_ID = ?',
+      [userId],
+    ),
+    pool.query<RowDataPacket[]>(
+      `${SELECT} ${FROM} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
+      [...params, first + 1],
+    ),
+  ])
+
+  return {
+    ...toPage(rows, first, sort),
+    totalCount: countRows[0]?.total ?? 0,
+  }
 }
 
 export async function findShapes(): Promise<string[]> {
