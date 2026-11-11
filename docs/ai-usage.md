@@ -8,6 +8,10 @@ as finished work. Everything the AI produces is read through and understood by
 the person who uses it before it is committed, and we change or rewrite it when
 it does not fit the project.
 
+We also use AI in the documentation, mainly to format the markdown files
+better: headings, tables, lists and code blocks, and splitting long files into
+shorter ones. It helps with the structure and wording of the text.
+
 AI generated code goes through the same checks as the rest of our code. We run
 lint, Prettier and the build before committing, and every pull request is
 reviewed manually by another group member before it is merged into main. When
@@ -34,3 +38,31 @@ AI.
 | CI/CD docs                                                                                                                                                                                                        | Structured the text and made it clearer                                                                                                                      | [`53e82ef`](https://github.com/AJC0520/ufound-it/commit/53e82ef)                                                                                                                                                   |
 | Redesign ([#108](https://github.com/AJC0520/ufound-it/issues/108))                                                                                                                                        | Turned our ideas into quick prototypes, so we could see which designs worked before building them. Claude Design drew the logo from our detailed description | [PR #138](https://github.com/AJC0520/ufound-it/pull/138)                                                                                                                                                           |
 | AGENTS.md ([#5](https://github.com/AJC0520/ufound-it/issues/5))                                                                                                                                           | Instructions so AI follows our conventions                                                                                                                   | [`d30d5bb`](https://github.com/AJC0520/ufound-it/commit/d30d5bb)                                                                                                                                                   |
+
+## How we reviewed AI output
+
+The examples above show what AI helped with. This one shows where we changed
+what it gave us before it was merged.
+
+**Maps that loaded all their tiles anyway
+([#55](https://github.com/AJC0520/ufound-it/issues/55),
+[#93](https://github.com/AJC0520/ufound-it/issues/93),
+[`a002bfb`](https://github.com/AJC0520/ufound-it/commit/a002bfb),
+[`20714da`](https://github.com/AJC0520/ufound-it/commit/20714da)).**
+The first version, written with Claude Code, lazy-loaded the Leaflet code
+with `React.lazy`. That made the first download smaller, but every result
+still mounted its own map as soon as the code arrived, so the first page
+loaded 71 map tiles (2,055 kB). We changed it so each map only mounts when
+its row comes near the screen, using an `IntersectionObserver`. We changed
+two things in the AI's version:
+
+- The map stays mounted once it has been shown. Unmounting it when it
+  scrolled out of view would fetch the tiles again every time the user
+  scrolled back.
+- Without `IntersectionObserver`, as in older browsers and in the test
+  environment, the hook treats the map as visible from the start. Otherwise
+  the map would never appear there.
+
+We verified the result by counting the tiles the first page loads, which
+went from 71 (2,055 kB) to 10 (199 kB). The tests for the new behavior were
+written with Claude Code and reviewed by hand.
