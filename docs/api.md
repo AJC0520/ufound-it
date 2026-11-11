@@ -35,6 +35,11 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   coordinate ranges and that the date is real and not in the future. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
   can show each message next to its field.
+- `me` returns the user whose key is in the `Authorization` header, or null.
+  `me.sightings(first, after)` returns a page of that user's sightings, most
+  recently submitted first, with `totalCount` and `pageInfo`. `first` is 20 by
+  default and at most 100. It pages like `sightings` below, so the profile
+  only loads what it shows however many reports a user has.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
 - `onThisDay(month, day)` returns how many sightings there have been on a date
@@ -79,6 +84,10 @@ It fits a "load more" button, so the client only downloads what it shows, and
 Apollo Client merges the pages into one list. The trade-offs are that users
 cannot jump to a specific page, and that a cursor only works with the sort it
 came from (the server rejects others with `BAD_USER_INPUT`).
+
+`me.sightings` uses the same cursors as the `POSTED_DESC` sort, limited to the
+user's own rows. Its `totalCount` is exact, since the index MySQL keeps for the
+`CREATED_BY_USER_ID` foreign key finds a user's rows without reading the rest.
 
 ## Counting stops at 10,000
 
