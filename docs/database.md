@@ -14,7 +14,7 @@ erDiagram
     LOCATIONS |o--o{ UFO_SIGHTINGS : "where"
     SHAPES |o--o{ UFO_SIGHTINGS : "what"
     UFO_SIGHTINGS ||..o{ FAVORITES : "saved as (planned)"
-    UFO_SIGHTINGS }o..o| USERS : "reported by (planned)"
+    UFO_SIGHTINGS }o--o| USERS : "reported by"
     FAVORITES }o..|| USERS : "saved by (planned)"
 
     UFO_SIGHTINGS {
@@ -42,7 +42,7 @@ erDiagram
         int SHAPE_ID PK
         varchar NAME UK
     }
-    USERS["USERS (planned)"] {
+    USERS {
         int USER_ID PK
         varchar USERNAME UK
         varchar EMAIL UK
@@ -65,14 +65,17 @@ erDiagram
   filters, and the `FULLTEXT` index serves word search (see
   [Search uses the indexes](api.md#search-uses-the-indexes)).
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
-  dataset. It is separate from `CREATED_BY_USER_ID`, since reports can be
-  sent without logging in.
+  dataset. It is separate from `CREATED_BY_USER_ID`, since reports sent
+  before anonymous users were added have no user.
 - **`LOCATION_UNCERTAIN`** marks places whose city names another country
   than `COUNTRY` (see [Where locations come from](#where-locations-come-from)).
   It is on `LOCATIONS`, since it follows from the city and country alone.
-- **`USERS` and `FAVORITES` are not used yet.** They are a start on the
-  [planned user profiles](../README.md#planned-user-profiles). `USERS` was
-  made for logins, so it will change to fit anonymous users with a secret key.
+- **`USERS` holds the [anonymous users](../README.md#anonymous-users).**
+  The table was first made for logins, so the columns have login names:
+  `USERNAME` is generated, `EMAIL` is empty, and `PASSWORD_HASH` holds a
+  hash of the user's secret key, never the key itself.
+- **`FAVORITES` is not used yet.** It is for the
+  [planned favorites](../README.md#planned-favorites).
 
 ## Setup (once, on the VM)
 

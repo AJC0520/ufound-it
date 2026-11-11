@@ -233,6 +233,11 @@ includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
+**Your sightings.** The profile page lists the sightings you have reported
+from this browser. You can edit or delete your own sightings from their
+detail page. There is no sign-up; see
+[Stored User-Generated Data](#stored-user-generated-data).
+
 **Filtering.** Results can be filtered by shape, country and a date range,
 together with the search. The shape and country lists come from the API, and
 each active filter is shown as a chip that removes it, with a button that
@@ -260,8 +265,9 @@ fast for broad searches. Why, and how search uses the indexes, with measurements
 ## Database Schema
 
 Sightings, locations and shapes are separate tables, with indexes for the
-sorts, filters and word search. Tables for users and favorites are there for
-the planned profiles. The diagram and the reasons are in
+sorts, filters and word search. A users table links sightings to the
+anonymous user who reported them, and a favorites table is there for the
+planned favorites. The diagram and the reasons are in
 [docs/database.md](docs/database.md#schema).
 
 ## Stored User-Generated Data
@@ -271,30 +277,39 @@ the same fields as the sightings in the dataset, which means location, date and
 time, shape, duration and a comment. These are stored permanently in the
 database.
 
-There are no user accounts, so reports are stored without being tied to a
-user. They are marked as user submitted, to tell them apart from the dataset,
+Reports are marked as user submitted, to tell them apart from the dataset,
 and the interface shows this as a "User submitted" label. The label is text
 rather than only a color or icon, so it is read by screen readers too.
 
-### Planned: user profiles
+### Anonymous users
 
-Planned for iteration 4 and not built yet. The database already has tables
-for users and favorites (see [Database Schema](#database-schema)).
+There is no sign-up or password
+([#128](https://github.com/AJC0520/ufound-it/issues/128)). The first
+time someone reports a sighting, the server creates an anonymous user and
+gives the browser a random secret key, which it keeps in `localStorage`
+([#129](https://github.com/AJC0520/ufound-it/issues/129)). The
+browser sends the key with every request, and the database only stores a
+hash of it.
 
-- **Profiles without login**
-  ([#128](https://github.com/AJC0520/ufound-it/issues/128)).
-  There is no sign-up or password. Each user is anonymous and recognised by a
-  secret key ([#129](https://github.com/AJC0520/ufound-it/issues/129)).
 - **Own sightings.** New sightings are linked to the user who reported them
-  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). A profile page lists them
-  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and users can edit
-  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and delete
-  ([#133](https://github.com/AJC0520/ufound-it/issues/133)) their own sightings.
-- **Favorites** ([#134](https://github.com/AJC0520/ufound-it/issues/134)). A favorite
-  button saves a sighting ([#136](https://github.com/AJC0520/ufound-it/issues/136)),
-  the favorites are stored in the database
-  ([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they are listed on the
-  profile.
+  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). The
+  profile page lists them
+  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and
+  users can edit
+  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and
+  delete ([#133](https://github.com/AJC0520/ufound-it/issues/133))
+  their own sightings.
+- **Tied to the browser.** Clearing the browser's data or using another
+  browser means starting as a new user, without access to earlier reports.
+
+### Planned: favorites
+
+A favorite button saves a sighting
+([#136](https://github.com/AJC0520/ufound-it/issues/136)), the
+favorites are stored in the database
+([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they
+are listed on the profile
+([#134](https://github.com/AJC0520/ufound-it/issues/134)).
 
 ## Accessibility
 
