@@ -12,6 +12,10 @@ We also use AI in the documentation, mainly to format the markdown files
 better: headings, tables, lists and code blocks, and splitting long files into
 shorter ones. It helps with the structure and wording of the text.
 
+We use AI the same way for issues and pull requests, to format and structure
+the descriptions so they are consistent and easy to read. The content, such as
+what an issue asks for or what a pull request changes, comes from us.
+
 AI generated code goes through the same checks as the rest of our code. We run
 lint, Prettier and the build before committing, and every pull request is
 reviewed manually by another group member before it is merged into main. When
