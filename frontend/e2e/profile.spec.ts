@@ -1,25 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { answerOnce, mockGraphql } from './mock-graphql'
-
-async function submitReport(page: Page, city: string, datetime: string) {
-  await page.goto('./#/submit')
-  await expect(page.getByLabel('Shape')).toBeEnabled()
-  await page.getByLabel('Date and time').fill(datetime)
-  await page.getByLabel('Shape').selectOption('light')
-  await page.getByLabel(/^Duration/).fill('2')
-  const manualMode = page.getByRole('button', { name: 'Type it in' })
-  if (await manualMode.isVisible()) await manualMode.click()
-  await page.getByLabel(/^City/).fill(city)
-  await page.getByLabel(/^Country/).fill('Norway')
-  await page.getByLabel('Latitude').fill('63.43')
-  await page.getByLabel('Longitude').fill('10.39')
-  await page.getByLabel('Description').fill(`Profile report from ${city}.`)
-  await page.getByRole('button', { name: 'Submit sighting' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
-}
+import { submitReport } from './submit-report'
 
 for (const viewport of [
   { label: 'desktop', width: 1280, height: 800 },
