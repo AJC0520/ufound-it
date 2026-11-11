@@ -21,19 +21,19 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
     there are more. `shapeCounts` and `countryCounts` give the number next to
     each option in the filter lists. A list ignores its own selection, so
     shapes you have not picked don't show 0.
-- `sightingClusters(search, filter, zoom, bounds)` returns the matching
-  sightings that have a position, grouped for the search page's map. The
-  groups are grid cells that are 64 px wide at the Leaflet `zoom` level, so
-  the map gets a few hundred points at any zoom instead of every sighting.
-  Each has an average position, a `count`, the `sightingId` of one sighting
-  in it, which is the sighting itself when `count` is 1, and `exact`, which is
-  true when all of them are at the very same position. Many reports are placed
-  at the centre of a town, so zooming in can never split such a group, and the
-  client shows them as a list with the `bounds` filter instead. It takes the same
-  `search` and `filter` as `sightings`, and `bounds` limits it to the part of
-  the world on screen. At most 1,000 groups are returned. Answers are kept
-  for ten minutes, since grouping reads every match and the first view is the
-  same for everyone. They are dropped when a sighting is added.
+- `sightingClusters(search, filter, zoom, bounds)` groups sightings that are
+  close together, for the map on the search page. The map then shows a few
+  hundred points instead of 80,000.
+  - It takes the same `search` and `filter` as `sightings`. `zoom` is the
+    map's zoom level, and `bounds` is the area on screen.
+  - Each group has a position, a `count`, and the `sightingId` of one
+    sighting in it (the sighting itself if `count` is 1).
+  - `exact` is true when every sighting in the group is at the same spot,
+    often the centre of a town. Zooming in can't split those, so the app
+    shows them as a list instead.
+  - At most 1,000 groups are returned. Answers are kept for ten minutes,
+    since grouping reads every match and the first view is the same for
+    everyone. They are cleared when a sighting is added.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
