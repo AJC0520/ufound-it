@@ -246,9 +246,9 @@ The schema is in `backend/src/schema.ts`.
 - `shapes` and `countries` return the options for the filters, and `health`
   returns "ok" when the server is up (used by the deploy check).
 
-Pages use keyset cursors behind a "Load more" button, so every page is as
-fast as the first, and the count stops at 10,000 so it stays fast for broad
-searches. Why, and how search uses the indexes, with measurements, is in
+Pages use keyset cursors behind a "Load more" button, so for the date sorts
+every page is as fast as the first, and the count stops at 10,000 so it stays
+fast for broad searches. Why, and how search uses the indexes, with measurements, is in
 [docs/api.md](docs/api.md).
 
 ## Database Schema
