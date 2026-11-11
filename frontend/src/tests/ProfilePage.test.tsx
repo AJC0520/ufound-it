@@ -183,21 +183,24 @@ describe('ProfilePage', () => {
   })
 
   describe('with more reports than fit on one page', () => {
-    // 25 reports, newest first, split into a page of 20 and a page of 5.
-    const reports = Array.from({ length: 25 }, (_, index) => ({
+    // A full page and 5 more, newest first. The ids count down to 101, so
+    // the oldest report is always "City 101".
+    const total = PROFILE_PAGE_SIZE + 5
+    const reports = Array.from({ length: total }, (_, index) => ({
       ...sightings[0],
-      id: String(125 - index),
-      city: `City ${125 - index}`,
+      id: String(100 + total - index),
+      city: `City ${100 + total - index}`,
     }))
+    const newest = `City ${100 + total}, Norway`
     const pageOne = {
       request: firstPage,
       result: {
         data: {
           me: {
             ...me,
-            sightings: userSightingPage(reports.slice(0, 20), {
+            sightings: userSightingPage(reports.slice(0, PROFILE_PAGE_SIZE), {
               hasNextPage: true,
-              totalCount: 25,
+              totalCount: total,
             }),
           },
         },
@@ -205,7 +208,10 @@ describe('ProfilePage', () => {
     }
     const pageTwoRequest = {
       query: PROFILE_QUERY,
-      variables: { first: PROFILE_PAGE_SIZE, after: '106' },
+      variables: {
+        first: PROFILE_PAGE_SIZE,
+        after: reports[PROFILE_PAGE_SIZE - 1].id,
+      },
     }
     const pageTwo = {
       request: pageTwoRequest,
@@ -213,8 +219,8 @@ describe('ProfilePage', () => {
         data: {
           me: {
             ...me,
-            sightings: userSightingPage(reports.slice(20), {
-              totalCount: 25,
+            sightings: userSightingPage(reports.slice(PROFILE_PAGE_SIZE), {
+              totalCount: total,
             }),
           },
         },
@@ -229,16 +235,20 @@ describe('ProfilePage', () => {
 
     it('shows the first page and loads the rest without repeating or skipping any', async () => {
       renderProfile([pageOne, pageTwo])
-      await screen.findByRole('link', { name: 'City 125, Norway' })
-      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(20)
-      expect(screen.getByText('Showing 20 of 25 results')).toBeInTheDocument()
+      await screen.findByRole('link', { name: newest })
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(
+        PROFILE_PAGE_SIZE,
+      )
+      expect(
+        screen.getByText(`Showing ${PROFILE_PAGE_SIZE} of ${total} results`),
+      ).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
       await screen.findByRole('link', { name: 'City 101, Norway' })
       expect(shownIds()).toEqual(
         reports.map((report) => `/sightings/${report.id}`),
       )
-      expect(screen.getByText('25 results')).toBeInTheDocument()
+      expect(screen.getByText(`${total} results`)).toBeInTheDocument()
       expect(
         screen.queryByRole('button', { name: 'Load more' }),
       ).not.toBeInTheDocument()
@@ -250,23 +260,25 @@ describe('ProfilePage', () => {
         { request: pageTwoRequest, error: new Error('Offline') },
         pageTwo,
       ])
-      await screen.findByRole('link', { name: 'City 125, Norway' })
+      await screen.findByRole('link', { name: newest })
 
       fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'Could not load more sightings.',
       )
-      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(20)
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(
+        PROFILE_PAGE_SIZE,
+      )
 
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
       await screen.findByRole('link', { name: 'City 101, Norway' })
-      expect(shownIds()).toHaveLength(25)
+      expect(shownIds()).toHaveLength(total)
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('shows that the next page is loading', async () => {
       renderProfile([pageOne, { ...pageTwo, delay: 50 }])
-      await screen.findByRole('link', { name: 'City 125, Norway' })
+      await screen.findByRole('link', { name: newest })
       fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
       expect(
         await screen.findByRole('button', { name: 'Loading…' }),

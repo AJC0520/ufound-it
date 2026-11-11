@@ -64,8 +64,8 @@ export const SIGHTING_FIELDS = gql`
     ownedByMe
   }
 `
-/** How many of the user's sightings the profile loads at a time. */
-export const PROFILE_PAGE_SIZE = 20
+/** How many of the user's sightings the profile loads at a time, like the search list. */
+export const PROFILE_PAGE_SIZE = 10
 
 /** One page of the user's sightings, like SightingsQueryData without filters. */
 export interface UserSightingConnection {
