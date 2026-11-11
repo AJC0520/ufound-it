@@ -250,17 +250,22 @@ with country `nz`. Reload the app to refresh its filter list. Keep the backup
 and audit CSV until it is verified, since rolling back the code does not undo
 data changes.
 
-**On the copy at `/home/user/project-2`,** which has `data/`,
-`db-design/` and `db-installation/` without a `backend/` folder: copy the files
+**If you run this from a folder on the VM without `backend/`,** for example
+one that only has `data/`, `db-design/` and `db-installation/`, copy the files
 there from the repository root in PowerShell, then run the same steps from that
 folder with `backend/` left out of every path. Do not rerun the install script
-or import the dataset again.
+or import the dataset again. Use a folder in your own home directory, since
+other users' home directories are not readable, and not `/srv/ufound-it`,
+which only holds the built backend that CI deploys. Set your NTNU username and
+the path to that folder on the VM once at the top:
 
 ```powershell
-$vm = "user@your-vm.example.com:/home/user/project-2"
-ssh user@your-vm.example.com "mkdir -p /home/user/project-2/db-design/migrations"
-scp backend/db-design/migrations/002-fill-countries.py "$vm/db-design/migrations/"
-scp backend/data/country_lookup.py backend/data/requirements.txt backend/data/ne_10m_admin_0_countries.geojson backend/data/cleanAndInsertDatatoDb.py backend/data/test_cleanAndInsertDatatoDb.py "$vm/data/"
+$user = "<your-username>"
+$dir = "<path-to-project-on-the-vm>"
+$vm = "$user@your-vm.example.com"
+ssh $vm "mkdir -p $dir/db-design/migrations"
+scp backend/db-design/migrations/002-fill-countries.py "${vm}:$dir/db-design/migrations/"
+scp backend/data/country_lookup.py backend/data/requirements.txt backend/data/ne_10m_admin_0_countries.geojson backend/data/cleanAndInsertDatatoDb.py backend/data/test_cleanAndInsertDatatoDb.py "${vm}:$dir/data/"
 ```
 
 ### 005 and 006: Flag uncertain locations
