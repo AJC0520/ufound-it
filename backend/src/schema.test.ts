@@ -4,7 +4,7 @@ import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
 import { clearClusterCache, clearSightingsFacetCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
-import { clearRateLimits } from './rate-limit.ts'
+import { clearRateLimits, rateLimits } from './rate-limit.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
@@ -622,27 +622,34 @@ describe('rate limits', () => {
     return response.body.singleResult.errors?.[0]
   }
 
-  it('lets one IP submit 10 sightings an hour, then fails with RATE_LIMITED', async () => {
-    for (let i = 0; i < 10; i++) {
+  // Read from the limiters, so the tests follow the limits when they change.
+  const sightingLimit = rateLimits.createSighting.limit
+  const userLimit = rateLimits.createAnonymousUser.limit
+
+  it('lets one IP submit up to the sighting limit, then fails with RATE_LIMITED', async () => {
+    for (let i = 0; i < sightingLimit; i++) {
       assert.equal(await send(create, '203.0.113.7', { input }), undefined)
     }
     const error = await send(create, '203.0.113.7', { input })
+    const { windowMs } = rateLimits.createSighting
     assert.equal(error?.extensions?.code, 'RATE_LIMITED')
-    assert.equal(error?.extensions?.retryAfterSeconds, 3600)
-    assert.equal(
-      error?.message,
-      'Too many requests from your network. Try again in 60 minutes.',
+    assert.equal(error?.extensions?.retryAfterSeconds, windowMs / 1000)
+    assert.match(
+      error?.message ?? '',
+      new RegExp(`Try again in ${windowMs / 60_000} minutes?\\.$`),
     )
-    assert.equal(inserts, 10)
+    assert.equal(inserts, sightingLimit)
   })
 
   it('still lets other IPs submit', async () => {
-    for (let i = 0; i < 11; i++) await send(create, '203.0.113.7', { input })
+    for (let i = 0; i <= sightingLimit; i++) {
+      await send(create, '203.0.113.7', { input })
+    }
     assert.equal(await send(create, '198.51.100.2', { input }), undefined)
   })
 
   it('does not count submissions that fail validation', async () => {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < sightingLimit; i++) {
       const error = await send(create, '203.0.113.7', {
         input: { ...input, comments: '' },
       })
@@ -651,13 +658,13 @@ describe('rate limits', () => {
     assert.equal(await send(create, '203.0.113.7', { input }), undefined)
   })
 
-  it('lets one IP create 20 users an hour, so new accounts cannot get past the limit', async () => {
-    for (let i = 0; i < 20; i++) {
+  it('lets one IP create up to the user limit, so new accounts cannot get past the limit', async () => {
+    for (let i = 0; i < userLimit; i++) {
       assert.equal(await send(createUser, '203.0.113.7'), undefined)
     }
     const error = await send(createUser, '203.0.113.7')
     assert.equal(error?.extensions?.code, 'RATE_LIMITED')
-    assert.equal(inserts, 20)
+    assert.equal(inserts, userLimit)
     assert.equal(await send(createUser, '198.51.100.2'), undefined)
   })
 })

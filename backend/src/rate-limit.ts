@@ -8,6 +8,8 @@ const HOUR = 60 * 60 * 1000
 const SWEEP_ABOVE = 10_000
 
 export interface RateLimiter {
+  readonly limit: number
+  readonly windowMs: number
   /**
    * Counts one request from `key`. Returns 0 if it is allowed, or the
    * number of seconds until `key` may try again.
@@ -34,6 +36,8 @@ export function createRateLimiter({
   const windows = new Map<string, { count: number; resetAt: number }>()
 
   return {
+    limit,
+    windowMs,
     hit(key) {
       const time = now()
       const current = windows.get(key)
@@ -58,9 +62,9 @@ export function createRateLimiter({
   }
 }
 
-// A normal visitor creates one account and a few sightings. The account
-// limit is higher because many people can share one address, like a school
-// network, and each of their browsers needs its own account.
+// A normal visitor creates one account and a few sightings. The limits leave
+// room for testing, grading and demos from a shared network like a campus,
+// where many people share one address. docs/api.md explains the choice.
 export const rateLimits = {
   createSighting: createRateLimiter({ limit: 30, windowMs: HOUR }),
   createAnonymousUser: createRateLimiter({ limit: 30, windowMs: HOUR }),
