@@ -60,6 +60,7 @@ export const SIGHTING_FIELDS = gql`
     latitude
     longitude
     userSubmitted
+    locationUncertain
     ownedByMe
   }
 `
@@ -99,6 +100,8 @@ export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]
     pageInfo: { hasNextPage: boolean; endCursor: string | null }
+    shapeCounts: { value: string; count: number }[]
+    countryCounts: { value: string; count: number }[]
     totalCount: number
     /** True if the server stopped counting, so there are more than totalCount. */
     totalCountCapped: boolean
@@ -114,8 +117,8 @@ export interface MapBounds {
 }
 
 export interface SightingFilter {
-  shape?: string
-  country?: string
+  shape?: string[]
+  country?: string[]
   dateFrom?: string
   dateTo?: string
   bounds?: MapBounds
@@ -175,6 +178,14 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       }
       totalCount
       totalCountCapped
+      shapeCounts {
+        value
+        count
+      }
+      countryCounts {
+        value
+        count
+      }
     }
   }
   ${SIGHTING_FIELDS}

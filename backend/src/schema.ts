@@ -37,6 +37,12 @@ export const typeDefs = `#graphql
     longitude: Float
     "True if a user submitted it through the app, false if it is from the NUFORC dataset."
     userSubmitted: Boolean!
+    """
+    True if the city names another country than \`country\`, e.g.
+    "demming (canada)" in the United States. Usually the dataset placed it
+    in a same-named town elsewhere, so the country and position may be wrong.
+    """
+    locationUncertain: Boolean!
     "True if the current anonymous user submitted this sighting."
     ownedByMe: Boolean!
   }
@@ -61,10 +67,10 @@ export const typeDefs = `#graphql
     SHAPE_ASC
   }
 
-  "All fields are optional and combined with AND."
+  "All fields are optional and combined with AND. Multiple shapes or countries are combined with OR."
   input SightingFilter {
-    shape: String
-    country: String
+    shape: [String!]
+    country: [String!]
     state: String
     "ISO 8601 date, inclusive."
     dateFrom: String
@@ -88,10 +94,20 @@ export const typeDefs = `#graphql
   type SightingConnection {
     edges: [SightingEdge!]!
     pageInfo: PageInfo!
+    "Counts by shape, respecting search and all filters except shape."
+    shapeCounts: [FilterCount!]!
+    "Counts by country, respecting search and all filters except country."
+    countryCounts: [FilterCount!]!
     "Number of matches across all pages, counted up to 10000."
     totalCount: Int!
     "True if there are more than 10000 matches, so totalCount is a lower bound."
     totalCountCapped: Boolean!
+  }
+
+  "The number of matching sightings for a filter option."
+  type FilterCount {
+    value: String!
+    count: Int!
   }
 
   "A new sighting from a user. Validated on the server, see createSighting."

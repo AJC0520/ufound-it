@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
 import DeleteSightingButton from '../components/DeleteSightingButton'
+import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useDocumentTitle } from '../hooks/use-document-title'
@@ -107,7 +108,14 @@ function SightingDetailPage() {
                       {formatDate(sighting.datetime)}
                     </time>
                     {sighting.userSubmitted && <UserSubmittedBadge />}
+                    {sighting.locationUncertain && <LocationUncertainBadge />}
                   </div>
+                  {sighting.locationUncertain && (
+                    <p className="sighting-detail__caution">
+                      The place name and the country disagree, so the country
+                      and the position on the map may be wrong.
+                    </p>
+                  )}
                   {sighting.ownedByMe && (
                     <div className="sighting-actions">
                       <Link

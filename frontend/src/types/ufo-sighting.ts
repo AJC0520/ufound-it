@@ -1,6 +1,6 @@
 /**
  * A single UFO sighting report, matching `Sighting` in the GraphQL schema.
- * Every field but `id`, `userSubmitted`, and `ownedByMe` can be null because imported
+ * Every field but `id` and the booleans can be null because imported
  * NUFORC rows are incomplete, e.g. about 1,900 have no shape.
  */
 export interface UfoSighting {
@@ -22,6 +22,11 @@ export interface UfoSighting {
   longitude: number | null
   /** True if a user reported it through the app, false if it is from NUFORC. */
   userSubmitted: boolean
+  /**
+   * True if the city names another country than `country`, so the country
+   * and map position may be wrong.
+   */
+  locationUncertain: boolean
   ownedByMe: boolean
 }
 

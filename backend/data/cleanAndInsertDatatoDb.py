@@ -16,7 +16,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
-from country_lookup import enrich_location
+from country_lookup import enrich_location, location_conflicts
 
 
 SOURCE_COLUMNS = (
@@ -68,6 +68,8 @@ class Sighting:
     date_posted: str
     latitude: str | None
     longitude: str | None
+    # Not in the cleaned CSV: worked out again from city and country on insert.
+    location_uncertain: bool = False
 
     def csv_values(self) -> tuple[str, ...]:
         return tuple(
@@ -239,6 +241,8 @@ def clean_source_row(
         add("warning", "country", f"Outside country polygons; nearest-border estimate: {country}")
     elif not country:
         add("warning", "country", "Missing country and coordinates; stored as NULL")
+    if named := location_conflicts(city, country):
+        add("warning", "country", f"City names {named} but the country is {country}; flagged as uncertain")
 
     return (
         Sighting(
@@ -406,6 +410,7 @@ def parse_clean_row(row: list[str], source_row: int) -> Sighting:
         date_posted,
         latitude,
         longitude,
+        location_conflicts(city, country) is not None,
     )
 
 
@@ -453,6 +458,7 @@ def sighting_sql_values(sighting: Sighting) -> str:
             sql_text(date_posted),
             sql_value(sighting.latitude),
             sql_value(sighting.longitude),
+            "TRUE" if sighting.location_uncertain else "FALSE",
         )
     ) + ")"
 
@@ -465,14 +471,15 @@ def build_import_sql(sightings: list[Sighting]) -> str:
         "SIGHTING_DATETIME DATETIME NOT NULL, DURATION_SECONDS INT NOT NULL, "
         "DURATION_HOURS_MIN INT NOT NULL, COMMENTS TEXT NULL, "
         "DATE_POSTED DATETIME NULL, LATITUDE DECIMAL(9,6) NULL, "
-        "LONGITUDE DECIMAL(9,6) NULL) ENGINE=InnoDB "
-        "DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+        "LONGITUDE DECIMAL(9,6) NULL, LOCATION_UNCERTAIN BOOLEAN NOT NULL) "
+        "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
         "START TRANSACTION;",
     ]
 
     columns = (
         "CITY, STATE, COUNTRY, SHAPE, SIGHTING_DATETIME, DURATION_SECONDS, "
-        "DURATION_HOURS_MIN, COMMENTS, DATE_POSTED, LATITUDE, LONGITUDE"
+        "DURATION_HOURS_MIN, COMMENTS, DATE_POSTED, LATITUDE, LONGITUDE, "
+        "LOCATION_UNCERTAIN"
     )
     for start in range(0, len(sightings), 250):
         batch = sightings[start : start + 250]
@@ -481,8 +488,11 @@ def build_import_sql(sightings: list[Sighting]) -> str:
 
     statements.extend(
         (
-            "INSERT INTO LOCATIONS (CITY, STATE, COUNTRY) "
-            "SELECT DISTINCT I.CITY, I.STATE, I.COUNTRY FROM TMP_UFO_IMPORT I "
+            # The flag follows from city and country, so it is the same for
+            # every row of a place and DISTINCT still gives one row each.
+            "INSERT INTO LOCATIONS (CITY, STATE, COUNTRY, LOCATION_UNCERTAIN) "
+            "SELECT DISTINCT I.CITY, I.STATE, I.COUNTRY, I.LOCATION_UNCERTAIN "
+            "FROM TMP_UFO_IMPORT I "
             "WHERE NOT EXISTS (SELECT 1 FROM LOCATIONS L "
             "WHERE L.CITY = I.CITY AND L.STATE <=> I.STATE AND L.COUNTRY <=> I.COUNTRY);",
             "INSERT INTO SHAPES (NAME) "

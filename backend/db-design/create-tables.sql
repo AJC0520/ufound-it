@@ -5,6 +5,11 @@ CREATE TABLE IF NOT EXISTS LOCATIONS (
     CITY VARCHAR(255) NOT NULL DEFAULT '',
     STATE VARCHAR(255) NULL,
     COUNTRY VARCHAR(255) NULL,
+    -- TRUE when the city names another country than COUNTRY, e.g.
+    -- "demming (canada)" in "us". Mostly the dataset's coordinates put it in
+    -- a same-named place elsewhere, so the app says the location may be
+    -- wrong. Existing databases get it from migrations/005 and 006.
+    LOCATION_UNCERTAIN BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (LOCATION_ID),
     UNIQUE KEY UQ_LOCATIONS_CITY_STATE_COUNTRY (CITY, STATE, COUNTRY),
     KEY IDX_LOCATIONS_STATE (STATE),
