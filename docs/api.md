@@ -6,17 +6,21 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 ## Operations
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
-- `sightings(search, filter, sort, first, after)` returns a page of sightings
-  with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
-  default and at most 100. Search matches city, shape and comments.
-  Filters are one or more shapes, one or more countries, state, a date range
-  and `bounds`, a part of the world in degrees (edges included). Values within
-  a shape or country list are combined with OR; the other filters are combined
-  with AND. `shapeCounts` and `countryCounts` give the exact count for each
-  matching option across the dataset, respecting search and the other filters
-  while ignoring their own selected values. Sort is the date it was seen
-  (newest or oldest), the date it was submitted (`POSTED_DESC`, newest first),
-  city or shape. All of it runs in the database.
+- `sightings(search, filter, sort, first, after)` returns one page of
+  sightings. It all runs in the database.
+  - **Search** looks in city, shape and comments.
+  - **Filters:** shapes, countries, state, dates (`dateFrom`, `dateTo`) and
+    `bounds`, an area on the map. A sighting must match one of the chosen
+    shapes, one of the chosen countries, and every other filter.
+  - **Sort:** newest (`DATE_DESC`, default), oldest (`DATE_ASC`), recently
+    submitted (`POSTED_DESC`), city (`CITY_ASC`) or shape (`SHAPE_ASC`).
+  - **Paging:** `first` is the page size, 20 by default and at most 100.
+    `after` is the cursor where the next page starts (see
+    [Pagination](#pagination-keyset-cursors-and-load-more)).
+  - **Counts:** `totalCount` stops at 10,000, and `totalCountCapped` says
+    there are more. `shapeCounts` and `countryCounts` give the number next to
+    each option in the filter lists. A list ignores its own selection, so
+    shapes you have not picked don't show 0.
 - `sightingClusters(search, filter, zoom, bounds)` returns the matching
   sightings that have a position, grouped for the search page's map. The
   groups are grid cells that are 64 px wide at the Leaflet `zoom` level, so
