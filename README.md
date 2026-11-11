@@ -56,9 +56,24 @@ below).
 
 ### 3. Start the backend
 
+The backend needs a MySQL database. Locally, the easiest is the VM's
+database through an SSH tunnel. Keep this terminal open (needs the NTNU
+network or VPN):
+
+```bash
+ssh -L 3306:localhost:3306 <your-username>@your-vm.example.com
+```
+
 The backend reads its database settings from `backend/.env`, which is not
-committed. Copy `backend/.env.example` to `backend/.env` and set `DB_PASSWORD`
-to the password from `~/.config/project_2/mysql.cnf`. Then:
+committed. Copy `backend/.env.example` to `backend/.env`. The defaults work
+with the tunnel, so only `DB_PASSWORD` is missing. On the VM, it is in the
+deployed backend's settings:
+
+```bash
+sudo grep DB_PASSWORD /srv/ufound-it/backend/.env
+```
+
+Then, in a new terminal:
 
 ```bash
 npm run dev:backend
@@ -66,15 +81,6 @@ npm run dev:backend
 
 GraphQL is now served on http://localhost:3001/graphql. To run the built
 version, as on the VM, use `npm run build` and then `npm run start -w backend`.
-
-**Running locally against the VM's database.** Instead of installing MySQL,
-open an SSH tunnel and keep the terminal open (needs the NTNU network or VPN):
-
-```bash
-ssh -L 3306:localhost:3306 <user>@your-vm.example.com
-```
-
-Then use `DB_HOST=localhost` in `backend/.env` as usual.
 
 ### 4. Start the frontend
 
