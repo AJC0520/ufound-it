@@ -207,7 +207,7 @@ export const typeDefs = `#graphql
     Stores a sighting owned by the current anonymous user. Requires authentication.
     Invalid input fails
     with code BAD_USER_INPUT and a \`fieldErrors\` list of { field, message }
-    in the error extensions. More than 10 valid submissions from one IP address
+    in the error extensions. More than 30 valid submissions from one IP address
     in an hour fail with code RATE_LIMITED and \`retryAfterSeconds\`.
     """
     createSighting(input: CreateSightingInput!): Sighting!
@@ -222,7 +222,7 @@ export const typeDefs = `#graphql
     Creates an anonymous user and returns the user and a one-time key.
     The key should be returned to the client once; the server only stores its hash.
     The client sends the key in the Authorization header as "Bearer <key>" on later requests.
-    More than 20 users from one IP address in an hour fail with code RATE_LIMITED.
+    More than 30 users from one IP address in an hour fail with code RATE_LIMITED.
     """
     createAnonymousUser: CreateAnonymousUserPayload!
   }

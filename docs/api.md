@@ -54,8 +54,14 @@ can do it, to make automated spam harder:
 
 | Mutation              | Limit per IP address |
 | --------------------- | -------------------- |
-| `createSighting`      | 10 an hour           |
-| `createAnonymousUser` | 20 an hour           |
+| `createSighting`      | 30 an hour           |
+| `createAnonymousUser` | 30 an hour           |
+
+30 is chosen to balance stopping abuse with room for demos and grading. A
+normal visitor creates one user and a few sightings, far below the limit. But
+local testing, grading scripts and demos from a shared campus network can send
+many submissions from one address, and a lower limit could lock them out by
+accident. 30 an hour still stops a script from flooding the database.
 
 A limit per user would not be enough, since a new user is one
 `createAnonymousUser` call away. That is why creating users is limited too.

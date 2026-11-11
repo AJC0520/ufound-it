@@ -62,8 +62,8 @@ export function createRateLimiter({
 // limit is higher because many people can share one address, like a school
 // network, and each of their browsers needs its own account.
 export const rateLimits = {
-  createSighting: createRateLimiter({ limit: 10, windowMs: HOUR }),
-  createAnonymousUser: createRateLimiter({ limit: 20, windowMs: HOUR }),
+  createSighting: createRateLimiter({ limit: 30, windowMs: HOUR }),
+  createAnonymousUser: createRateLimiter({ limit: 30, windowMs: HOUR }),
 }
 
 export function clearRateLimits() {
