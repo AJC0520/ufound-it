@@ -205,7 +205,7 @@ match "fireball". MySQL leaves words under three letters and common ones like
 "the" out of that index, so those only match city and shape.
 
 **List view.** Search results are shown as a list where each sighting has a
-small map, the location, date, shape, duration and comment. The list loads 20
+small map, the location, date, shape, duration and comment. The list loads 10
 sightings at a time, and a "Load more" button fetches the next page. Long
 comments are cut at three lines; the full text is on the detail page. Clicking
 anywhere on a sighting opens its detail page.
