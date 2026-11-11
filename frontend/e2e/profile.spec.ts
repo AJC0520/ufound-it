@@ -119,6 +119,46 @@ for (const viewport of [
   })
 }
 
+test('a profile with more reports than fit on one page loads the rest with the keyboard', async ({
+  page,
+}) => {
+  await mockGraphql(page)
+  const afters: unknown[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/project2/graphql')) return
+    const body = request.postDataJSON()
+    if (body?.operationName === 'Profile') afters.push(body.variables.after)
+  })
+  // The mock pages two at a time, so three reports need a second page.
+  await submitReport(page, 'Trondheim', '2024-03-10T21:15')
+  for (const city of ['Oslo', 'Bergen']) {
+    await page.getByRole('button', { name: 'Submit another' }).click()
+    await submitReport(page, city, '2024-03-10T21:15')
+  }
+
+  await page.goto('./#/profile')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 3 })).toHaveText([
+    'Bergen, Norway',
+    'Oslo, Norway',
+  ])
+  await expect(main.getByText('Showing 2 of 3 results')).toBeVisible()
+
+  await main.getByRole('button', { name: 'Load more' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(main.getByRole('heading', { level: 3 })).toHaveText([
+    'Bergen, Norway',
+    'Oslo, Norway',
+    'Trondheim, Norway',
+  ])
+  await expect(main.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  // The first page asks without a cursor, the second after its last report.
+  expect(afters).toHaveLength(2)
+  expect(afters[0] ?? null).toBeNull()
+  expect(afters[1]).toBeTruthy()
+})
+
 test('a new browser can reach reporting from the empty profile using the keyboard', async ({
   page,
 }) => {

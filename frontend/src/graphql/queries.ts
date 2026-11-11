@@ -64,17 +64,46 @@ export const SIGHTING_FIELDS = gql`
     ownedByMe
   }
 `
-export const PROFILE_QUERY: TypedDocumentNode<{
-  me: (User & { sightings: UfoSighting[] }) | null
-}> = gql`
-  query Profile {
+/** How many of the user's sightings the profile loads at a time. */
+export const PROFILE_PAGE_SIZE = 20
+
+/** One page of the user's sightings, like SightingsQueryData without filters. */
+export interface UserSightingConnection {
+  edges: { cursor: string; node: UfoSighting }[]
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
+  totalCount: number
+}
+
+export interface ProfileQueryData {
+  me: (User & { sightings: UserSightingConnection }) | null
+}
+
+/**
+ * The current user and a page of their sightings, most recently submitted
+ * first. "Load more" passes the previous page's `endCursor` as `after`.
+ */
+export const PROFILE_QUERY: TypedDocumentNode<
+  ProfileQueryData,
+  { first?: number; after?: string | null }
+> = gql`
+  query Profile($first: Int, $after: String) {
     me {
       id
       username
       email
       createdAt
-      sightings {
-        ...SightingFields
+      sightings(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...SightingFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
       }
     }
   }

@@ -7,9 +7,10 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DELETE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { localStorageAuthStorage } from '../graphql/auth-link'
-import { PROFILE_QUERY } from '../graphql/queries'
+import { createCache } from '../graphql/client'
+import { PROFILE_PAGE_SIZE, PROFILE_QUERY } from '../graphql/queries'
 import ProfilePage from '../pages/ProfilePage'
-import { mockSightings } from './mock-sightings'
+import { mockSightings, userSightingPage } from './mock-sightings'
 
 const sightings = [mockSightings[3], mockSightings[2]].map((sighting) => ({
   ...sighting,
@@ -23,13 +24,17 @@ const me = {
   username: 'anonymous_profile',
   email: null,
   createdAt: '2026-01-01T00:00:00.000Z',
-  sightings,
+  sightings: userSightingPage(sightings),
 }
-const loaded = { request: { query: PROFILE_QUERY }, result: { data: { me } } }
+const firstPage = {
+  query: PROFILE_QUERY,
+  variables: { first: PROFILE_PAGE_SIZE },
+}
+const loaded = { request: firstPage, result: { data: { me } } }
 
 function renderProfile(mocks: MockedProviderProps['mocks']) {
   return render(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider mocks={mocks} cache={createCache()}>
       <MemoryRouter>
         <ProfilePage />
       </MemoryRouter>
@@ -112,7 +117,10 @@ describe('ProfilePage', () => {
           data: {
             me: {
               ...me,
-              sightings: [{ ...sightings[0], ownedByMe: false }, sightings[1]],
+              sightings: userSightingPage([
+                { ...sightings[0], ownedByMe: false },
+                sightings[1],
+              ]),
             },
           },
         },
@@ -132,7 +140,7 @@ describe('ProfilePage', () => {
   it('shows the empty state without sending a query or creating a user when no key exists', () => {
     localStorageAuthStorage.clear()
     const result = vi.fn(() => ({ data: { me } }))
-    renderProfile([{ request: { query: PROFILE_QUERY }, result }])
+    renderProfile([{ request: firstPage, result }])
     expect(
       screen.getByText(/You haven't submitted any sightings/),
     ).toBeInTheDocument()
@@ -145,7 +153,10 @@ describe('ProfilePage', () => {
 
   it('offers reporting when the current user has no sightings', async () => {
     renderProfile([
-      { ...loaded, result: { data: { me: { ...me, sightings: [] } } } },
+      {
+        ...loaded,
+        result: { data: { me: { ...me, sightings: userSightingPage([]) } } },
+      },
     ])
     expect(
       await screen.findByRole('link', { name: 'Report a sighting' }),
@@ -171,11 +182,101 @@ describe('ProfilePage', () => {
     await screen.findByRole('link', { name: 'Trondheim, Norway' })
   })
 
+  describe('with more reports than fit on one page', () => {
+    // 25 reports, newest first, split into a page of 20 and a page of 5.
+    const reports = Array.from({ length: 25 }, (_, index) => ({
+      ...sightings[0],
+      id: String(125 - index),
+      city: `City ${125 - index}`,
+    }))
+    const pageOne = {
+      request: firstPage,
+      result: {
+        data: {
+          me: {
+            ...me,
+            sightings: userSightingPage(reports.slice(0, 20), {
+              hasNextPage: true,
+              totalCount: 25,
+            }),
+          },
+        },
+      },
+    }
+    const pageTwoRequest = {
+      query: PROFILE_QUERY,
+      variables: { first: PROFILE_PAGE_SIZE, after: '106' },
+    }
+    const pageTwo = {
+      request: pageTwoRequest,
+      result: {
+        data: {
+          me: {
+            ...me,
+            sightings: userSightingPage(reports.slice(20), {
+              totalCount: 25,
+            }),
+          },
+        },
+      },
+    }
+    const shownIds = () =>
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) =>
+          within(heading).getByRole('link').getAttribute('href'),
+        )
+
+    it('shows the first page and loads the rest without repeating or skipping any', async () => {
+      renderProfile([pageOne, pageTwo])
+      await screen.findByRole('link', { name: 'City 125, Norway' })
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(20)
+      expect(screen.getByText('Showing 20 of 25 results')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+      expect(shownIds()).toEqual(
+        reports.map((report) => `/sightings/${report.id}`),
+      )
+      expect(screen.getByText('25 results')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Load more' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('keeps the loaded reports and offers a retry when loading more fails', async () => {
+      renderProfile([
+        pageOne,
+        { request: pageTwoRequest, error: new Error('Offline') },
+        pageTwo,
+      ])
+      await screen.findByRole('link', { name: 'City 125, Norway' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not load more sightings.',
+      )
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(20)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+      expect(shownIds()).toHaveLength(25)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('shows that the next page is loading', async () => {
+      renderProfile([pageOne, { ...pageTwo, delay: 50 }])
+      await screen.findByRole('link', { name: 'City 125, Norway' })
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      expect(
+        await screen.findByRole('button', { name: 'Loading…' }),
+      ).toHaveAttribute('aria-disabled', 'true')
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+    })
+  })
+
   it('announces errors and recovers when the user retries', async () => {
-    renderProfile([
-      { request: { query: PROFILE_QUERY }, error: new Error('Offline') },
-      loaded,
-    ])
+    renderProfile([{ request: firstPage, error: new Error('Offline') }, loaded])
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load sightings.',
     )
