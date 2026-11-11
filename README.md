@@ -334,8 +334,8 @@ The app only downloads and computes what the user sees:
   Text files are gzipped, and Apollo Client and the browser cache what has
   been loaded.
 - **Less to download.** The detail and submit pages and Leaflet load only when
-  needed, and list maps load only when they scroll into view (10 tiles instead
-  of 72 on the first page).
+  needed. The results show small map pictures instead of maps, loaded only
+  when they scroll into view (21 tiles instead of 72 for 20 results).
 - **Less work on the server.** Cursor paging, a capped count and a `FULLTEXT`
   index keep each search short, e.g. "hovering" went from 358 ms to 60 ms.
 - **Kind to free services.** At most one geocoding request per pin to
