@@ -150,6 +150,36 @@ test('opens the list for a group that cannot be split, and back to the map', asy
   await expect(page).toHaveURL(/view=map/)
 })
 
+test('draws a group that cannot be split as a stack, and says why', async ({
+  page,
+}) => {
+  await mockOneGroup(page, true)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  await expect(page.locator('.cluster-marker')).toHaveClass(
+    /cluster-marker--stack/,
+  )
+  // The key under the map says what each kind of circle does.
+  await expect(
+    page.getByRole('list', { name: 'Map key' }).getByRole('listitem'),
+  ).toHaveText([
+    /Group: press to zoom in/,
+    /Same place: press to see a list/,
+    /One sighting/,
+  ])
+})
+
+test('draws a group that zooming in can split as a plain circle', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const marker = page.locator('.cluster-marker')
+  await expect(marker).toBeVisible()
+  await expect(marker).not.toHaveClass(/cluster-marker--stack/)
+})
+
 test('a keyboard user opens the sightings of a group through the list', async ({
   page,
 }) => {
@@ -250,6 +280,23 @@ test('highlights a map group when its card is hovered or focused', async ({
 
   await card.focus()
   await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+})
+
+test('highlights a group and its card when the mouse is on the group', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const marker = page.locator('.cluster-marker').first()
+  const card = page.getByRole('button', { name: /Europe · 3 sightings/ })
+  await marker.hover()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+  await expect(card).toHaveAttribute('data-highlighted', 'true')
+
+  await page.mouse.move(0, 0)
+  await expect(marker).not.toHaveClass(/cluster-marker--highlighted/)
+  await expect(card).toHaveAttribute('data-highlighted', 'false')
 })
 
 // Leaves only the London sighting on the map, so its dot covers nothing

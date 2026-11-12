@@ -161,7 +161,19 @@ const HIGHLIGHT_SCALE = 1.15
 // the biggest ones don't cover their neighbours.
 // A highlighted group can also get a tag with its place, so it is clear which
 // card it belongs to. The card already says it to screen readers.
-function clusterIcon(count: number, highlighted = false, tag?: string) {
+// A group that zooming in can't split is drawn as a stack, so it differs
+// from the others by shape, not by colour alone.
+function clusterIcon({
+  count,
+  highlighted = false,
+  stacked = false,
+  tag,
+}: {
+  count: number
+  highlighted?: boolean
+  stacked?: boolean
+  tag?: string
+}) {
   const size = Math.round(
     (24 + 4 * Math.log10(count)) * (highlighted ? HIGHLIGHT_SCALE : 1),
   )
@@ -170,6 +182,7 @@ function clusterIcon(count: number, highlighted = false, tag?: string) {
     className: [
       'cluster-marker',
       count === 1 && 'cluster-marker--single',
+      stacked && 'cluster-marker--stack',
       highlighted && 'cluster-marker--highlighted',
     ]
       .filter(Boolean)
@@ -472,6 +485,7 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
               key={clusterKey(cluster)}
               cluster={cluster}
               highlighted={clusterKey(cluster) === highlightedKey}
+              stacked={cluster.count > 1 && !splits(cluster)}
               // A single sighting has its preview, which names the place.
               tag={
                 clusterKey(cluster) === highlightedKey && cluster.count > 1
@@ -479,30 +493,28 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
                   : undefined
               }
               onActivate={() => pressMarker(cluster)}
+              // A single sighting opens its preview, a group gets the same
+              // highlight as when its card in the list is hovered.
+              //
               // Only for a mouse. A tap also sends a hover first, which
               // would open the preview, so the tap would then open the
               // sighting. A tap opens the preview in pressMarker instead.
-              onPointerEnter={
-                cluster.count === 1
-                  ? () => {
-                      if (lastPointer.current === 'mouse') {
-                        schedulePreview(cluster)
-                      }
-                    }
-                  : undefined
-              }
+              onPointerEnter={() => {
+                if (lastPointer.current !== 'mouse') return
+                if (cluster.count === 1) schedulePreview(cluster)
+                else setHoveredClusterKey(clusterKey(cluster))
+              }}
               // Also only for a mouse. A tap swaps in the highlighted icon,
               // and the browser then sends a mouseout from the old one,
               // which would close the card the tap just opened.
-              onPointerLeave={
-                cluster.count === 1
-                  ? () => {
-                      if (lastPointer.current === 'mouse') {
-                        schedulePreview(null, PREVIEW_CLOSE_MS)
-                      }
-                    }
-                  : undefined
-              }
+              onPointerLeave={() => {
+                if (lastPointer.current !== 'mouse') return
+                if (cluster.count === 1) {
+                  schedulePreview(null, PREVIEW_CLOSE_MS)
+                } else {
+                  setHoveredClusterKey(null)
+                }
+              }}
             />
           ))}
         </MapContainer>
@@ -520,6 +532,33 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
           />
         )}
       </div>
+
+      {/* What the three kinds of circle do, in words, so pressing a stack
+          and landing in a list is no surprise. */}
+      <ul className="cluster-legend" aria-label="Map key">
+        <li>
+          <span className="cluster-legend__icon" aria-hidden="true">
+            12
+          </span>
+          Group: press to zoom in
+        </li>
+        <li>
+          <span
+            className="cluster-legend__icon cluster-legend__icon--stack"
+            aria-hidden="true"
+          >
+            3
+          </span>
+          Same place: press to see a list
+        </li>
+        <li>
+          <span
+            className="cluster-legend__icon cluster-legend__icon--single"
+            aria-hidden="true"
+          />
+          One sighting
+        </li>
+      </ul>
 
       {/* The circles are not tab stops, so this does the same for the
           keyboard and screen readers: the groups that matter most, as
@@ -580,6 +619,7 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
 function ClusterMarker({
   cluster,
   highlighted,
+  stacked,
   tag,
   onActivate,
   onPointerEnter,
@@ -587,6 +627,8 @@ function ClusterMarker({
 }: {
   cluster: SightingCluster
   highlighted: boolean
+  /** Zooming in can't split the group, so pressing it opens a list. */
+  stacked: boolean
   /** The place shown above the group while its card is hovered or focused. */
   tag?: string
   onActivate: () => void
@@ -594,10 +636,10 @@ function ClusterMarker({
   onPointerLeave?: () => void
 }) {
   // A new icon makes Leaflet replace the marker's element, so it is only
-  // made again when the count or highlight changes.
+  // made again when the count, the look or the highlight changes.
   const icon = useMemo(
-    () => clusterIcon(cluster.count, highlighted, tag),
-    [cluster.count, highlighted, tag],
+    () => clusterIcon({ count: cluster.count, highlighted, stacked, tag }),
+    [cluster.count, highlighted, stacked, tag],
   )
 
   return (

@@ -67,6 +67,8 @@
   border-radius: 50%;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
   color: var(--on-accent);
   /* Slightly see-through, so overlapping groups show. Kept high enough for the AA contrast of the count (4.5:1 in light mode). */
   background: color-mix(in srgb, var(--accent) 94%, transparent);
@@ -86,6 +88,20 @@
   border-width: 1.5px;
 }
 
+/* A group that zooming in can't split, so pressing it opens a list. A
+   second disc peeks out behind it, like a stack, so it differs by shape and
+   not only by colour. The shadows are a lighter disc with a ring in the
+   background colour around it, so it stands out on the map too. */
+.cluster-marker--stack,
+.cluster-legend__icon--stack {
+  --stack:
+    5px -5px 0 -2px color-mix(in srgb, var(--accent) 55%, var(--bg)),
+    5px -5px 0 0 var(--bg);
+  box-shadow:
+    var(--stack),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+
 /* The group of the hovered or focused card. Every other group is green, so
    it turns the page's text colour (night in light mode, cream in dark) with
    an accent ring, and is easy to find in both themes. Two classes, so it
@@ -99,6 +115,71 @@
     0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent),
     0 3px 10px rgb(0 0 0 / 0.45);
   z-index: 1000 !important;
+}
+
+/* A highlighted stack keeps its second disc. */
+.cluster-marker.cluster-marker--stack.cluster-marker--highlighted {
+  box-shadow:
+    var(--stack),
+    0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 3px 10px rgb(0 0 0 / 0.45);
+}
+
+/* The key under the map, with a small copy of each kind of circle. */
+.cluster-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* Drawn like the circles on the map, but with classes of their own, so
+   nothing that looks for the map's markers finds these. */
+.cluster-legend__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  /* As on the map, so the number sits in the middle. */
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+/* After the rule above, which would otherwise take the stack's shadow. */
+.cluster-legend__icon--stack {
+  box-shadow:
+    var(--stack),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.cluster-legend__icon--single {
+  width: 24px;
+  height: 24px;
+  border-width: 1.5px;
+}
+
+@media (forced-colors: active) {
+  .cluster-legend__icon {
+    border-color: CanvasText;
+  }
 }
 
 /* The other groups fade while one is highlighted. */
