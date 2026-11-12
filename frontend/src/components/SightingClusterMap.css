@@ -84,6 +84,61 @@
   border-width: 1.5px;
 }
 
+/* The group of the hovered or focused card. Every other group is green, so
+   it turns the page's text colour (night in light mode, cream in dark) with
+   an accent ring, and is easy to find in both themes. Two classes, so it
+   also wins over the hover style above. */
+.cluster-marker.cluster-marker--highlighted {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  color: var(--bg);
+  background: var(--text-h);
+  box-shadow:
+    0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 3px 10px rgb(0 0 0 / 0.45);
+  z-index: 1000 !important;
+}
+
+/* The other groups fade while one is highlighted. */
+.cluster-map[data-highlighting='true']
+  .cluster-marker:not(.cluster-marker--highlighted) {
+  opacity: 0.4;
+}
+
+/* The place of the highlighted group, pinned above it like a label. */
+.cluster-marker__tag {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--bg);
+  background: var(--text-h);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-left: -5px;
+    border: 5px solid transparent;
+    border-top-color: var(--text-h);
+  }
+}
+
+@media (forced-colors: active) {
+  .cluster-marker__tag {
+    border: 1px solid CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cluster-marker {
     transition: none;
@@ -103,6 +158,7 @@
   ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-auto-rows: 1fr;
     gap: 8px;
     margin: 0;
     padding: 0;
@@ -110,10 +166,14 @@
   }
 
   button {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
     width: 100%;
+    height: 100%;
     box-sizing: border-box;
+    min-height: 100px;
     padding: 10px 14px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -135,9 +195,31 @@
   }
 }
 
-/* The two coordinates stay together when the text wraps. */
+.cluster-list__summary {
+  line-height: 1.4;
+}
+
+/* A small copy of the map's circle, which takes the highlighted look along
+   with its group, so the card and the circle read as one. */
+.cluster-list__dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--accent);
+
+  [data-highlighted='true'] > .cluster-list__summary > & {
+    background: var(--text-h);
+    box-shadow:
+      0 0 0 2px var(--code-bg),
+      0 0 0 4px var(--accent);
+  }
+}
+
 .cluster-list__position {
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .cluster-list__action {

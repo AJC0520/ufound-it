@@ -56,7 +56,7 @@ function LocationPicker({
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MapLabel label="Choose sighting location on map" />
         <MapClickHandler onPositionChange={onPositionChange} />

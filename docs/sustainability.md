@@ -49,6 +49,11 @@
   - Leaflet is no longer loaded on the search page, 44 kB less JavaScript
     (gzipped) on screens wide enough to have shown maps before.
   - The pictures are credited to OpenStreetMap under the list.
+  - Every map and the pictures load tiles from one host,
+    `tile.openstreetmap.org`, so a tile seen in one place is taken from the
+    browser's cache in the next. The maps used to spread them over the a., b.
+    and c. subdomains, which OpenStreetMap no longer recommends: each was its
+    own cache entry and its own connection.
   - The detail page keeps the interactive map.
 - **Cache.** Apollo Client keeps each search, filter and sort in memory, and
   the browser keeps the files it has downloaded. Data the browser already has

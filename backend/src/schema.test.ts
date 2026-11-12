@@ -1352,7 +1352,7 @@ describe('sightingClusters', () => {
   const CLUSTERS = `
     query ($search: String, $filter: SightingFilter, $zoom: Int!, $bounds: MapBounds) {
       sightingClusters(search: $search, filter: $filter, zoom: $zoom, bounds: $bounds) {
-        latitude longitude count sightingId exact
+        latitude longitude count sightingId city state country exact
       }
     }`
 
@@ -1365,7 +1365,7 @@ describe('sightingClusters', () => {
     })
   }
 
-  it('returns the groups the database made, with numbers and string ids', async () => {
+  it('returns cluster counts, positions and pin-place fields', async () => {
     // MySQL gives COUNT and AVG as strings or BigInts, and ids as numbers.
     fakeClusters([
       {
@@ -1373,6 +1373,9 @@ describe('sightingClusters', () => {
         latitude: '63.4',
         longitude: '10.4',
         sightingId: 7,
+        city: 'Trondheim',
+        state: null,
+        country: 'no',
         exact: 1,
       },
     ])
@@ -1384,9 +1387,42 @@ describe('sightingClusters', () => {
         longitude: 10.4,
         count: 3,
         sightingId: '7',
+        city: 'Trondheim',
+        state: null,
+        country: 'no',
         exact: true,
       },
     ])
+  })
+
+  it('returns the location of the sighting nearest the group pin', async () => {
+    fakeClusters([
+      {
+        count: 398,
+        latitude: '41.88',
+        longitude: '-87.63',
+        sightingId: 7,
+        city: 'Chicago',
+        state: 'il',
+        country: 'us',
+        exact: 0,
+      },
+    ])
+    const { sightingClusters } = await run(CLUSTERS, { zoom: 4 })
+    assert.deepEqual(sightingClusters[0], {
+      latitude: 41.88,
+      longitude: -87.63,
+      count: 398,
+      sightingId: '7',
+      city: 'Chicago',
+      state: 'il',
+      country: 'us',
+      exact: false,
+    })
+    assert.match(calls[0].sql, /ROW_NUMBER\(\) OVER/)
+    assert.match(calls[0].sql, /ORDER BY POW\(m\.latitude - c\.latitude, 2\)/)
+    assert.match(calls[0].sql, /COS\(RADIANS\(c\.latitude\)\)/)
+    assert.match(calls[0].sql, /p\.pinRank = 1/)
   })
 
   it('groups in cells that are 64 px wide at the zoom level', async () => {
@@ -1395,8 +1431,8 @@ describe('sightingClusters', () => {
     await run(CLUSTERS, { zoom: 3 })
 
     // 360 degrees are 256 * 2^zoom px wide, so a cell is 360 / 2^(zoom + 2).
-    assert.deepEqual(calls[0].params.slice(-3), [22.5, 22.5, 1000])
-    assert.deepEqual(calls[1].params.slice(-3), [11.25, 11.25, 1000])
+    assert.deepEqual(calls[0].params, [22.5, 22.5, 1000])
+    assert.deepEqual(calls[1].params, [11.25, 11.25, 1000])
   })
 
   it('only counts sightings with a position, inside the bounds', async () => {
@@ -1407,7 +1443,7 @@ describe('sightingClusters', () => {
     const { sql, params } = calls[0]
     assert.match(sql, /s\.LATITUDE IS NOT NULL/)
     assert.match(sql, /s\.LATITUDE BETWEEN \? AND \?/)
-    const [south, north, west, east] = params.slice(0, 4) as number[]
+    const [south, north, west, east] = params.slice(2, 6) as number[]
     // Widened to whole cells, so they hold the area that was asked for.
     assert.ok(south <= 50 && north >= 70 && west <= 0 && east >= 20)
     assert.ok(north - south < 50 + 2 * 2.8125 && east - west < 20 + 2 * 2.8125)
@@ -1426,7 +1462,7 @@ describe('sightingClusters', () => {
     }
     await run(CLUSTERS, { zoom: 18, bounds })
 
-    const [south, north, west, east] = calls[0].params.slice(0, 4) as number[]
+    const [south, north, west, east] = calls[0].params.slice(2, 6) as number[]
     assert.ok(south <= lat && lat <= north, 'latitude is inside')
     assert.ok(west <= lon && lon <= east, 'longitude is inside')
     // On the grid of cells, so a cell is never cut in two.
@@ -1523,8 +1559,8 @@ describe('sightings area filter', () => {
     )
 
     assert.deepEqual(sightingClusters, [{ exact: false }])
-    assert.match(calls[0].sql, /MIN\(s\.LATITUDE\) = MAX\(s\.LATITUDE\)/)
-    assert.match(calls[0].sql, /MIN\(s\.LONGITUDE\) = MAX\(s\.LONGITUDE\)/)
+    assert.match(calls[0].sql, /MIN\(latitude\) = MAX\(latitude\)/)
+    assert.match(calls[0].sql, /MIN\(longitude\) = MAX\(longitude\)/)
   })
 })
 
