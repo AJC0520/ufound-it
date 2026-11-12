@@ -1,6 +1,13 @@
 import { useQuery } from '@apollo/client/react'
 import L from 'leaflet'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   MapContainer,
   Marker,
@@ -16,7 +23,7 @@ import {
   type SightingClustersVariables,
 } from '../graphql/queries'
 import { useMediaQuery } from '../hooks/use-media-query'
-import type { MapView } from '../hooks/use-search-page-memory'
+import type { MapView } from '../hooks/use-sighting-search'
 import { createRetry } from '../utils/create-retry'
 import { formatClusterPlace } from '../utils/format-cluster-place'
 import MapLabel from './MapLabel'
@@ -216,6 +223,29 @@ function areaAround({ latitude, longitude }: SightingCluster): MapBounds {
   }
 }
 
+// How close the map starts when it opens at a map area. An area is a few
+// dozen metres, which the deepest zoom would fill the map with. This shows
+// the streets around it.
+const AREA_MAX_ZOOM = 15
+
+/**
+ * Where the map starts: where it was left (from the URL), else the map
+ * area filter, else the whole world. Only read when the map is made.
+ */
+function startOf(view?: MapView, area?: MapBounds) {
+  if (view) return view
+  if (area) {
+    return {
+      bounds: [
+        [area.south, area.west],
+        [area.north, area.east],
+      ] as L.LatLngBoundsLiteral,
+      boundsOptions: { maxZoom: AREA_MAX_ZOOM },
+    }
+  }
+  return START_VIEW
+}
+
 // How many of the largest groups the list under the map has.
 const LARGEST_GROUPS = 8
 
@@ -229,10 +259,12 @@ interface SightingClusterMapProps {
   search: Pick<SightingClustersVariables, 'search' | 'filter'>
   /** Opens the list for a group that zooming in can't split. */
   onShowArea: (area: MapBounds) => void
-  /** Where to start instead of the whole world, when coming back. */
+  /** Where to start instead of the whole world, from the URL. */
   initialView?: MapView
+  /** The map area filter. The map starts at it if there is no view. */
+  initialArea?: MapBounds
   /** Told where the map is after every move, so it can be put back. */
-  onViewChange?: (view: MapView) => void
+  onViewChange?: (view: MapView | null) => void
 }
 
 /**
@@ -247,7 +279,8 @@ interface SightingClusterMapProps {
 function SightingClusterMap({
   search,
   onShowArea,
-  initialView = START_VIEW,
+  initialView,
+  initialArea,
   onViewChange,
 }: SightingClusterMapProps) {
   const navigate = useNavigate()
@@ -401,18 +434,28 @@ function SightingClusterMap({
     }
   }
 
+  // Reports where the map is after every move. Through a ref, as the page
+  // makes a new callback on every render, and that render follows each move.
+  const viewChange = useRef(onViewChange)
+  useLayoutEffect(() => {
+    viewChange.current = onViewChange
+  })
   useEffect(() => {
-    if (!map || !onViewChange) return
+    if (!map) return
+    // Zoomed all the way out the whole world shows, which is where the map
+    // starts anyway, so there is no view to keep.
     const report = () => {
-      const center = map.getCenter()
-      onViewChange({ center: [center.lat, center.lng], zoom: map.getZoom() })
+      const { lat, lng } = map.getCenter()
+      const zoom = map.getZoom()
+      viewChange.current?.(
+        zoom <= map.getMinZoom() ? null : { center: [lat, lng], zoom },
+      )
     }
-    report()
     map.on('moveend', report)
     return () => {
       map.off('moveend', report)
     }
-  }, [map, onViewChange])
+  }, [map])
 
   // A single sighting in the list shows the same preview, so it works with
   // the keyboard as well. Groups only get the highlight.
@@ -433,7 +476,7 @@ function SightingClusterMap({
         ? 'Zoom in'
         : 'Show list'
 
-  const zoom = viewport?.zoom ?? initialView.zoom
+  const zoom = viewport?.zoom ?? initialView?.zoom ?? START_VIEW.zoom
   const highlightedKey =
     focusedClusterKey ??
     hoveredClusterKey ??
@@ -478,8 +521,7 @@ function SightingClusterMap({
       >
         <MapContainer
           ref={setMap}
-          center={initialView.center}
-          zoom={initialView.zoom}
+          {...startOf(initialView, initialArea)}
           minZoom={2}
           // Quarter steps, so the minimum zoom can fit the world exactly.
           zoomSnap={0.25}

@@ -419,3 +419,31 @@ test.describe('on a touch screen', () => {
     await expect(preview).toHaveCount(0)
   })
 })
+
+test('keeps where the map is in the URL, so a link opens the same view', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Map' }).click()
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' })
+  await expect(zoomOut).toBeDisabled()
+  // The whole world is where the map starts anyway, so nothing is kept.
+  await expect(page).not.toHaveURL(/zoom=/)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(zoomOut).toBeEnabled()
+  await expect(page).toHaveURL(/[?&]zoom=[\d.]+&lat=-?[\d.]+&lng=-?[\d.]+/)
+
+  // A new visit with the same link, as when it is shared.
+  const link = page.url()
+  await page.goto('about:blank')
+  await page.goto(link)
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await expect(zoomOut).toBeEnabled()
+})
+
+test('a map area without a map view starts the map at the area', async ({
+  page,
+}) => {
+  await page.goto('./#/?view=map&area=51.5068,-0.1283,51.5078,-0.1273')
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
+})

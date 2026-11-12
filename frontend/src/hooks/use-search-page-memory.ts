@@ -1,17 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
-
-/** Where the map was, so coming back shows the same part of the world. */
-export interface MapView {
-  center: [number, number]
-  zoom: number
-}
 
 interface SearchPageMemory {
   /** The search, filters and view it was for, as in the URL. */
   search: string
   scrollY: number
-  mapView?: MapView
 }
 
 const STORAGE_KEY = 'search-page-memory'
@@ -53,13 +46,14 @@ function write(memory: SearchPageMemory) {
 }
 
 /**
- * Remembers where the search page was scrolled to, and where its map was,
- * when it is left, and puts both back when the user comes back: with the
- * browser's back button or a link with RETURN_STATE. Any other visit starts
- * at the top, as a new one should.
+ * Remembers where the search page was scrolled to when it is left, and
+ * scrolls back there when the user comes back: with the browser's back
+ * button or a link with RETURN_STATE. Any other visit starts at the top,
+ * as a new one should.
  *
- * The list needs nothing more: Apollo keeps the pages loaded with "Load
- * more" in its cache, so the list is as long as before on the first render.
+ * The rest needs nothing more. Apollo keeps the pages loaded with "Load
+ * more" in its cache, so the list is as long as before on the first render,
+ * and where the map was is in the URL (see useSightingSearch).
  */
 export function useSearchPageMemory() {
   const location = useLocation()
@@ -71,7 +65,6 @@ export function useSearchPageMemory() {
   const [memory] = useState(() => (returning ? read(location.search) : null))
 
   const search = useRef(location.search)
-  const mapView = useRef(memory?.mapView)
   useLayoutEffect(() => {
     search.current = location.search
   }, [location.search])
@@ -107,23 +100,7 @@ export function useSearchPageMemory() {
   // A layout effect, so it runs before the next page replaces this one and
   // the browser cuts the scroll position down to the new page's height.
   useLayoutEffect(
-    () => () =>
-      write({
-        search: search.current,
-        scrollY: window.scrollY,
-        mapView: mapView.current,
-      }),
+    () => () => write({ search: search.current, scrollY: window.scrollY }),
     [],
   )
-
-  // The same function every render, so the map doesn't subscribe again.
-  const rememberMapView = useCallback((view: MapView) => {
-    mapView.current = view
-  }, [])
-
-  return {
-    /** Where the map should start, if the user came back to it. */
-    initialMapView: memory?.mapView,
-    rememberMapView,
-  }
 }

@@ -20,6 +20,9 @@ function SearchPage() {
     view,
     setView,
     showArea,
+    mapView,
+    setMapView,
+    area,
     mapSearch,
     query,
     setQuery,
@@ -42,7 +45,7 @@ function SearchPage() {
     loadMoreFailed,
   } = useSightingSearch()
   // Coming back from a sighting returns to the same place on the page.
-  const { initialMapView, rememberMapView } = useSearchPageMemory()
+  useSearchPageMemory()
 
   // Pressing a group on the map opens the list. The map is gone then, so
   // focus goes to the results heading, which also gets the new count read out.
@@ -85,8 +88,9 @@ function SearchPage() {
         >
           <SightingClusterMap
             search={mapSearch}
-            initialView={initialMapView}
-            onViewChange={rememberMapView}
+            initialView={mapView ?? undefined}
+            initialArea={area ?? undefined}
+            onViewChange={setMapView}
             onShowArea={(area) => {
               focusResults.current = true
               showArea(area)
