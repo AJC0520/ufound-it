@@ -275,19 +275,3 @@
     padding: 16px 0;
   }
 }
-
-/* The credit sits next to the thumbnails, which phones don't show. */
-.sighting-results__credit {
-  margin: 12px 0 0;
-  font-size: 0.85rem;
-}
-
-.sighting-results__credit a {
-  color: var(--accent-strong);
-}
-
-@media (max-width: 480px) {
-  .sighting-results__credit {
-    display: none;
-  }
-}

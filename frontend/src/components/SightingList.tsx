@@ -7,8 +7,9 @@ import {
   formatLocation,
   formatShape,
 } from '../utils/format-sighting'
-import { prefersLessData } from '../utils/map-tile'
+import { hasMapPictures } from '../utils/map-tile'
 import LocationUncertainBadge from './LocationUncertainBadge'
+import MapCredit from './MapCredit'
 import MapThumbnail from './MapThumbnail'
 import UserSubmittedBadge from './UserSubmittedBadge'
 import './SightingList.css'
@@ -23,6 +24,11 @@ interface SightingListProps {
    */
   headingId?: string
   emptyMessage?: ReactNode
+  /**
+   * Whether the credit for the map pictures is shown under the list. A page
+   * with more than one list turns it off and shows it once itself.
+   */
+  showMapCredit?: boolean
   /**
    * Buttons and links for one sighting. `titleId` is the id of its title, so
    * a button called just "Favorite" can be described by which sighting it is.
@@ -52,6 +58,7 @@ function SightingList({
   headingLevel = 1,
   headingId = 'results-heading',
   emptyMessage = 'No sightings match your search and filters. Try another search or adjust or clear your filters.',
+  showMapCredit = true,
   renderActions,
   sightings,
   totalCount,
@@ -185,18 +192,7 @@ function SightingList({
         </ul>
       )}
 
-      {/* The thumbnails are OpenStreetMap tiles, which must be credited. Only
-          shown where a thumbnail is (not for users who want less data). */}
-      {!error &&
-        !prefersLessData() &&
-        sightings.some((sighting) => sighting.latitude !== null) && (
-          <p className="sighting-results__credit">
-            Map pictures ©{' '}
-            <a href="https://www.openstreetmap.org/copyright">
-              OpenStreetMap contributors
-            </a>
-          </p>
-        )}
+      {showMapCredit && !error && hasMapPictures(sightings) && <MapCredit />}
 
       {!error && hasNextPage && (
         <div className="sighting-results__more">

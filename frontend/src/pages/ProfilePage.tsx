@@ -5,9 +5,11 @@ import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
 import { UnfavoriteButton } from '../components/FavoriteButton'
 import DeleteSightingButton from '../components/DeleteSightingButton'
+import MapCredit from '../components/MapCredit'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { PROFILE_QUERY } from '../graphql/queries'
+import { hasMapPictures } from '../utils/map-tile'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { createRetry } from '../utils/create-retry'
 import { formatLocation } from '../utils/format-sighting'
@@ -26,6 +28,8 @@ function ProfilePage() {
   useEffect(() => {
     if (arrivedAfterDelete) headingRef.current?.focus()
   }, [arrivedAfterDelete])
+  // The location of a favorite that could not be removed.
+  const [unfavoriteFailed, setUnfavoriteFailed] = useState<string | null>(null)
   const hasKey = Boolean(localStorageAuthStorage.getKey())
   const { data, loading, error, refetch } = useQuery(PROFILE_QUERY, {
     skip: !hasKey,
@@ -53,6 +57,7 @@ function ProfilePage() {
       <SightingList
         heading="Your sightings"
         headingLevel={2}
+        showMapCredit={false}
         sightings={sightings}
         totalCount={sightings.length}
         loading={loading}
@@ -105,15 +110,18 @@ function ProfilePage() {
           loadingMore={false}
           loadMoreFailed={false}
           onLoadMore={() => {}}
+          showMapCredit={false}
           renderActions={(sighting, titleId) => (
             <UnfavoriteButton
               sighting={sighting}
               describedBy={titleId}
               // The button leaves with the sighting, so focus goes to the
               // heading of the list, which stays.
-              onRemove={() =>
+              onRemove={() => {
+                setUnfavoriteFailed(null)
                 document.getElementById('favorites-heading')?.focus()
-              }
+              }}
+              onError={() => setUnfavoriteFailed(formatLocation(sighting))}
             />
           )}
           emptyMessage={
@@ -123,6 +131,19 @@ function ProfilePage() {
             </>
           }
         />
+      )}
+      {/* The sighting left the list when Unfavorite was pressed and came back
+          when the server refused, so without this it would look as if
+          nothing was tried. */}
+      {unfavoriteFailed && (
+        <p className="profile-page__error" role="alert">
+          Could not remove the favorite in {unfavoriteFailed}. It is back in the
+          list. Try again.
+        </p>
+      )}
+      {/* Once for both lists, at the bottom of the page. */}
+      {!loading && !error && hasMapPictures([...sightings, ...favorites]) && (
+        <MapCredit />
       )}
     </section>
   )

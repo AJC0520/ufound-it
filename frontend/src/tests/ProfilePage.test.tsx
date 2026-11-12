@@ -194,6 +194,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  const section = () => screen.getByRole('region', { name: 'Favorites' })
+
   describe('favorites', () => {
     // Saved most recently first, as the server sends them.
     const favorites = [mockSightings[5], mockSightings[6]].map((sighting) => ({
@@ -205,7 +207,6 @@ describe('ProfilePage', () => {
       ...loaded,
       result: { data: { me: { ...me, favorites } } },
     }
-    const section = () => screen.getByRole('region', { name: 'Favorites' })
 
     it('lists the favorites under their own heading, with Unfavorite on each', async () => {
       renderProfile([withFavorites])
@@ -288,6 +289,72 @@ describe('ProfilePage', () => {
       expect(
         screen.getByRole('heading', { level: 2, name: 'Favorites' }),
       ).toHaveFocus()
+    })
+
+    it('says so when a favorite could not be removed, as it returns to the list', async () => {
+      renderProfile([
+        withFavorites,
+        {
+          request: {
+            query: UNFAVORITE_SIGHTING_MUTATION,
+            variables: { id: '6' },
+          },
+          error: new Error('Network down'),
+        },
+      ])
+      await screen.findByRole('heading', { level: 2, name: 'Favorites' })
+      const [first] = within(section()).getAllByRole('button', {
+        name: 'Unfavorite',
+      })
+
+      fireEvent.click(first)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /Could not remove the favorite in .*It is back in the list/,
+      )
+      // Apollo put the old state back.
+      expect(
+        within(section()).getAllByRole('heading', { level: 3 }),
+      ).toHaveLength(2)
+    })
+  })
+
+  describe('map credit', () => {
+    const credit = { name: 'OpenStreetMap contributors' }
+
+    it('is shown once for both lists, under the favorites', async () => {
+      renderProfile([
+        {
+          ...loaded,
+          result: {
+            data: {
+              me: {
+                ...me,
+                favorites: [mockSightings[5]].map((sighting) => ({
+                  ...sighting,
+                  __typename: 'Sighting',
+                  favoritedByMe: true,
+                })),
+              },
+            },
+          },
+        },
+      ])
+      await screen.findByRole('heading', { level: 2, name: 'Favorites' })
+
+      const links = screen.getAllByRole('link', credit)
+      expect(links).toHaveLength(1)
+      expect(
+        section().compareDocumentPosition(links[0]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+
+    it('is still shown when only submitted sightings have pictures', async () => {
+      renderProfile([loaded])
+      await screen.findByRole('region', { name: 'Favorites' })
+
+      expect(screen.getAllByRole('link', credit)).toHaveLength(1)
     })
   })
 })

@@ -2,3 +2,9 @@
   max-width: 65ch;
   line-height: 1.6;
 }
+
+.profile-page__error {
+  max-width: 65ch;
+  color: var(--error);
+  line-height: 1.6;
+}
