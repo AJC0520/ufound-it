@@ -36,6 +36,19 @@ const pages: {
       expect(page.locator('.cluster-marker').first()).toBeVisible(),
   },
   {
+    // The preview card adds its own colours over the map. Every group in
+    // the mock is a single sighting, so the first card in the list has one.
+    name: 'search page as a map with a preview',
+    path: './#/?view=map',
+    ready: async (page) => {
+      await page.locator('.cluster-list button').first().focus()
+      await expect(page.locator('.sighting-preview')).toBeVisible()
+      await expect(page.locator('.sighting-preview')).not.toContainText(
+        'Loading…',
+      )
+    },
+  },
+  {
     name: 'detail page',
     path: './#/sightings/3',
     ready: (page) =>

@@ -355,7 +355,9 @@ export async function mockGraphql(page: Page) {
       })
     }
 
-    if (operationName === 'Sighting') {
+    // The map's preview asks for fewer fields. Apollo only keeps the ones
+    // the query asked for, so the same answer does for both.
+    if (operationName === 'Sighting' || operationName === 'SightingPreview') {
       const sighting = nodes.find((s) => s.id === variables.id)
       return route.fulfill({
         json: {

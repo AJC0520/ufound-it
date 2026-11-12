@@ -313,6 +313,32 @@ interface SightingQueryData {
   sighting: UfoSighting | null
 }
 
+export type SightingPreview = Pick<
+  UfoSighting,
+  'id' | 'datetime' | 'city' | 'state' | 'country' | 'shape' | 'comments'
+>
+
+/**
+ * The few fields the map's preview of a single sighting shows. Asked for
+ * only once a sighting is hovered, tapped or focused, never for the rest.
+ */
+export const SIGHTING_PREVIEW_QUERY: TypedDocumentNode<
+  { sighting: SightingPreview | null },
+  { id: string }
+> = gql`
+  query SightingPreview($id: ID!) {
+    sighting(id: $id) {
+      id
+      datetime
+      city
+      state
+      country
+      shape
+      comments
+    }
+  }
+`
+
 /** A single sighting by id, for the detail page. */
 export const SIGHTING_QUERY: TypedDocumentNode<
   SightingQueryData,

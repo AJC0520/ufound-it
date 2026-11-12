@@ -251,3 +251,124 @@ test('highlights a map group when its card is hovered or focused', async ({
   await card.focus()
   await expect(marker).toHaveClass(/cluster-marker--highlighted/)
 })
+
+// Leaves only the London sighting on the map, so its dot covers nothing
+// else and is a single sighting with a preview.
+async function showOnlyLondon(page: Page) {
+  await page.getByRole('button', { name: 'Map' }).click()
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Country All' }).click()
+  await page.getByRole('checkbox', { name: /United Kingdom \(\d+\)/ }).click()
+  await expect(page.getByText('1 sighting in this area')).toBeVisible()
+}
+
+// Counts the preview requests, so a test can tell that nothing was fetched
+// before the sighting was hovered. Added after mockGraphql, so it runs first.
+async function countPreviewRequests(page: Page) {
+  const count = { value: 0 }
+  await page.route('**/project2/graphql', (route) => {
+    const { operationName } = route.request().postDataJSON() as {
+      operationName: string
+    }
+    if (operationName === 'SightingPreview') count.value++
+    return route.fallback()
+  })
+  return count
+}
+
+test('previews a single sighting on hover, and the preview opens it', async ({
+  page,
+}) => {
+  const requests = await countPreviewRequests(page)
+  await showOnlyLondon(page)
+  expect(requests.value).toBe(0)
+
+  await page.locator('.cluster-marker').hover()
+  const preview = page.getByRole('link', { name: /London, United Kingdom/ })
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText('Jan 22, 2010 · disk')
+  await expect(preview).toContainText('Metallic disk reflecting the sunrise')
+  expect(requests.value).toBe(1)
+
+  // The pointer can move from the dot onto the card without it closing.
+  await preview.hover()
+  await preview.click()
+  await expect(page).toHaveURL(/sightings\/7/)
+})
+
+test('keeps the preview open when the pointer jumps from the dot onto it', async ({
+  page,
+}) => {
+  // Tall enough for the whole card to be on screen, or the move would
+  // leave the window, which rightly closes it.
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await showOnlyLondon(page)
+  await page.locator('.cluster-marker').hover()
+  const preview = page.locator('.sighting-preview')
+  await expect(preview).toBeVisible()
+
+  // One move, as a quick hand does, so the card is entered before the dot
+  // is left. Then longer than the close delay, which must not apply.
+  const box = (await preview.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.waitForTimeout(500)
+  await expect(preview).toBeVisible()
+})
+
+test('closes the preview when the pointer leaves', async ({ page }) => {
+  await showOnlyLondon(page)
+  await page.locator('.cluster-marker').hover()
+  const preview = page.locator('.sighting-preview')
+  await expect(preview).toBeVisible()
+
+  await page.mouse.move(0, 0)
+  await expect(preview).toHaveCount(0)
+})
+
+test('previews a single sighting when its card in the list is focused', async ({
+  page,
+}) => {
+  await showOnlyLondon(page)
+  await page.getByRole('button', { name: /1 sighting/ }).focus()
+
+  await expect(page.locator('.sighting-preview')).toContainText('London')
+  await expect(page.locator('.cluster-marker')).toHaveClass(
+    /cluster-marker--highlighted/,
+  )
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('the first tap previews, the card opens the sighting', async ({
+    page,
+  }) => {
+    await showOnlyLondon(page)
+    await page.locator('.cluster-marker').tap()
+
+    const preview = page.getByRole('link', { name: /London, United Kingdom/ })
+    await expect(preview).toBeVisible()
+    await expect(page).not.toHaveURL(/sightings\//)
+
+    // Longer than a mouse's close delay. The tap swaps the dot's icon, and
+    // the mouseout that follows used to close the card here.
+    await page.waitForTimeout(500)
+    await expect(preview).toBeVisible()
+
+    await preview.tap()
+    await expect(page).toHaveURL(/sightings\/7/)
+  })
+
+  test('tapping the map beside the preview closes it', async ({ page }) => {
+    await showOnlyLondon(page)
+    await page.locator('.cluster-marker').tap()
+    const preview = page.locator('.sighting-preview')
+    await expect(preview).toBeVisible()
+
+    // Beside the dot, on the same line, so on the map and on screen but
+    // not on the card, which opens above or below the dot.
+    const dot = (await page.locator('.cluster-marker').boundingBox())!
+    await page.touchscreen.tap(dot.x - 160, dot.y + dot.height / 2)
+    await expect(preview).toHaveCount(0)
+  })
+})

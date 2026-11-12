@@ -1,4 +1,6 @@
 .cluster-map {
+  /* The preview card of a sighting is placed in this box. */
+  position: relative;
   height: clamp(360px, 70vh, 680px);
   border: 1px solid var(--border);
   border-radius: 12px;

@@ -19,6 +19,7 @@ import { useMediaQuery } from '../hooks/use-media-query'
 import { createRetry } from '../utils/create-retry'
 import { formatClusterPlace } from '../utils/format-cluster-place'
 import MapLabel from './MapLabel'
+import SightingPreview from './SightingPreview'
 import 'leaflet/dist/leaflet.css'
 import './SightingClusterMap.css'
 
@@ -158,10 +159,9 @@ const HIGHLIGHT_SCALE = 1.15
 // The size grows with the logarithm of the count, since the largest groups
 // are thousands of times bigger than the smallest. The range is narrow, so
 // the biggest ones don't cover their neighbours.
-// A highlighted group also gets a tag with its place, so it is clear which
+// A highlighted group can also get a tag with its place, so it is clear which
 // card it belongs to. The card already says it to screen readers.
-function clusterIcon(count: number, tag?: string) {
-  const highlighted = tag !== undefined
+function clusterIcon(count: number, highlighted = false, tag?: string) {
   const size = Math.round(
     (24 + 4 * Math.log10(count)) * (highlighted ? HIGHLIGHT_SCALE : 1),
   )
@@ -174,11 +174,12 @@ function clusterIcon(count: number, tag?: string) {
     ]
       .filter(Boolean)
       .join(' '),
-    html: highlighted
-      ? `${label}<span class="cluster-marker__tag" aria-hidden="true">${escapeHtml(
-          `${tag} · ${formatCount(count)}`,
-        )}</span>`
-      : label,
+    html:
+      tag !== undefined
+        ? `${label}<span class="cluster-marker__tag" aria-hidden="true">${escapeHtml(
+            `${tag} · ${formatCount(count)}`,
+          )}</span>`
+        : label,
     iconSize: [size, size],
   })
 }
@@ -203,6 +204,11 @@ function areaAround({ latitude, longitude }: SightingCluster): MapBounds {
 
 // How many of the largest groups the list under the map has.
 const LARGEST_GROUPS = 8
+
+// The preview opens as soon as the pointer is on a sighting, and waits with
+// fetching on its own (see SightingPreview). It closes a little after the
+// pointer leaves, so there is time to move onto the card.
+const PREVIEW_CLOSE_MS = 250
 
 interface SightingClusterMapProps {
   /** The same search and filters as the list, so the two show the same. */
@@ -231,6 +237,14 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
   const [focusedClusterKey, setFocusedClusterKey] = useState<string | null>(
     null,
   )
+  // The single sighting whose preview is open, see SightingPreview.
+  const [preview, setPreview] = useState<SightingCluster | null>(null)
+  const previewTimer = useRef<number>(undefined)
+  // How the map was last pressed. A touch has no hover, so its first tap on
+  // a sighting opens the preview, and the card opens the sighting.
+  const lastPointer = useRef('mouse')
+  // Whether the pointer is on the preview card, see schedulePreview.
+  const onCard = useRef(false)
   const listHeading = useRef<HTMLHeadingElement>(null)
   // Leaflet animates zooming and panning on its own, so it is told.
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -282,6 +296,100 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
     }
   }
 
+  /**
+   * Opens the preview of a single sighting, or closes it with null. A delayed
+   * close is skipped while the pointer is on the card: moving quickly from
+   * the dot straight onto it, the card's pointerenter comes before the dot's
+   * mouseout, which would otherwise close the card under the pointer.
+   */
+  function schedulePreview(cluster: SightingCluster | null, delay = 0) {
+    window.clearTimeout(previewTimer.current)
+    if (delay === 0) {
+      if (!cluster) onCard.current = false
+      setPreview(cluster)
+    } else {
+      previewTimer.current = window.setTimeout(() => {
+        if (!cluster && onCard.current) return
+        setPreview(cluster)
+      }, delay)
+    }
+  }
+  const enterCard = () => {
+    onCard.current = true
+    window.clearTimeout(previewTimer.current)
+  }
+  // Leaving closes the card only for a mouse. A finger also "leaves" when
+  // it is lifted, and on a touch screen the card closes when the map is
+  // tapped instead.
+  const leaveCard = (pointerType: string) => {
+    onCard.current = false
+    if (pointerType === 'mouse') schedulePreview(null, PREVIEW_CLOSE_MS)
+  }
+
+  useEffect(() => () => window.clearTimeout(previewTimer.current), [])
+
+  // Pressing the map anywhere else closes the preview, as tapping beside
+  // it on a touch screen is the only way to.
+  useEffect(() => {
+    if (!map) return
+    const container = map.getContainer()
+    const remember = (event: PointerEvent) => {
+      lastPointer.current = event.pointerType
+    }
+    const close = () => {
+      window.clearTimeout(previewTimer.current)
+      onCard.current = false
+      setPreview(null)
+    }
+    // pointerover too, so a mouse is noticed as soon as it moves onto a dot,
+    // also after the screen was last touched.
+    for (const type of ['pointerdown', 'pointerover'] as const) {
+      container.addEventListener(type, remember, { capture: true })
+    }
+    map.on('click', close)
+    return () => {
+      for (const type of ['pointerdown', 'pointerover'] as const) {
+        container.removeEventListener(type, remember, { capture: true })
+      }
+      map.off('click', close)
+    }
+  }, [map])
+
+  // The preview is only shown while its sighting is still on the map, so a
+  // zoom or a new filter that removes it closes it too.
+  const previewed =
+    preview &&
+    clusters.find(
+      (cluster) =>
+        cluster.count === 1 && cluster.sightingId === preview.sightingId,
+    )
+
+  // A card that goes away under the pointer sends no pointerleave.
+  useEffect(() => {
+    if (!previewed) onCard.current = false
+  }, [previewed])
+
+  function pressMarker(cluster: SightingCluster) {
+    const previewing = previewed?.sightingId === cluster.sightingId
+    if (cluster.count === 1 && lastPointer.current !== 'mouse' && !previewing) {
+      schedulePreview(cluster)
+    } else {
+      activate(cluster)
+    }
+  }
+
+  // A single sighting in the list shows the same preview, so it works with
+  // the keyboard as well. Groups only get the highlight.
+  const previewHandlers = (cluster: SightingCluster) =>
+    cluster.count === 1
+      ? {
+          onPointerEnter: () => schedulePreview(cluster),
+          onPointerLeave: () => schedulePreview(null, PREVIEW_CLOSE_MS),
+          onFocus: () => schedulePreview(cluster),
+          onBlur: () => schedulePreview(null),
+        }
+      : {}
+
   const actionOf = (cluster: SightingCluster) =>
     cluster.count === 1
       ? 'Open sighting'
@@ -290,7 +398,10 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
         : 'Show list'
 
   const zoom = viewport?.zoom ?? START_VIEW.zoom
-  const highlightedKey = focusedClusterKey ?? hoveredClusterKey
+  const highlightedKey =
+    focusedClusterKey ??
+    hoveredClusterKey ??
+    (previewed ? clusterKey(previewed) : null)
   // The other groups fade only while the highlighted one is on the map.
   const highlighting = clusters.some(
     (cluster) => clusterKey(cluster) === highlightedKey,
@@ -360,15 +471,54 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
             <ClusterMarker
               key={clusterKey(cluster)}
               cluster={cluster}
+              highlighted={clusterKey(cluster) === highlightedKey}
+              // A single sighting has its preview, which names the place.
               tag={
-                clusterKey(cluster) === highlightedKey
+                clusterKey(cluster) === highlightedKey && cluster.count > 1
                   ? formatClusterPlace(cluster, zoom)
                   : undefined
               }
-              onActivate={() => activate(cluster)}
+              onActivate={() => pressMarker(cluster)}
+              // Only for a mouse. A tap also sends a hover first, which
+              // would open the preview, so the tap would then open the
+              // sighting. A tap opens the preview in pressMarker instead.
+              onPointerEnter={
+                cluster.count === 1
+                  ? () => {
+                      if (lastPointer.current === 'mouse') {
+                        schedulePreview(cluster)
+                      }
+                    }
+                  : undefined
+              }
+              // Also only for a mouse. A tap swaps in the highlighted icon,
+              // and the browser then sends a mouseout from the old one,
+              // which would close the card the tap just opened.
+              onPointerLeave={
+                cluster.count === 1
+                  ? () => {
+                      if (lastPointer.current === 'mouse') {
+                        schedulePreview(null, PREVIEW_CLOSE_MS)
+                      }
+                    }
+                  : undefined
+              }
             />
           ))}
         </MapContainer>
+        {map && previewed && (
+          <SightingPreview
+            // A new card for each sighting, so its wait before fetching
+            // starts again.
+            key={previewed.sightingId}
+            map={map}
+            cluster={previewed}
+            place={formatClusterPlace(previewed, Infinity)}
+            fromSearch={location.search}
+            onPointerEnter={enterCard}
+            onPointerLeave={leaveCard}
+          />
+        )}
       </div>
 
       {/* The circles are not tab stops, so this does the same for the
@@ -389,12 +539,22 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
                   type="button"
                   data-highlighted={clusterKey(cluster) === highlightedKey}
                   onClick={() => activate(cluster, true)}
-                  onPointerEnter={() =>
+                  onPointerEnter={() => {
                     setHoveredClusterKey(clusterKey(cluster))
-                  }
-                  onPointerLeave={() => setHoveredClusterKey(null)}
-                  onFocus={() => setFocusedClusterKey(clusterKey(cluster))}
-                  onBlur={() => setFocusedClusterKey(null)}
+                    previewHandlers(cluster).onPointerEnter?.()
+                  }}
+                  onPointerLeave={() => {
+                    setHoveredClusterKey(null)
+                    previewHandlers(cluster).onPointerLeave?.()
+                  }}
+                  onFocus={() => {
+                    setFocusedClusterKey(clusterKey(cluster))
+                    previewHandlers(cluster).onFocus?.()
+                  }}
+                  onBlur={() => {
+                    setFocusedClusterKey(null)
+                    previewHandlers(cluster).onBlur?.()
+                  }}
                 >
                   <span className="cluster-list__summary">
                     <span className="cluster-list__dot" aria-hidden="true" />
@@ -419,19 +579,25 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
 
 function ClusterMarker({
   cluster,
+  highlighted,
   tag,
   onActivate,
+  onPointerEnter,
+  onPointerLeave,
 }: {
   cluster: SightingCluster
+  highlighted: boolean
   /** The place shown above the group while its card is hovered or focused. */
   tag?: string
   onActivate: () => void
+  onPointerEnter?: () => void
+  onPointerLeave?: () => void
 }) {
   // A new icon makes Leaflet replace the marker's element, so it is only
   // made again when the count or highlight changes.
   const icon = useMemo(
-    () => clusterIcon(cluster.count, tag),
-    [cluster.count, tag],
+    () => clusterIcon(cluster.count, highlighted, tag),
+    [cluster.count, highlighted, tag],
   )
 
   return (
@@ -439,7 +605,11 @@ function ClusterMarker({
       position={[cluster.latitude, cluster.longitude]}
       icon={icon}
       keyboard={false}
-      eventHandlers={{ click: onActivate }}
+      eventHandlers={{
+        click: onActivate,
+        ...(onPointerEnter && { mouseover: onPointerEnter }),
+        ...(onPointerLeave && { mouseout: onPointerLeave }),
+      }}
     />
   )
 }
