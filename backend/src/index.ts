@@ -1,6 +1,7 @@
 import { ApolloServer } from '@apollo/server'
 import { startStandaloneServer } from '@apollo/server/standalone'
 import { authenticateUser } from './db/users.ts'
+import { clientIp } from './rate-limit.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // 3001 is the backend port agreed for the course VM. PORT allows
@@ -12,7 +13,10 @@ const server = new ApolloServer({ typeDefs, resolvers })
 const { url } = await startStandaloneServer(server, {
   listen: { port },
   context: async ({ req }) => {
-    return { user: await authenticateUser(req.headers.authorization) }
+    return {
+      user: await authenticateUser(req.headers.authorization),
+      clientIp: clientIp(req),
+    }
   },
 })
 

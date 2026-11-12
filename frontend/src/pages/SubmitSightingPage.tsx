@@ -235,6 +235,11 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
             again.
           </p>
         )}
+        {form.rateLimited && (
+          <p className="submit-sighting__summary" role="alert">
+            Your sighting could not be saved. {form.rateLimited}
+          </p>
+        )}
         {/* aria-disabled rather than disabled, so keyboard focus stays on
             the button while saving. handleSubmit ignores it meanwhile. */}
         <button

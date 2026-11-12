@@ -641,6 +641,29 @@ describe('SubmitSightingPage', () => {
     ).toBeEnabled()
   })
 
+  it('says how long to wait when the network has sent too many sightings', async () => {
+    renderPage([
+      {
+        request: { query: CREATE_SIGHTING_MUTATION, variables: { input } },
+        result: {
+          errors: [
+            new GraphQLError(
+              'Too many requests from your network. Try again in 12 minutes.',
+              { extensions: { code: 'RATE_LIMITED', retryAfterSeconds: 700 } },
+            ),
+          ],
+        },
+      },
+    ])
+
+    fillForm()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your sighting could not be saved. Too many requests from your network. Try again in 12 minutes.',
+    )
+    expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument()
+  })
+
   describe('wanted behavior', () => {
     it('sends nothing when required fields are missing, and links each error to its field', async () => {
       const operations = renderWithFakeDatabase()
