@@ -1,3 +1,4 @@
+import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
 import { Link, useLocation } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -6,7 +7,7 @@ import BackLink from '../components/BackLink'
 import DeleteSightingButton from '../components/DeleteSightingButton'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
-import { PROFILE_QUERY } from '../graphql/queries'
+import { PROFILE_PAGE_SIZE, PROFILE_QUERY } from '../graphql/queries'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { createRetry } from '../utils/create-retry'
 import { formatLocation } from '../utils/format-sighting'
@@ -26,11 +27,30 @@ function ProfilePage() {
     if (arrivedAfterDelete) headingRef.current?.focus()
   }, [arrivedAfterDelete])
   const hasKey = Boolean(localStorageAuthStorage.getKey())
-  const { data, loading, error, refetch } = useQuery(PROFILE_QUERY, {
-    skip: !hasKey,
-    fetchPolicy: 'network-only',
-  })
-  const sightings = hasKey ? (data?.me?.sightings ?? []) : []
+  const { data, loading, error, refetch, fetchMore, networkStatus } = useQuery(
+    PROFILE_QUERY,
+    {
+      variables: { first: PROFILE_PAGE_SIZE },
+      skip: !hasKey,
+      fetchPolicy: 'network-only',
+    },
+  )
+  const page = hasKey ? data?.me?.sightings : undefined
+  const sightings = page?.edges.map((edge) => edge.node) ?? []
+
+  // `loading` is also true while "load more" runs. Telling the two apart
+  // keeps the list from dimming when only a page is being added.
+  const loadingMore = networkStatus === NetworkStatus.fetchMore
+
+  // Remembers which page failed to load, so the message goes away once a
+  // retry moves the end cursor on.
+  const [failedCursor, setFailedCursor] = useState<string | null>(null)
+  const loadMore = () => {
+    const after = page?.pageInfo.endCursor
+    if (!after || loading) return
+    setFailedCursor(null)
+    fetchMore({ variables: { after } }).catch(() => setFailedCursor(after))
+  }
 
   return (
     <section className="profile-page" aria-labelledby="profile-heading">
@@ -47,14 +67,16 @@ function ProfilePage() {
         heading="Your sightings"
         headingLevel={2}
         sightings={sightings}
-        totalCount={sightings.length}
-        loading={loading}
+        totalCount={page?.totalCount ?? 0}
+        loading={loading && !loadingMore}
         error={Boolean(error)}
         onRetry={createRetry(refetch)}
-        hasNextPage={false}
-        loadingMore={false}
-        loadMoreFailed={false}
-        onLoadMore={() => {}}
+        hasNextPage={page?.pageInfo.hasNextPage ?? false}
+        loadingMore={loadingMore}
+        loadMoreFailed={
+          failedCursor !== null && failedCursor === page?.pageInfo.endCursor
+        }
+        onLoadMore={loadMore}
         renderActions={(sighting) =>
           sighting.ownedByMe ? (
             <>
