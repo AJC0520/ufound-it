@@ -67,6 +67,12 @@ interface UnfavoriteButtonProps extends FavoriteButtonProps {
    * can be moved somewhere that stays.
    */
   onRemove?: () => void
+  /**
+   * Called if the server did not remove it. The sighting is back in the list
+   * by then, and this button was unmounted while it was gone, so the page
+   * has to show the message.
+   */
+  onError?: () => void
 }
 
 /**
@@ -77,8 +83,9 @@ export function UnfavoriteButton({
   sighting,
   describedBy,
   onRemove,
+  onError,
 }: UnfavoriteButtonProps) {
-  const { setFavorited } = useFavorite(sighting.id)
+  const { setFavorited } = useFavorite(sighting.id, onError)
 
   return (
     <button

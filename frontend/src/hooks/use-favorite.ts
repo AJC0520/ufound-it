@@ -19,7 +19,14 @@ import { useCreateAnonymousUser } from './use-auth'
  * A browser that has no key yet gets a user first, which is the user's first
  * favorite. That one waits for the new user, and the next ones do not.
  */
-export function useFavorite(sightingId: string) {
+export function useFavorite(
+  sightingId: string,
+  /**
+   * Called when a request fails. For a button that leaves the page with the
+   * sighting, which is gone when `failed` is set, so it cannot show it.
+   */
+  onError?: () => void,
+) {
   const [favorite] = useMutation(FAVORITE_SIGHTING_MUTATION)
   const [unfavorite] = useMutation(UNFAVORITE_SIGHTING_MUTATION)
   const { ensureUser } = useCreateAnonymousUser()
@@ -54,6 +61,7 @@ export function useFavorite(sightingId: string) {
       }
     } catch {
       setFailed(true)
+      onError?.()
     } finally {
       busy.current = false
     }

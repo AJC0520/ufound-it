@@ -10,11 +10,14 @@ export interface User {
 }
 
 /**
- * Hash a key using PBKDF2 with SHA-256.
- * Used to store only the hash in the database, never the raw key.
+ * Hash a key with SHA-256, so the database stores only the hash.
+ * The key is 32 random bytes, which cannot be guessed, so a slow password
+ * hash like PBKDF2 adds nothing. It only blocked Node for about 66 ms on
+ * every request with a key. SHA-256 takes microseconds, and the same key
+ * always gives the same hash, so the lookup can use an index.
  */
 export function hashKey(key: string): string {
-  return crypto.pbkdf2Sync(key, 'salt', 100000, 64, 'sha256').toString('hex')
+  return crypto.createHash('sha256').update(key).digest('hex')
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   hasLocationError,
   initialValues,
   placeFields,
+  rateLimitMessage,
   serverFieldErrors,
   validate,
   type FormErrors,
@@ -56,6 +57,7 @@ export function useSightingForm(sighting?: UfoSighting) {
   const [errors, setErrors] = useState<FormErrors>({})
   const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
+  const [rateLimited, setRateLimited] = useState<string | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>(
     sighting ? 'manual' : 'map',
   )
@@ -152,6 +154,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     event.preventDefault()
     if (loading || updating || submitting.current) return
     setSaveFailed(false)
+    setRateLimited(null)
     const nextErrors = validate(values)
     setErrors(nextErrors)
     // The form shows country names, but the database stores codes.
@@ -213,10 +216,13 @@ export function useSightingForm(sighting?: UfoSighting) {
       setSubmittedId(savedId)
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
+      const limitMessage = rateLimitMessage(error)
       if (fieldErrors) {
         if (hasLocationError(fieldErrors)) setLocationMode('manual')
         focusFirstError.current = true
         setErrors(fieldErrors)
+      } else if (limitMessage) {
+        setRateLimited(limitMessage)
       } else {
         setSaveFailed(true)
       }
@@ -240,6 +246,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     errors,
     submittedId,
     saveFailed,
+    rateLimited,
     saving: loading || updating || creatingUser,
     locationMode,
     setLocationMode,

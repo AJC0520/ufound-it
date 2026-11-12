@@ -1,25 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { answerOnce, mockGraphql } from './mock-graphql'
-
-async function submitReport(page: Page, city: string, datetime: string) {
-  await page.goto('./#/submit')
-  await expect(page.getByLabel('Shape')).toBeEnabled()
-  await page.getByLabel('Date and time').fill(datetime)
-  await page.getByLabel('Shape').selectOption('light')
-  await page.getByLabel(/^Duration/).fill('2')
-  const manualMode = page.getByRole('button', { name: 'Type it in' })
-  if (await manualMode.isVisible()) await manualMode.click()
-  await page.getByLabel(/^City/).fill(city)
-  await page.getByLabel(/^Country/).fill('Norway')
-  await page.getByLabel('Latitude').fill('63.43')
-  await page.getByLabel('Longitude').fill('10.39')
-  await page.getByLabel('Description').fill(`Profile report from ${city}.`)
-  await page.getByRole('button', { name: 'Submit sighting' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
-}
+import { submitReport } from './submit-report'
 
 for (const viewport of [
   { label: 'desktop', width: 1280, height: 800 },
@@ -118,6 +100,46 @@ for (const viewport of [
     ).toBeNull()
   })
 }
+
+test('a profile with more reports than fit on one page loads the rest with the keyboard', async ({
+  page,
+}) => {
+  await mockGraphql(page)
+  const afters: unknown[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/project2/graphql')) return
+    const body = request.postDataJSON()
+    if (body?.operationName === 'Profile') afters.push(body.variables.after)
+  })
+  // The mock pages two at a time, so three reports need a second page.
+  await submitReport(page, 'Trondheim', '2024-03-10T21:15')
+  for (const city of ['Oslo', 'Bergen']) {
+    await page.getByRole('button', { name: 'Submit another' }).click()
+    await submitReport(page, city, '2024-03-10T21:15')
+  }
+
+  await page.goto('./#/profile')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 3 })).toHaveText([
+    'Bergen, Norway',
+    'Oslo, Norway',
+  ])
+  await expect(main.getByText('Showing 2 of 3 results')).toBeVisible()
+
+  await main.getByRole('button', { name: 'Load more' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(main.getByRole('heading', { level: 3 })).toHaveText([
+    'Bergen, Norway',
+    'Oslo, Norway',
+    'Trondheim, Norway',
+  ])
+  await expect(main.getByText('3 results', { exact: true })).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  // The first page asks without a cursor, the second after its last report.
+  expect(afters).toHaveLength(2)
+  expect(afters[0] ?? null).toBeNull()
+  expect(afters[1]).toBeTruthy()
+})
 
 test('a new browser can reach reporting from the empty profile using the keyboard', async ({
   page,

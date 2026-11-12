@@ -34,17 +34,25 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
-  can show each message next to its field.
+  can show each message next to its field. It is rate limited, see below.
+- `createAnonymousUser` creates a user and returns a key the client sends as
+  `Authorization: Bearer <key>`. It is rate limited too.
+- `me` returns the user whose key is in the `Authorization` header, or null.
+  `me.sightings(first, after)` returns a page of that user's sightings, most
+  recently submitted first, with `totalCount` and `pageInfo`. `first` is 20 by
+  default and at most 100. It pages like `sightings` below, so the profile
+  only loads what it shows however many reports a user has.
 - `favoriteSighting(id)` and `unfavoriteSighting(id)` save and remove a
   favorite of the current user, who is recognised by the key in the
   `Authorization` header. Doing either twice is not an error. Without a key
   they fail with `UNAUTHENTICATED`, and an id that does not exist fails with
   `NOT_FOUND`. Both return the sighting. Favorites are kept in the `FAVORITES`
   table, one row for each user and sighting.
-- `me.favorites` lists the sightings the user has saved, the most recently
-  saved first. `Sighting.favoritedByMe` says if the current user has saved one,
-  and is `false` without a key. A response asks the database once for all of
-  its sightings, not once for each.
+- `me.favorites(first, after)` returns a page of the sightings the user has
+  saved, the most recently saved first, with `totalCount` and `pageInfo`, like
+  `me.sightings`. `Sighting.favoritedByMe` says if the current user has saved
+  one, and is `false` without a key. A response asks the database once for all
+  of its sightings, not once for each.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
 - `onThisDay(month, day)` returns how many sightings there have been on a date
@@ -54,6 +62,51 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   dropped when a sighting is added.
 - `health` returns "ok" when the server is up. It does not touch the
   database, and the deploy check calls it first.
+
+## Rate limits on submissions
+
+Anyone can submit sightings, so the server limits how often one IP address
+can do it, to make automated spam harder:
+
+| Mutation              | Limit per IP address |
+| --------------------- | -------------------- |
+| `createSighting`      | 30 an hour           |
+| `createAnonymousUser` | 30 an hour           |
+
+30 is chosen to balance stopping abuse with room for demos and grading. A
+normal visitor creates one user and a few sightings, far below the limit. But
+local testing, grading scripts and demos from a shared campus network can send
+many submissions from one address, and a lower limit could lock them out by
+accident. 30 an hour still stops a script from flooding the database.
+
+A limit per user would not be enough, since a new user is one
+`createAnonymousUser` call away. That is why creating users is limited too.
+Submissions that fail validation do not count. Over the limit, the mutation
+fails with code `RATE_LIMITED`, a message that says how many minutes to wait,
+and `retryAfterSeconds` in the error extensions. The HTTP status stays 200,
+like for other GraphQL errors, so the client gets the message.
+
+**How the client IP is found.** On the VM, Apache passes the request on to the
+backend, so every connection comes from localhost. Apache adds the real client
+address to the end of the `X-Forwarded-For` header. The server uses that last
+entry only, since a client can put any address in the header before it reaches
+Apache. A request that does not come from localhost has not passed through
+Apache, so the server uses its connection address and ignores the header. This
+is in `backend/src/rate-limit.ts`.
+
+**Limits of the rate limiter:**
+
+- The counts are kept in memory, so they reset when the backend restarts, for
+  example on every deploy. They would not be shared between several backend
+  processes, but the VM runs one.
+- Everyone behind the same address shares a limit, like people on one school
+  or office network.
+- Someone with many addresses can still send more, for example with a range of
+  IPv6 addresses, since each address is counted on its own.
+- Each address gets a fixed hour from its first request, so up to twice the
+  limit can get through around the end of one hour and the start of the next.
+- In development, the Vite proxy does not set `X-Forwarded-For`, so every
+  request counts as `127.0.0.1`.
 
 ## Uncertain locations
 
@@ -89,6 +142,15 @@ It fits a "load more" button, so the client only downloads what it shows, and
 Apollo Client merges the pages into one list. The trade-offs are that users
 cannot jump to a specific page, and that a cursor only works with the sort it
 came from (the server rejects others with `BAD_USER_INPUT`).
+
+`me.sightings` uses the same cursors as the `POSTED_DESC` sort, limited to the
+user's own rows. Its `totalCount` is exact, since the index MySQL keeps for the
+`CREATED_BY_USER_ID` foreign key finds a user's rows without reading the rest.
+
+`me.favorites` pages the same way, but its cursor is the time the favorite was
+saved and the sighting's id, since that is the order of the list. Its
+`totalCount` is exact too, because the primary key of `FAVORITES` starts with
+the user.
 
 ## Counting stops at 10,000
 

@@ -141,6 +141,19 @@ export function serverFieldErrors(error: unknown): FormErrors | null {
   return errors
 }
 
+/**
+ * The server's message when this network has sent too many sightings or
+ * created too many users, which says how long to wait. Returns null for
+ * any other kind of error.
+ */
+export function rateLimitMessage(error: unknown): string | null {
+  if (!CombinedGraphQLErrors.is(error)) return null
+  const limited = error.errors.find(
+    (graphQLError) => graphQLError.extensions?.code === 'RATE_LIMITED',
+  )
+  return limited?.message ?? null
+}
+
 /** Errors on these fields are only visible in the "Type it in" view. */
 export function hasLocationError(errors: FormErrors): boolean {
   return Boolean(

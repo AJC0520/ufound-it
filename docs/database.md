@@ -46,7 +46,7 @@ erDiagram
         int USER_ID PK
         varchar USERNAME UK
         varchar EMAIL UK
-        varchar PASSWORD_HASH
+        varchar PASSWORD_HASH UK "SHA-256 of the key"
         timestamp CREATED_AT
     }
     FAVORITES["FAVORITES (planned)"] {
@@ -73,6 +73,13 @@ erDiagram
 - **`USERS` and `FAVORITES` are not used yet.** They are a start on the
   [planned user profiles](../README.md#planned-user-profiles). `USERS` was
   made for logins, so it will change to fit anonymous users with a secret key.
+- **`PASSWORD_HASH` holds the SHA-256 hash of the user's key**, never the key
+  itself. The key is 32 random bytes, so it cannot be guessed and a slow
+  password hash is not needed. Every request with a key looks the user up by
+  this hash through its unique index, which takes well under 1 ms. Keys made
+  before migration 007 were hashed with PBKDF2 and no longer match; the app
+  then creates a new user on the next submission, and the old user loses
+  edit rights to its earlier sightings.
 
 ## Setup (once, on the VM)
 
@@ -195,6 +202,7 @@ sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext
 sudo mysql project_2_db < backend/db-design/migrations/003-add-date-posted-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/004-add-position-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertain.sql
+sudo mysql project_2_db < backend/db-design/migrations/007-add-key-hash-index.sql
 ```
 
 `create-tables.sql` already includes the schema migrations, and a new import

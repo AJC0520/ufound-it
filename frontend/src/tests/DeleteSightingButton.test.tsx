@@ -13,7 +13,7 @@ import {
   SIGHTINGS_QUERY,
   SIGHTING_QUERY,
 } from '../graphql/queries'
-import { mockSightings } from './mock-sightings'
+import { mockSightings, userSightingPage } from './mock-sightings'
 
 const sighting = {
   ...mockSightings[3],
@@ -37,8 +37,7 @@ function cachedReports() {
     username: 'anonymous_deleter',
     email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
-    sightings: [sighting, other],
-    favorites: [],
+    sightings: userSightingPage([sighting, other]),
   }
   const connection = {
     __typename: 'SightingConnection',
@@ -65,6 +64,12 @@ function cachedReports() {
   })
   cache.writeQuery({ query: SIGHTINGS_QUERY, data: { sightings: connection } })
   return cache
+}
+
+function profileIds(cache: ReturnType<typeof createCache>) {
+  return cache
+    .readQuery({ query: PROFILE_QUERY })
+    ?.me?.sightings.edges.map((edge) => edge.node.id)
 }
 
 function renderDelete(
@@ -107,9 +112,7 @@ describe('DeleteSightingButton', () => {
     )
     expect(result).not.toHaveBeenCalled()
     expect(onDeleted).not.toHaveBeenCalled()
-    expect(
-      cache.readQuery({ query: PROFILE_QUERY })?.me?.sightings,
-    ).toHaveLength(2)
+    expect(profileIds(cache)).toEqual([sighting.id, other.id])
   })
 
   it('removes only the deleted entity from profile/detail caches and invalidates search results', async () => {
@@ -120,11 +123,10 @@ describe('DeleteSightingButton', () => {
       }),
     )
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
+    expect(profileIds(cache)).toEqual([other.id])
     expect(
-      cache
-        .readQuery({ query: PROFILE_QUERY })
-        ?.me?.sightings.map((report) => report.id),
-    ).toEqual([other.id])
+      cache.readQuery({ query: PROFILE_QUERY })?.me?.sightings.totalCount,
+    ).toBe(1)
     expect(
       cache.readQuery({
         query: SIGHTING_QUERY,
@@ -171,9 +173,7 @@ describe('DeleteSightingButton', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not delete your sighting.',
     )
-    expect(
-      cache.readQuery({ query: PROFILE_QUERY })?.me?.sightings,
-    ).toHaveLength(2)
+    expect(profileIds(cache)).toEqual([sighting.id, other.id])
     expect(onDeleted).not.toHaveBeenCalled()
     fireEvent.click(button)
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))

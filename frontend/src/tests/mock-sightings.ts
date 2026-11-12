@@ -220,3 +220,28 @@ export const mockSightings: UfoSighting[] = [
     favoritedByMe: false,
   },
 ]
+
+/**
+ * A page of the profile's sightings as the API returns it, with the
+ * typenames Apollo needs to cache it. The cursor is the sighting's id,
+ * which is enough for tests that never decode it.
+ */
+export function userSightingPage<Node extends { id: string }>(
+  nodes: Node[],
+  { hasNextPage = false, totalCount = nodes.length } = {},
+) {
+  return {
+    __typename: 'UserSightingConnection',
+    edges: nodes.map((node) => ({
+      __typename: 'SightingEdge',
+      cursor: node.id,
+      node: { __typename: 'Sighting', ...node },
+    })),
+    pageInfo: {
+      __typename: 'PageInfo',
+      hasNextPage,
+      endCursor: nodes.at(-1)?.id ?? null,
+    },
+    totalCount,
+  }
+}

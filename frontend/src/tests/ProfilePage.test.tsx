@@ -14,9 +14,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DELETE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { UNFAVORITE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { PROFILE_QUERY } from '../graphql/queries'
+import { createCache } from '../graphql/client'
+import {
+  FAVORITES_QUERY,
+  PROFILE_PAGE_SIZE,
+  PROFILE_QUERY,
+} from '../graphql/queries'
 import ProfilePage from '../pages/ProfilePage'
-import { mockSightings } from './mock-sightings'
+import { mockSightings, userSightingPage } from './mock-sightings'
 
 const sightings = [mockSightings[3], mockSightings[2]].map((sighting) => ({
   ...sighting,
@@ -30,14 +35,44 @@ const me = {
   username: 'anonymous_profile',
   email: null,
   createdAt: '2026-01-01T00:00:00.000Z',
-  sightings,
-  favorites: [],
+  sightings: userSightingPage(sightings),
 }
-const loaded = { request: { query: PROFILE_QUERY }, result: { data: { me } } }
+const firstPage = {
+  query: PROFILE_QUERY,
+  variables: { first: PROFILE_PAGE_SIZE },
+}
+const loaded = { request: firstPage, result: { data: { me } } }
 
+const firstFavorites = {
+  query: FAVORITES_QUERY,
+  variables: { first: PROFILE_PAGE_SIZE },
+}
+const favoritesResult = (
+  nodes: Parameters<typeof userSightingPage>[0],
+  options?: Parameters<typeof userSightingPage>[1],
+) => ({
+  data: {
+    me: {
+      __typename: 'User',
+      id: me.id,
+      favorites: userSightingPage(nodes, options),
+    },
+  },
+})
+
+// A test that is not about favorites has none. A test that is supplies its
+// own, which are used first.
 function renderProfile(mocks: MockedProviderProps['mocks']) {
+  const noFavorites = {
+    request: firstFavorites,
+    result: favoritesResult([]),
+    maxUsageCount: Infinity,
+  }
   return render(
-    <MockedProvider mocks={mocks}>
+    <MockedProvider
+      mocks={[...(mocks ?? []), noFavorites]}
+      cache={createCache()}
+    >
       <MemoryRouter>
         <ProfilePage />
       </MemoryRouter>
@@ -120,7 +155,10 @@ describe('ProfilePage', () => {
           data: {
             me: {
               ...me,
-              sightings: [{ ...sightings[0], ownedByMe: false }, sightings[1]],
+              sightings: userSightingPage([
+                { ...sightings[0], ownedByMe: false },
+                sightings[1],
+              ]),
             },
           },
         },
@@ -140,7 +178,7 @@ describe('ProfilePage', () => {
   it('shows the empty state without sending a query or creating a user when no key exists', () => {
     localStorageAuthStorage.clear()
     const result = vi.fn(() => ({ data: { me } }))
-    renderProfile([{ request: { query: PROFILE_QUERY }, result }])
+    renderProfile([{ request: firstPage, result }])
     expect(
       screen.getByText(/You haven't submitted any sightings/),
     ).toBeInTheDocument()
@@ -153,7 +191,10 @@ describe('ProfilePage', () => {
 
   it('offers reporting when the current user has no sightings', async () => {
     renderProfile([
-      { ...loaded, result: { data: { me: { ...me, sightings: [] } } } },
+      {
+        ...loaded,
+        result: { data: { me: { ...me, sightings: userSightingPage([]) } } },
+      },
     ])
     expect(
       await screen.findByRole('link', { name: 'Report a sighting' }),
@@ -171,7 +212,8 @@ describe('ProfilePage', () => {
 
   it('announces loading before the sightings arrive', async () => {
     const { container } = renderProfile([{ ...loaded, delay: 50 }])
-    expect(screen.getByText('Loading sightings…')).toBeInTheDocument()
+    // Each list loads on its own.
+    expect(screen.getAllByText('Loading sightings…')).toHaveLength(2)
     expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
       'Loading…',
     )
@@ -179,11 +221,113 @@ describe('ProfilePage', () => {
     await screen.findByRole('link', { name: 'Trondheim, Norway' })
   })
 
+  describe('with more reports than fit on one page', () => {
+    // A full page and 5 more, newest first. The ids count down to 101, so
+    // the oldest report is always "City 101".
+    const total = PROFILE_PAGE_SIZE + 5
+    const reports = Array.from({ length: total }, (_, index) => ({
+      ...sightings[0],
+      id: String(100 + total - index),
+      city: `City ${100 + total - index}`,
+    }))
+    const newest = `City ${100 + total}, Norway`
+    const pageOne = {
+      request: firstPage,
+      result: {
+        data: {
+          me: {
+            ...me,
+            sightings: userSightingPage(reports.slice(0, PROFILE_PAGE_SIZE), {
+              hasNextPage: true,
+              totalCount: total,
+            }),
+          },
+        },
+      },
+    }
+    const pageTwoRequest = {
+      query: PROFILE_QUERY,
+      variables: {
+        first: PROFILE_PAGE_SIZE,
+        after: reports[PROFILE_PAGE_SIZE - 1].id,
+      },
+    }
+    const pageTwo = {
+      request: pageTwoRequest,
+      result: {
+        data: {
+          me: {
+            ...me,
+            sightings: userSightingPage(reports.slice(PROFILE_PAGE_SIZE), {
+              totalCount: total,
+            }),
+          },
+        },
+      },
+    }
+    const shownIds = () =>
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) =>
+          within(heading).getByRole('link').getAttribute('href'),
+        )
+
+    it('shows the first page and loads the rest without repeating or skipping any', async () => {
+      renderProfile([pageOne, pageTwo])
+      await screen.findByRole('link', { name: newest })
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(
+        PROFILE_PAGE_SIZE,
+      )
+      expect(
+        screen.getByText(`Showing ${PROFILE_PAGE_SIZE} of ${total} results`),
+      ).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+      expect(shownIds()).toEqual(
+        reports.map((report) => `/sightings/${report.id}`),
+      )
+      expect(screen.getByText(`${total} results`)).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Load more' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('keeps the loaded reports and offers a retry when loading more fails', async () => {
+      renderProfile([
+        pageOne,
+        { request: pageTwoRequest, error: new Error('Offline') },
+        pageTwo,
+      ])
+      await screen.findByRole('link', { name: newest })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not load more sightings.',
+      )
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(
+        PROFILE_PAGE_SIZE,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+      expect(shownIds()).toHaveLength(total)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('shows that the next page is loading', async () => {
+      renderProfile([pageOne, { ...pageTwo, delay: 50 }])
+      await screen.findByRole('link', { name: newest })
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      expect(
+        await screen.findByRole('button', { name: 'Loading…' }),
+      ).toHaveAttribute('aria-disabled', 'true')
+      await screen.findByRole('link', { name: 'City 101, Norway' })
+    })
+  })
+
   it('announces errors and recovers when the user retries', async () => {
-    renderProfile([
-      { request: { query: PROFILE_QUERY }, error: new Error('Offline') },
-      loaded,
-    ])
+    renderProfile([{ request: firstPage, error: new Error('Offline') }, loaded])
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load sightings.',
     )
@@ -194,6 +338,11 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  const section = () => screen.getByRole('region', { name: 'Favorites' })
+  // The list is on the page from the start, so tests wait for what is in it.
+  const loadedFavorites = () =>
+    within(section()).findAllByRole('button', { name: 'Unfavorite' })
+
   describe('favorites', () => {
     // Saved most recently first, as the server sends them.
     const favorites = [mockSightings[5], mockSightings[6]].map((sighting) => ({
@@ -202,17 +351,14 @@ describe('ProfilePage', () => {
       favoritedByMe: true,
     }))
     const withFavorites = {
-      ...loaded,
-      result: { data: { me: { ...me, favorites } } },
+      request: firstFavorites,
+      result: favoritesResult(favorites),
     }
-    const section = () => screen.getByRole('region', { name: 'Favorites' })
 
     it('lists the favorites under their own heading, with Unfavorite on each', async () => {
-      renderProfile([withFavorites])
+      renderProfile([loaded, withFavorites])
 
-      expect(
-        await screen.findByRole('heading', { level: 2, name: 'Favorites' }),
-      ).toBeInTheDocument()
+      await loadedFavorites()
       const links = within(section())
         .getAllByRole('heading', { level: 3 })
         .map((heading) => within(heading).getByRole('link'))
@@ -246,6 +392,7 @@ describe('ProfilePage', () => {
 
     it('removes a favorite at once and moves focus to the heading', async () => {
       renderProfile([
+        loaded,
         withFavorites,
         {
           request: {
@@ -264,10 +411,7 @@ describe('ProfilePage', () => {
           },
         },
       ])
-      await screen.findByRole('heading', { level: 2, name: 'Favorites' })
-      const [first] = within(section()).getAllByRole('button', {
-        name: 'Unfavorite',
-      })
+      const [first] = await loadedFavorites()
 
       fireEvent.click(first)
 
@@ -288,6 +432,187 @@ describe('ProfilePage', () => {
       expect(
         screen.getByRole('heading', { level: 2, name: 'Favorites' }),
       ).toHaveFocus()
+    })
+
+    it('says so when a favorite could not be removed, as it returns to the list', async () => {
+      renderProfile([
+        loaded,
+        withFavorites,
+        {
+          request: {
+            query: UNFAVORITE_SIGHTING_MUTATION,
+            variables: { id: '6' },
+          },
+          error: new Error('Network down'),
+        },
+      ])
+      const [first] = await loadedFavorites()
+
+      fireEvent.click(first)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /Could not remove the favorite in .*It is back in the list/,
+      )
+      // Apollo put the old state back.
+      expect(
+        within(section()).getAllByRole('heading', { level: 3 }),
+      ).toHaveLength(2)
+    })
+  })
+
+  describe('favorites with more than fit on one page', () => {
+    // A full page and 5 more, the most recently saved first.
+    const total = PROFILE_PAGE_SIZE + 5
+    const saved = Array.from({ length: total }, (_, index) => ({
+      ...mockSightings[5],
+      __typename: 'Sighting',
+      favoritedByMe: true,
+      id: String(200 + total - index),
+      city: `Saved ${200 + total - index}`,
+    }))
+    const pageOne = {
+      request: firstFavorites,
+      result: favoritesResult(saved.slice(0, PROFILE_PAGE_SIZE), {
+        hasNextPage: true,
+        totalCount: total,
+      }),
+    }
+    const pageTwoRequest = {
+      query: FAVORITES_QUERY,
+      variables: {
+        first: PROFILE_PAGE_SIZE,
+        after: saved[PROFILE_PAGE_SIZE - 1].id,
+      },
+    }
+    const pageTwo = {
+      request: pageTwoRequest,
+      result: favoritesResult(saved.slice(PROFILE_PAGE_SIZE), {
+        totalCount: total,
+      }),
+    }
+    const shownIds = () =>
+      within(section())
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) =>
+          within(heading).getByRole('link').getAttribute('href'),
+        )
+
+    it('loads the rest without repeating or skipping any', async () => {
+      renderProfile([loaded, pageOne, pageTwo])
+      await loadedFavorites()
+      expect(shownIds()).toHaveLength(PROFILE_PAGE_SIZE)
+      expect(
+        within(section()).getByText(
+          `Showing ${PROFILE_PAGE_SIZE} of ${total} results`,
+        ),
+      ).toBeInTheDocument()
+
+      fireEvent.click(
+        within(section()).getByRole('button', { name: 'Load more' }),
+      )
+      await waitFor(() => expect(shownIds()).toHaveLength(total))
+      expect(shownIds()).toEqual(saved.map((item) => `/sightings/${item.id}`))
+      expect(
+        within(section()).queryByRole('button', { name: 'Load more' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('keeps the loaded favorites and offers a retry when loading more fails', async () => {
+      renderProfile([
+        loaded,
+        pageOne,
+        { request: pageTwoRequest, error: new Error('Offline') },
+        pageTwo,
+      ])
+      await loadedFavorites()
+
+      fireEvent.click(
+        within(section()).getByRole('button', { name: 'Load more' }),
+      )
+      expect(await within(section()).findByRole('alert')).toHaveTextContent(
+        'Could not load more sightings.',
+      )
+      expect(shownIds()).toHaveLength(PROFILE_PAGE_SIZE)
+
+      fireEvent.click(
+        within(section()).getByRole('button', { name: 'Try again' }),
+      )
+      await waitFor(() => expect(shownIds()).toHaveLength(total))
+    })
+
+    it('counts down when a favorite is removed, and still loads the next page', async () => {
+      renderProfile([
+        loaded,
+        pageOne,
+        {
+          request: {
+            query: UNFAVORITE_SIGHTING_MUTATION,
+            variables: { id: saved[PROFILE_PAGE_SIZE - 1].id },
+          },
+          result: {
+            data: {
+              unfavoriteSighting: {
+                __typename: 'Sighting',
+                id: saved[PROFILE_PAGE_SIZE - 1].id,
+                favoritedByMe: false,
+              },
+            },
+          },
+        },
+        pageTwo,
+      ])
+      const buttons = await loadedFavorites()
+
+      // The last one of the page, which is where the next page starts.
+      fireEvent.click(buttons[PROFILE_PAGE_SIZE - 1])
+      await waitFor(() =>
+        expect(shownIds()).toHaveLength(PROFILE_PAGE_SIZE - 1),
+      )
+      expect(
+        within(section()).getByText(
+          `Showing ${PROFILE_PAGE_SIZE - 1} of ${total - 1} results`,
+        ),
+      ).toBeInTheDocument()
+
+      fireEvent.click(
+        within(section()).getByRole('button', { name: 'Load more' }),
+      )
+      await waitFor(() => expect(shownIds()).toHaveLength(total - 1))
+    })
+  })
+
+  describe('map credit', () => {
+    const credit = { name: 'OpenStreetMap contributors' }
+
+    it('is shown once for both lists, under the favorites', async () => {
+      renderProfile([
+        loaded,
+        {
+          request: firstFavorites,
+          result: favoritesResult(
+            [mockSightings[5]].map((sighting) => ({
+              ...sighting,
+              __typename: 'Sighting',
+              favoritedByMe: true,
+            })),
+          ),
+        },
+      ])
+      await loadedFavorites()
+
+      const links = screen.getAllByRole('link', credit)
+      expect(links).toHaveLength(1)
+      expect(
+        section().compareDocumentPosition(links[0]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    })
+
+    it('is still shown when only submitted sightings have pictures', async () => {
+      renderProfile([loaded])
+      await screen.findByRole('link', { name: 'Trondheim, Norway' })
+
+      expect(screen.getAllByRole('link', credit)).toHaveLength(1)
     })
   })
 })

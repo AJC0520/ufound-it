@@ -112,6 +112,37 @@ test('hashKey() produces different hashes for different keys', () => {
   assert.notStrictEqual(hash1, hash2)
 })
 
+test('hashKey() is SHA-256 as hex', () => {
+  // The standard test vector for SHA-256.
+  assert.strictEqual(
+    hashKey('abc'),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  )
+})
+
+test('hashKey() takes well under 1 ms', () => {
+  const key = generateKey()
+  const start = performance.now()
+  for (let i = 0; i < 1000; i++) hashKey(key)
+  const perKeyMs = (performance.now() - start) / 1000
+  assert.ok(perKeyMs < 0.1, `took ${perKeyMs} ms per key`)
+})
+
+testIfDb('the key lookup uses the index', async () => {
+  const [rows] = await pool.query(
+    'EXPLAIN SELECT USER_ID FROM USERS WHERE PASSWORD_HASH = ?',
+    [hashKey(generateKey())],
+  )
+  const [plan] = rows as { key: string | null; Extra: string | null }[]
+  // MySQL reads the unique index and reports either the index itself or
+  // that no row matched in it, never a full table scan.
+  assert.ok(
+    plan.key === 'UQ_USERS_PASSWORD_HASH' ||
+      plan.Extra?.includes('no matching row in const table'),
+    JSON.stringify(plan),
+  )
+})
+
 testIfDb(
   'createAnonymousUser() creates a user with generated username and key',
   async () => {

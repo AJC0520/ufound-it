@@ -21,6 +21,7 @@ import {
   type SightingsArgs,
 } from './db/sightings.ts'
 import { createAnonymousUser, type User } from './db/users.ts'
+import { enforceRateLimit, rateLimits } from './rate-limit.ts'
 import {
   validateCreateSighting,
   type CreateSightingInput,
@@ -62,10 +63,24 @@ export const typeDefs = `#graphql
     email: String
     "ISO 8601 timestamp when the user was created."
     createdAt: String!
-    "This user's submitted sightings, most recently submitted first."
-    sightings: [Sighting!]!
-    "The sightings this user has saved, most recently saved first."
-    favorites: [Sighting!]!
+    """
+    A page of this user's submitted sightings, most recently submitted first.
+    \`first\` is limited to 1-100.
+    """
+    sightings(first: Int = 20, after: String): UserSightingConnection!
+    """
+    A page of the sightings this user has saved, most recently saved first.
+    \`first\` is limited to 1-100.
+    """
+    favorites(first: Int = 20, after: String): UserSightingConnection!
+  }
+
+  "A page of a user's sightings or favorites. It has no filters, so no filter counts."
+  type UserSightingConnection {
+    edges: [SightingEdge!]!
+    pageInfo: PageInfo!
+    "Number of sightings across all pages."
+    totalCount: Int!
   }
 
   enum SightingSort {
@@ -217,7 +232,8 @@ export const typeDefs = `#graphql
     Stores a sighting owned by the current anonymous user. Requires authentication.
     Invalid input fails
     with code BAD_USER_INPUT and a \`fieldErrors\` list of { field, message }
-    in the error extensions.
+    in the error extensions. More than 30 valid submissions from one IP address
+    in an hour fail with code RATE_LIMITED and \`retryAfterSeconds\`.
     """
     createSighting(input: CreateSightingInput!): Sighting!
 
@@ -245,6 +261,7 @@ export const typeDefs = `#graphql
     Creates an anonymous user and returns the user and a one-time key.
     The key should be returned to the client once; the server only stores its hash.
     The client sends the key in the Authorization header as "Bearer <key>" on later requests.
+    More than 30 users from one IP address in an hour fail with code RATE_LIMITED.
     """
     createAnonymousUser: CreateAnonymousUserPayload!
   }
@@ -303,8 +320,14 @@ export const resolvers = {
       context.user ?? null,
   },
   User: {
-    sightings: (user: User) => findSightingsByUserId(user.id),
-    favorites: (user: User) => findFavoriteSightings(user.id),
+    sightings: (
+      user: User,
+      args: { first?: number | null; after?: string | null },
+    ) => findSightingsByUserId(user.id, args),
+    favorites: (
+      user: User,
+      args: { first?: number | null; after?: string | null },
+    ) => findFavoriteSightings(user.id, args),
   },
   Sighting: {
     ownedByMe: (
@@ -322,7 +345,7 @@ export const resolvers = {
     createSighting: (
       _parent: unknown,
       { input }: { input: CreateSightingInput },
-      context: { user?: User | null },
+      context: { user?: User | null; clientIp?: string },
     ) => {
       if (!context.user) {
         throw new GraphQLError('A user key is required to submit a sighting.', {
@@ -335,6 +358,8 @@ export const resolvers = {
           extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
         })
       }
+      // Checked after validation, so fixing a rejected form costs nothing.
+      enforceRateLimit(rateLimits.createSighting, context.clientIp)
       return insertSighting(result.value, context.user.id)
     },
     updateSighting: async (
@@ -382,7 +407,14 @@ export const resolvers = {
       }
       return deleteSightingById(id, context.user.id)
     },
-    createAnonymousUser: async () => {
+    // Also limited, since a new account is all it takes to get past a
+    // limit per account.
+    createAnonymousUser: async (
+      _parent: unknown,
+      _args: unknown,
+      context: { clientIp?: string },
+    ) => {
+      enforceRateLimit(rateLimits.createAnonymousUser, context.clientIp)
       const { user, key } = await createAnonymousUser()
       return { user, key }
     },

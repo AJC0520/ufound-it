@@ -131,3 +131,9 @@
     transition: none;
   }
 }
+
+.profile-page__error {
+  max-width: 65ch;
+  color: var(--error);
+  line-height: 1.6;
+}

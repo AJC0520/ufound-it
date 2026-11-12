@@ -11,7 +11,7 @@ import { createCache } from '../graphql/client'
 import { UPDATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import { PROFILE_QUERY, SHAPES_QUERY, SIGHTING_QUERY } from '../graphql/queries'
 import EditSightingPage from '../pages/EditSightingPage'
-import { mockSightings } from './mock-sightings'
+import { mockSightings, userSightingPage } from './mock-sightings'
 
 vi.mock('../components/LocationPicker', () => ({
   default: () => <div data-testid="location-picker" />,
@@ -123,8 +123,7 @@ describe('EditSightingPage', () => {
       username: 'anonymous_editor',
       email: null,
       createdAt: '2026-01-01T00:00:00.000Z',
-      sightings: [original],
-      favorites: [],
+      sightings: userSightingPage([original]),
     }
     cache.writeQuery({
       query: PROFILE_QUERY,
@@ -140,7 +139,8 @@ describe('EditSightingPage', () => {
         ?.sighting?.comments,
     ).toBe('Edited report.')
     expect(
-      cache.readQuery({ query: PROFILE_QUERY })?.me?.sightings[0].city,
+      cache.readQuery({ query: PROFILE_QUERY })?.me?.sightings.edges[0].node
+        .city,
     ).toBe('oslo')
     expect(localStorageAuthStorage.getKey()).toBe('owner-test-key')
     expect(

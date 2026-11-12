@@ -4,6 +4,7 @@ import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
 import { clearClusterCache, clearSightingsFacetCache } from './db/sightings.ts'
 import type { User } from './db/users.ts'
+import { clearRateLimits, rateLimits } from './rate-limit.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
@@ -84,6 +85,7 @@ const listCall = () =>
 beforeEach(() => {
   calls = []
   clearClusterCache()
+  clearRateLimits()
   clearSightingsFacetCache()
 })
 afterEach(() => {
@@ -360,7 +362,37 @@ describe('profile sightings', () => {
     email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
-  const profile = '{ me { id username sightings { id datePosted ownedByMe } } }'
+  const profile = `query ($first: Int, $after: String) {
+    me {
+      id
+      username
+      sightings(first: $first, after: $after) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        edges { node { id datePosted ownedByMe } }
+      }
+    }
+  }`
+  const countCall = () => calls.find((call) => call.sql.includes('COUNT(*)'))!
+
+  // Two reports submitted in the same second, then an older one.
+  const rows = [
+    {
+      ...sightingRow(3),
+      createdByUserId: '41',
+      datePosted: '2026-11-09 12:00:00',
+    },
+    {
+      ...sightingRow(2),
+      createdByUserId: 41,
+      datePosted: '2026-11-09 12:00:00',
+    },
+    {
+      ...sightingRow(1),
+      createdByUserId: 41,
+      datePosted: '2026-11-08 12:00:00',
+    },
+  ]
 
   it('returns null without querying sightings when no user is authenticated', async () => {
     fakeDatabase([])
@@ -368,61 +400,121 @@ describe('profile sightings', () => {
     assert.deepEqual(calls, [])
   })
 
-  it('returns an empty list for a user with no submitted sightings', async () => {
+  it('returns an empty page for a user with no submitted sightings', async () => {
     fakeDatabase([])
     assert.deepEqual(await run(profile, undefined, user), {
-      me: { id: '41', username: user.username, sightings: [] },
+      me: {
+        id: '41',
+        username: user.username,
+        sightings: {
+          totalCount: 0,
+          pageInfo: { hasNextPage: false, endCursor: null },
+          edges: [],
+        },
+      },
     })
-    assert.deepEqual(calls[0].params, [user.id])
   })
 
-  it("selects only the current user's sightings in newest submission order", async () => {
-    fakeDatabase([
-      {
-        ...sightingRow(3),
-        createdByUserId: '41',
-        datePosted: '2026-11-09 12:00:00',
-      },
-      {
-        ...sightingRow(2),
-        createdByUserId: 41,
-        datePosted: '2026-11-09 12:00:00',
-      },
-      {
-        ...sightingRow(1),
-        createdByUserId: 41,
-        datePosted: '2026-11-08 12:00:00',
-      },
-    ])
-    const data = await run(profile, undefined, user)
-    assert.deepEqual(data.me.sightings, [
-      { id: '3', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
-      { id: '2', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
-      { id: '1', datePosted: '2026-11-08T12:00:00', ownedByMe: true },
-    ])
-    assert.equal(calls.length, 1)
-    assert.match(calls[0].sql, /WHERE s\.CREATED_BY_USER_ID = \?/)
+  it("selects a bounded page of only the current user's sightings, newest submitted first", async () => {
+    fakeDatabase(rows)
+    const data = await run(profile, { first: 2 }, user)
+    assert.deepEqual(
+      data.me.sightings.edges.map((edge: { node: unknown }) => edge.node),
+      [
+        { id: '3', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
+        { id: '2', datePosted: '2026-11-09T12:00:00', ownedByMe: true },
+      ],
+    )
+    assert.equal(data.me.sightings.pageInfo.hasNextPage, true)
+    assert.equal(data.me.sightings.totalCount, 3)
+
+    assert.match(listCall().sql, /WHERE s\.CREATED_BY_USER_ID = \?/)
     assert.match(
-      calls[0].sql,
+      listCall().sql,
       /ORDER BY s\.DATE_POSTED DESC, s\.UFO_SIGHTING_ID DESC/,
     )
-    assert.deepEqual(calls[0].params, [41])
+    // One extra row tells whether there is a next page.
+    assert.deepEqual(listCall().params, [41, 3])
+    assert.deepEqual(countCall().params, [41])
+  })
+
+  it('ends on the last page', async () => {
+    fakeDatabase(rows)
+    const data = await run(profile, { first: 3 }, user)
+    assert.equal(data.me.sightings.edges.length, 3)
+    assert.equal(data.me.sightings.pageInfo.hasNextPage, false)
+  })
+
+  it('continues after the submission date and id of the last report', async () => {
+    fakeDatabase(rows)
+    const page = await run(profile, { first: 2 }, user)
+    calls = []
+    await run(
+      profile,
+      { first: 2, after: page.me.sightings.pageInfo.endCursor },
+      user,
+    )
+    // The id tells the two reports from the same second apart, so the next
+    // page starts after report 2 without repeating or skipping either.
+    assert.ok(
+      listCall().sql.includes(
+        '(s.DATE_POSTED < ? OR (s.DATE_POSTED = ? AND s.UFO_SIGHTING_ID < ?))',
+      ),
+    )
+    assert.deepEqual(listCall().params, [
+      41,
+      '2026-11-09 12:00:00',
+      '2026-11-09 12:00:00',
+      2,
+      3,
+    ])
+    // The count covers every page, so it ignores the cursor.
+    assert.deepEqual(countCall().params, [41])
+  })
+
+  it('pages 20 by default and at most 100', async () => {
+    fakeDatabase([])
+    await run(profile, undefined, user)
+    await run(profile, { first: 500 }, user)
+    await run(profile, { first: 0 }, user)
+    assert.deepEqual(
+      calls
+        .filter((call) => !call.sql.includes('COUNT(*)'))
+        .map((call) => call.params.at(-1)),
+      [21, 101, 2],
+    )
+  })
+
+  it('rejects an invalid cursor without querying the database', async () => {
+    fakeDatabase(rows)
+    const response = await server.executeOperation(
+      { query: profile, variables: { after: 'not a cursor' } },
+      { contextValue: { user } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single') return
+    assert.equal(
+      response.body.singleResult.errors?.[0].extensions?.code,
+      'BAD_USER_INPUT',
+    )
+    assert.deepEqual(calls, [])
   })
 
   it("uses the context user rather than another user's ID", async () => {
     mock.method(pool, 'query', async (sql: string, params: unknown[]) => {
       calls.push({ sql, params })
+      if (sql.includes('COUNT(*)')) return [[{ total: 1 }]]
       return [
         [{ ...sightingRow(Number(params[0])), createdByUserId: params[0] }],
       ]
     })
     const first = await run(profile, undefined, user)
     const second = await run(profile, undefined, { ...user, id: 42 })
-    assert.equal(first.me.sightings[0].id, '41')
-    assert.equal(second.me.sightings[0].id, '42')
+    assert.equal(first.me.sightings.edges[0].node.id, '41')
+    assert.equal(second.me.sightings.edges[0].node.id, '42')
     assert.deepEqual(
-      calls.map((call) => call.params),
-      [[41], [42]],
+      calls.map((call) => call.params[0]),
+      [41, 41, 42, 42],
     )
   })
 })
@@ -556,6 +648,114 @@ describe('sighting ownership', () => {
       [{ field: 'comments', message: 'comments is required.' }],
     )
     assert.equal(calls.length, 0)
+  })
+})
+
+describe('rate limits', () => {
+  const user: User = {
+    id: 41,
+    username: 'anonymous_owner',
+    email: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+  const input = {
+    datetime: '2005-01-01T00:30',
+    city: 'Trondheim',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 120,
+    comments: 'Bright light.',
+    latitude: 63.43,
+    longitude: 10.39,
+  }
+  const create = `mutation ($input: CreateSightingInput!) {
+    createSighting(input: $input) { id }
+  }`
+  const createUser = `mutation { createAnonymousUser { key } }`
+
+  let inserts: number
+  beforeEach(() => {
+    inserts = 0
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string) => {
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('INSERT INTO UFO_SIGHTINGS')) {
+          inserts++
+          return [{ insertId: 50 }]
+        }
+        return [[{ ...sightingRow(50), userSubmitted: 1 }]]
+      },
+      execute: async () => {
+        inserts++
+        return [{ insertId: 9 }]
+      },
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    }))
+  })
+
+  async function send(
+    query: string,
+    clientIp: string,
+    variables?: Record<string, unknown>,
+  ) {
+    const response = await server.executeOperation(
+      { query, variables },
+      { contextValue: { user, clientIp } },
+    )
+    assert.equal(response.body.kind, 'single')
+    if (response.body.kind !== 'single') throw new Error('unreachable')
+    return response.body.singleResult.errors?.[0]
+  }
+
+  // Read from the limiters, so the tests follow the limits when they change.
+  const sightingLimit = rateLimits.createSighting.limit
+  const userLimit = rateLimits.createAnonymousUser.limit
+
+  it('lets one IP submit up to the sighting limit, then fails with RATE_LIMITED', async () => {
+    for (let i = 0; i < sightingLimit; i++) {
+      assert.equal(await send(create, '203.0.113.7', { input }), undefined)
+    }
+    const error = await send(create, '203.0.113.7', { input })
+    const { windowMs } = rateLimits.createSighting
+    assert.equal(error?.extensions?.code, 'RATE_LIMITED')
+    assert.equal(error?.extensions?.retryAfterSeconds, windowMs / 1000)
+    assert.match(
+      error?.message ?? '',
+      new RegExp(`Try again in ${windowMs / 60_000} minutes?\\.$`),
+    )
+    assert.equal(inserts, sightingLimit)
+  })
+
+  it('still lets other IPs submit', async () => {
+    for (let i = 0; i <= sightingLimit; i++) {
+      await send(create, '203.0.113.7', { input })
+    }
+    assert.equal(await send(create, '198.51.100.2', { input }), undefined)
+  })
+
+  it('does not count submissions that fail validation', async () => {
+    for (let i = 0; i < sightingLimit; i++) {
+      const error = await send(create, '203.0.113.7', {
+        input: { ...input, comments: '' },
+      })
+      assert.equal(error?.extensions?.code, 'BAD_USER_INPUT')
+    }
+    assert.equal(await send(create, '203.0.113.7', { input }), undefined)
+  })
+
+  it('lets one IP create up to the user limit, so new accounts cannot get past the limit', async () => {
+    for (let i = 0; i < userLimit; i++) {
+      assert.equal(await send(createUser, '203.0.113.7'), undefined)
+    }
+    const error = await send(createUser, '203.0.113.7')
+    assert.equal(error?.extensions?.code, 'RATE_LIMITED')
+    assert.equal(inserts, userLimit)
+    assert.equal(await send(createUser, '198.51.100.2'), undefined)
   })
 })
 
@@ -1357,11 +1557,22 @@ describe('favorites', () => {
         saved = saved.filter((f) => f.user !== user || f.sighting !== sighting)
         return Promise.resolve([{}])
       }
+      if (sql.includes('COUNT(*)')) {
+        const mine = saved.filter((f) => f.user === params[0])
+        return Promise.resolve([
+          [{ total: sql.includes('FROM FAVORITES') ? mine.length : 3 }],
+        ])
+      }
       if (sql.includes('FROM FAVORITES f')) {
+        // Saved one second after the one before it.
         const rows = saved
-          .filter((f) => f.user === params[0])
+          .map((f, index) => ({ f, index }))
+          .filter(({ f }) => f.user === params[0])
           .reverse()
-          .map((f) => sightingRow(f.sighting))
+          .map(({ f, index }) => ({
+            ...sightingRow(f.sighting),
+            savedAt: `2025-01-01 00:00:${String(index).padStart(2, '0')}`,
+          }))
         return Promise.resolve([rows])
       }
       if (sql.includes('UFO_SIGHTING_ID IN (?)')) {
@@ -1386,6 +1597,19 @@ describe('favorites', () => {
   }
 
   const lookups = () => calls.filter((c) => c.sql.includes('IN (?)'))
+  const favoritesCall = () =>
+    calls.find(
+      (c) => c.sql.includes('FROM FAVORITES f') && !c.sql.includes('COUNT(*)'),
+    )!
+  const FAVORITES_PAGE = `query ($first: Int, $after: String) {
+    me {
+      favorites(first: $first, after: $after) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        edges { node { id } }
+      }
+    }
+  }`
 
   async function errorCode(query: string, user: User | null) {
     const response = await server.executeOperation(
@@ -1472,15 +1696,84 @@ describe('favorites', () => {
       { user: 7, sighting: 3 },
       { user: 7, sighting: 2 },
     ])
-    const data = await run(`{ me { favorites { id } } }`, undefined, me)
+    const data = await run(FAVORITES_PAGE, undefined, me)
 
     assert.deepEqual(
-      data.me.favorites.map((sighting: { id: string }) => sighting.id),
+      data.me.favorites.edges.map(
+        (edge: { node: { id: string } }) => edge.node.id,
+      ),
       ['2', '3', '1'],
     )
-    const list = calls.find((c) => c.sql.includes('FROM FAVORITES f'))!
-    assert.match(list.sql, /ORDER BY f\.CREATED_AT DESC/)
-    assert.deepEqual(list.params, [7])
+    assert.equal(data.me.favorites.totalCount, 3)
+    assert.equal(data.me.favorites.pageInfo.hasNextPage, false)
+    assert.match(favoritesCall().sql, /ORDER BY f\.CREATED_AT DESC/)
+    // One extra row tells whether there is a next page.
+    assert.deepEqual(favoritesCall().params, [7, 21])
+  })
+
+  it('pages the favorites after the time and id of the last one', async () => {
+    fakeFavorites([
+      { user: 7, sighting: 1 },
+      { user: 7, sighting: 3 },
+      { user: 7, sighting: 2 },
+    ])
+    const page = await run(FAVORITES_PAGE, { first: 2 }, me)
+    assert.equal(page.me.favorites.edges.length, 2)
+    assert.equal(page.me.favorites.pageInfo.hasNextPage, true)
+
+    calls = []
+    await run(
+      FAVORITES_PAGE,
+      { first: 2, after: page.me.favorites.pageInfo.endCursor },
+      me,
+    )
+    // The id tells favorites saved in the same second apart.
+    assert.ok(
+      favoritesCall().sql.includes(
+        '(f.CREATED_AT < ? OR (f.CREATED_AT = ? AND f.UFO_SIGHTING_ID < ?))',
+      ),
+    )
+    assert.deepEqual(favoritesCall().params, [
+      7,
+      '2025-01-01 00:00:01',
+      '2025-01-01 00:00:01',
+      3,
+      3,
+    ])
+  })
+
+  it('pages the favorites 20 by default and at most 100', async () => {
+    fakeFavorites()
+    await run(FAVORITES_PAGE, undefined, me)
+    await run(FAVORITES_PAGE, { first: 500 }, me)
+    assert.deepEqual(
+      calls
+        .filter((c) => c.sql.includes('FROM FAVORITES f'))
+        .map((c) => c.params.at(-1)),
+      [21, 101],
+    )
+  })
+
+  it('rejects an invalid favorites cursor without querying the database', async () => {
+    fakeFavorites([{ user: 7, sighting: 1 }])
+    for (const after of [
+      'not a cursor',
+      Buffer.from(JSON.stringify({ savedAt: "x' OR 1=1", id: 1 })).toString(
+        'base64',
+      ),
+    ]) {
+      const response = await server.executeOperation(
+        { query: FAVORITES_PAGE, variables: { after } },
+        { contextValue: { user: me } },
+      )
+      assert.equal(response.body.kind, 'single')
+      if (response.body.kind !== 'single') return
+      assert.equal(
+        response.body.singleResult.errors?.[0].extensions?.code,
+        'BAD_USER_INPUT',
+      )
+    }
+    assert.deepEqual(calls, [])
   })
 
   it('finds out which of a page of sightings are saved with one query', async () => {
@@ -1489,13 +1782,15 @@ describe('favorites', () => {
       { user: 7, sighting: 3 },
     ])
     const data = await run(
-      `{ me { sightings { id favoritedByMe } } }`,
+      `{ me { sightings { edges { node { id favoritedByMe } } } } }`,
       undefined,
       me,
     )
 
     assert.deepEqual(
-      data.me.sightings.map((s: { favoritedByMe: boolean }) => s.favoritedByMe),
+      data.me.sightings.edges.map(
+        (edge: { node: { favoritedByMe: boolean } }) => edge.node.favoritedByMe,
+      ),
       [true, false, true],
     )
     assert.equal(lookups().length, 1)

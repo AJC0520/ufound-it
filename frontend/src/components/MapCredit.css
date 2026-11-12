@@ -1,0 +1,15 @@
+/* The credit sits next to the thumbnails, which phones don't show. */
+.map-credit {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+}
+
+.map-credit a {
+  color: var(--accent-strong);
+}
+
+@media (max-width: 480px) {
+  .map-credit {
+    display: none;
+  }
+}

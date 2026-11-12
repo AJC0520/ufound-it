@@ -65,20 +65,80 @@ export const SIGHTING_FIELDS = gql`
     favoritedByMe
   }
 `
-export const PROFILE_QUERY: TypedDocumentNode<{
-  me: (User & { sightings: UfoSighting[]; favorites: UfoSighting[] }) | null
-}> = gql`
-  query Profile {
+/** How many sightings the profile loads at a time in each list, like the search list. */
+export const PROFILE_PAGE_SIZE = 10
+
+/** One page of the user's sightings, like SightingsQueryData without filters. */
+export interface UserSightingConnection {
+  edges: { cursor: string; node: UfoSighting }[]
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
+  totalCount: number
+}
+
+export interface ProfileQueryData {
+  me: (User & { sightings: UserSightingConnection }) | null
+}
+
+/**
+ * The current user and a page of their sightings, most recently submitted
+ * first. "Load more" passes the previous page's `endCursor` as `after`.
+ */
+export const PROFILE_QUERY: TypedDocumentNode<
+  ProfileQueryData,
+  { first?: number; after?: string | null }
+> = gql`
+  query Profile($first: Int, $after: String) {
     me {
       id
       username
       email
       createdAt
-      sightings {
-        ...SightingFields
+      sightings(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...SightingFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
       }
-      favorites {
-        ...SightingFields
+    }
+  }
+  ${SIGHTING_FIELDS}
+`
+
+export interface FavoritesQueryData {
+  me: (Pick<User, 'id'> & { favorites: UserSightingConnection }) | null
+}
+
+/**
+ * A page of the sightings the user has saved, most recently saved first. It
+ * is a query of its own, so "load more" of the favorites does not ask for
+ * the user's sightings again, and the other way round.
+ */
+export const FAVORITES_QUERY: TypedDocumentNode<
+  FavoritesQueryData,
+  { first?: number; after?: string | null }
+> = gql`
+  query Favorites($first: Int, $after: String) {
+    me {
+      id
+      favorites(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...SightingFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
       }
     }
   }

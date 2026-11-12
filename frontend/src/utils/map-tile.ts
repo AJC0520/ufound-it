@@ -89,3 +89,14 @@ export function prefersLessData(): boolean {
   ).connection
   return connection?.saveData === true
 }
+
+/**
+ * Whether any of the sightings is shown with a map picture, which is when
+ * the credit for the tiles is needed.
+ */
+export function hasMapPictures(sightings: { latitude: number | null }[]) {
+  return (
+    !prefersLessData() &&
+    sightings.some((sighting) => sighting.latitude !== null)
+  )
+}
