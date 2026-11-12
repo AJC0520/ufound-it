@@ -20,7 +20,7 @@ import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
+import { ME_QUERY, SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 import { mockSightings } from './mock-sightings'
@@ -114,6 +114,17 @@ const created = {
   ownedByMe: true,
 }
 
+const testUser = {
+  __typename: 'User',
+  id: '1',
+  username: 'anonymous_test',
+  email: null,
+  createdAt: '2026-10-08T13:00:00.000Z',
+}
+
+// A key made before the backend switched to SHA-256: it matches no user.
+const OLD_KEY = 'old-pbkdf2-test-key'
+
 function renderPage(
   mocks: MockedProviderProps['mocks'],
   cache?: InMemoryCache,
@@ -123,8 +134,17 @@ function renderPage(
   },
 ) {
   localStorageAuthStorage.setKey('existing-test-key')
+  // Submitting checks that the stored key still belongs to a user.
+  const meMock = {
+    request: { query: ME_QUERY },
+    result: { data: { me: testUser } },
+    maxUsageCount: Number.POSITIVE_INFINITY,
+  }
   return render(
-    <MockedProvider mocks={[shapesMock, ...(mocks ?? [])]} cache={cache}>
+    <MockedProvider
+      mocks={[shapesMock, meMock, ...(mocks ?? [])]}
+      cache={cache}
+    >
       <MemoryRouter>
         <SubmitSightingPage />
       </MemoryRouter>
@@ -175,10 +195,10 @@ const countValues = (values: (string | null)[]) => {
  */
 function renderWithFakeDatabase(
   initialEntry = '/submit',
-  { latencyMs = 0, withAuthKey = true } = {},
+  { latencyMs = 0, withAuthKey = true, authKey = 'existing-test-key' } = {},
 ) {
   if (withAuthKey) {
-    localStorageAuthStorage.setKey('existing-test-key')
+    localStorageAuthStorage.setKey(authKey)
   } else {
     localStorageAuthStorage.clear()
   }
@@ -210,17 +230,18 @@ function renderWithFakeDatabase(
       return of({ data: { createSighting: sighting } }).pipe(delay(latencyMs))
     }
 
+    if (operation.operationName === 'Me') {
+      const known = localStorageAuthStorage.getKey() !== OLD_KEY
+      return of({ data: { me: known ? testUser : null } }).pipe(
+        delay(latencyMs),
+      )
+    }
+
     if (operation.operationName === 'CreateAnonymousUser') {
       return of({
         data: {
           createAnonymousUser: {
-            user: {
-              __typename: 'User',
-              id: '1',
-              username: 'anonymous_test',
-              email: null,
-              createdAt: '2026-10-08T13:00:00.000Z',
-            },
+            user: testUser,
             key: 'new-test-auth-key',
           },
         },
@@ -811,7 +832,23 @@ describe('SubmitSightingPage', () => {
       expect(
         await screen.findByRole('heading', { name: 'Sighting submitted' }),
       ).toBeInTheDocument()
-      expect(operations).toEqual(['CreateSighting'])
+      expect(operations).toEqual(['Me', 'CreateSighting'])
+    })
+
+    it('replaces a stored key that matches no user before submitting', async () => {
+      const operations = renderWithFakeDatabase('/submit', { authKey: OLD_KEY })
+
+      fillForm()
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sighting submitted' }),
+      ).toBeInTheDocument()
+      expect(operations).toEqual([
+        'Me',
+        'CreateAnonymousUser',
+        'CreateSighting',
+      ])
+      expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
 
     it('does not create a user on a visit or an invalid submission', () => {
