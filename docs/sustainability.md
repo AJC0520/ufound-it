@@ -183,5 +183,7 @@ on slow 4G.
   but the deployed site hasn't been measured since.
 - The `index` file (145 kB gzipped) is loaded on every page, also for users
   who only open a detail page.
-- Apache sends no `Cache-Control` header, so how long files are reused is up
-  to the browser.
+- Apache caches fingerprinted Vite build assets for one year as immutable,
+  while the app entry page is revalidated and GraphQL responses are not
+  stored. This reuses unchanged assets across visits without leaving users
+  on a stale deployment.

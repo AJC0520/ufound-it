@@ -116,14 +116,38 @@ sudoers files if not.
    sudo visudo -f /etc/sudoers.d/ufound-it
    ```
 
-5. **The Apache proxy for `/project2/graphql`:**
+5. **Apache headers and the proxy for `/project2/graphql`:**
 
    ```bash
-   sudo a2enmod proxy proxy_http
+   sudo a2enmod headers proxy proxy_http
    sudo cp deploy/apache-ufound-it.conf /etc/apache2/conf-available/ufound-it.conf
    sudo a2enconf ufound-it
    sudo systemctl reload apache2
    ```
+
+   The config is installed once by hand. To apply an update to an already
+   provisioned VM, repeat these commands; the workflow checks the headers
+   after deployment and fails if the running Apache config does not match.
+
+   Fingerprinted files under `/project2/assets/` are cached for one year and
+   marked `immutable`. The `/project2/` app entry page is revalidated on each
+   use, and GraphQL responses use `no-store`.
+
+   Verify the deployed headers on the VM (or any machine that can reach the
+   site). The deployment workflow also checks these headers after each deploy:
+
+   ```bash
+   curl -fsSI http://localhost/project2/ | grep -i '^Cache-Control:'
+   asset=$(find /var/www/html/project2/assets -maxdepth 1 -type f -name '*.js' -print -quit)
+   curl -fsSI "http://localhost/project2/assets/$(basename "$asset")" | grep -i '^Cache-Control:'
+   curl -sS -D - -o /dev/null http://localhost/project2/graphql \
+     -H 'content-type: application/json' --data '{"query":"{ health }"}' |
+     grep -i '^Cache-Control:'
+   ```
+
+   The expected policies are `no-cache, must-revalidate` for the app entry,
+   `public, max-age=31536000, immutable` for a fingerprinted asset, and
+   `no-store` for GraphQL.
 
 6. **System libraries for Chromium** (for the e2e tests). Run on the VM after
    the workflow has run once, since it uses the runner's Node.js and code. It
