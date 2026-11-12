@@ -164,6 +164,24 @@ export async function mockGraphql(page: Page) {
       ownedByMe: authorized && submittedIds.has(node.id),
       favoritedByMe: authorized && favoriteIds.has(node.id),
     })
+    // MOCK_PAGE_SIZE sightings after `after`, the id of the last sighting
+    // on the previous page.
+    const pageOf = (list: typeof nodes, after?: string | null) => {
+      const start = after ? list.findIndex((node) => node.id === after) + 1 : 0
+      const pageNodes = list.slice(start, start + MOCK_PAGE_SIZE)
+      return {
+        edges: pageNodes.map((node) => ({
+          __typename: 'SightingEdge',
+          cursor: node.id,
+          node: forCurrentUser(node),
+        })),
+        pageInfo: {
+          __typename: 'PageInfo',
+          hasNextPage: start + MOCK_PAGE_SIZE < list.length,
+          endCursor: pageNodes.at(-1)?.id ?? null,
+        },
+      }
+    }
 
     if (operationName === 'CreateAnonymousUser') {
       userCreated = true
@@ -180,22 +198,52 @@ export async function mockGraphql(page: Page) {
       })
     }
 
-    if (operationName === 'Me' || operationName === 'Profile') {
+    if (operationName === 'Me') {
+      return route.fulfill({
+        json: { data: { me: authorized ? anonymousUser : null } },
+      })
+    }
+
+    // Newest submitted first, paged like the search list.
+    if (operationName === 'Profile') {
+      const submitted = nodes
+        .filter((node) => submittedIds.has(node.id))
+        .reverse()
       return route.fulfill({
         json: {
           data: {
             me: authorized
               ? {
                   ...anonymousUser,
-                  sightings: nodes
-                    .filter((node) => submittedIds.has(node.id))
-                    .map(forCurrentUser)
-                    .reverse(),
-                  favorites: [...favoriteIds]
-                    .reverse()
-                    .map((id) =>
-                      forCurrentUser(nodes.find((n) => n.id === id)!),
-                    ),
+                  sightings: {
+                    __typename: 'UserSightingConnection',
+                    ...pageOf(submitted, variables.after as string | null),
+                    totalCount: submitted.length,
+                  },
+                }
+              : null,
+          },
+        },
+      })
+    }
+
+    // Most recently saved first, paged like the profile's sightings.
+    if (operationName === 'Favorites') {
+      const saved = [...favoriteIds]
+        .reverse()
+        .map((id) => nodes.find((node) => node.id === id)!)
+      return route.fulfill({
+        json: {
+          data: {
+            me: authorized
+              ? {
+                  __typename: 'User',
+                  id: anonymousUser.id,
+                  favorites: {
+                    __typename: 'UserSightingConnection',
+                    ...pageOf(saved, variables.after as string | null),
+                    totalCount: saved.length,
+                  },
                 }
               : null,
           },
@@ -224,27 +272,12 @@ export async function mockGraphql(page: Page) {
         .filter((node) => !filter || matchesFilter(node, filter))
         .sort(sorters[sort ?? 'DATE_DESC'])
 
-      // The cursor is the id of the last sighting on the previous page.
-      const start = after
-        ? matches.findIndex((node) => node.id === after) + 1
-        : 0
-      const pageNodes = matches.slice(start, start + MOCK_PAGE_SIZE)
-
       return route.fulfill({
         json: {
           data: {
             sightings: {
               __typename: 'SightingConnection',
-              edges: pageNodes.map((node) => ({
-                __typename: 'SightingEdge',
-                cursor: node.id,
-                node: forCurrentUser(node),
-              })),
-              pageInfo: {
-                __typename: 'PageInfo',
-                hasNextPage: start + MOCK_PAGE_SIZE < matches.length,
-                endCursor: pageNodes.at(-1)?.id ?? null,
-              },
+              ...pageOf(matches, after),
               totalCount: matches.length,
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.

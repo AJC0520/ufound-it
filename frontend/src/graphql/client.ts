@@ -4,10 +4,21 @@ import {
   InMemoryCache,
   ApolloLink,
 } from '@apollo/client'
-import type { SightingsQueryData } from './queries'
+import type { SightingsQueryData, UserSightingConnection } from './queries'
 import { createAuthLink } from './auth-link'
 
 type SightingConnection = SightingsQueryData['sightings']
+
+// "Load more" passes `after` and appends its page to what is already
+// loaded. Without `after` it is a fresh first page.
+function appendPage<Page extends { edges: unknown[] }>(
+  existing: Page | undefined,
+  incoming: Page,
+  { args }: { args: Record<string, unknown> | null },
+): Page {
+  if (!existing || !args?.after) return incoming
+  return { ...incoming, edges: [...existing.edges, ...incoming.edges] }
+}
 
 // BASE_URL is Vite's `base` ("/project2"), so the default is a same-origin
 // path that the Vite dev proxy and Apache on the VM both forward to the
@@ -26,19 +37,33 @@ export function createCache() {
             // `after` only pick a page within that list, so they are left
             // out of the key and every page lands in the same entry.
             keyArgs: ['search', 'filter', 'sort'],
-            // "Load more" passes `after` and appends its page to what is
-            // already loaded. Without `after` it is a fresh first page.
-            merge(
+            merge: (
               existing: SightingConnection | undefined,
               incoming: SightingConnection,
-              { args },
-            ) {
-              if (!existing || !args?.after) return incoming
-              return {
-                ...incoming,
-                edges: [...existing.edges, ...incoming.edges],
-              }
-            },
+              options,
+            ) => appendPage(existing, incoming, options),
+          },
+        },
+      },
+      User: {
+        fields: {
+          // A user's sightings and favorites have no search or sort, so every
+          // page lands in one list.
+          sightings: {
+            keyArgs: false,
+            merge: (
+              existing: UserSightingConnection | undefined,
+              incoming: UserSightingConnection,
+              options,
+            ) => appendPage(existing, incoming, options),
+          },
+          favorites: {
+            keyArgs: false,
+            merge: (
+              existing: UserSightingConnection | undefined,
+              incoming: UserSightingConnection,
+              options,
+            ) => appendPage(existing, incoming, options),
           },
         },
       },

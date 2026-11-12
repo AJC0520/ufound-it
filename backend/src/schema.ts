@@ -62,10 +62,24 @@ export const typeDefs = `#graphql
     email: String
     "ISO 8601 timestamp when the user was created."
     createdAt: String!
-    "This user's submitted sightings, most recently submitted first."
-    sightings: [Sighting!]!
-    "The sightings this user has saved, most recently saved first."
-    favorites: [Sighting!]!
+    """
+    A page of this user's submitted sightings, most recently submitted first.
+    \`first\` is limited to 1-100.
+    """
+    sightings(first: Int = 20, after: String): UserSightingConnection!
+    """
+    A page of the sightings this user has saved, most recently saved first.
+    \`first\` is limited to 1-100.
+    """
+    favorites(first: Int = 20, after: String): UserSightingConnection!
+  }
+
+  "A page of a user's sightings or favorites. It has no filters, so no filter counts."
+  type UserSightingConnection {
+    edges: [SightingEdge!]!
+    pageInfo: PageInfo!
+    "Number of sightings across all pages."
+    totalCount: Int!
   }
 
   enum SightingSort {
@@ -303,8 +317,14 @@ export const resolvers = {
       context.user ?? null,
   },
   User: {
-    sightings: (user: User) => findSightingsByUserId(user.id),
-    favorites: (user: User) => findFavoriteSightings(user.id),
+    sightings: (
+      user: User,
+      args: { first?: number | null; after?: string | null },
+    ) => findSightingsByUserId(user.id, args),
+    favorites: (
+      user: User,
+      args: { first?: number | null; after?: string | null },
+    ) => findFavoriteSightings(user.id, args),
   },
   Sighting: {
     ownedByMe: (

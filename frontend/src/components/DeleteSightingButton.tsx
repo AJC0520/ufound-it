@@ -35,19 +35,27 @@ function DeleteSightingButton({
         update: (cache, { data: result }) => {
           if (!result) return
           const id = result.deleteSighting
-          cache.updateQuery({ query: PROFILE_QUERY }, (current) =>
-            current?.me
-              ? {
-                  ...current,
-                  me: {
-                    ...current.me,
-                    sightings: current.me.sightings.filter(
-                      (report) => report.id !== id,
-                    ),
-                  },
-                }
-              : current,
-          )
+          // The end cursor is left as it is. The next page is found by the
+          // last report's position, so it still works if that report is
+          // the one deleted.
+          cache.updateQuery({ query: PROFILE_QUERY }, (current) => {
+            if (!current?.me) return current
+            const { sightings } = current.me
+            const edges = sightings.edges.filter((edge) => edge.node.id !== id)
+            return {
+              ...current,
+              me: {
+                ...current.me,
+                sightings: {
+                  ...sightings,
+                  edges,
+                  totalCount:
+                    sightings.totalCount -
+                    (sightings.edges.length - edges.length),
+                },
+              },
+            }
+          })
           cache.evict({ id: cache.identify({ __typename: 'Sighting', id }) })
           cache.evict({ fieldName: 'sighting', args: { id } })
           cache.evict({ fieldName: 'sightings' })

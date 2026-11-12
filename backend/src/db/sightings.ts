@@ -328,12 +328,35 @@ function afterCursor({ sort, value, id }: Cursor) {
   }
 }
 
+const pageSize = (first?: number | null) =>
+  Math.min(Math.max(first ?? 20, 1), 100)
+
+// The rows are fetched with one extra, which tells whether there is a next
+// page and is left out of the page itself.
+function toPage(
+  rows: RowDataPacket[],
+  first: number,
+  cursorOf: (row: RowDataPacket) => string,
+) {
+  const edges = rows.slice(0, first).map((row) => ({
+    cursor: cursorOf(row),
+    node: toNode(row),
+  }))
+  return {
+    edges,
+    pageInfo: {
+      hasNextPage: rows.length > first,
+      endCursor: edges.at(-1)?.cursor ?? null,
+    },
+  }
+}
+
 // Counting every match would take longer the more there are, so the count
 // stops here and the API reports that there are more.
 const COUNT_LIMIT = 10_000
 
 export async function findSightings(args: SightingsArgs) {
-  const first = Math.min(Math.max(args.first ?? 20, 1), 100)
+  const first = pageSize(args.first)
   const sort = args.sort ?? 'DATE_DESC'
   const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
@@ -388,17 +411,8 @@ export async function findSightings(args: SightingsArgs) {
     [...params, first + 1],
   )
 
-  const edges = rows.slice(0, first).map((row) => ({
-    cursor: encodeCursor(sort, row),
-    node: toNode(row),
-  }))
-
   return {
-    edges,
-    pageInfo: {
-      hasNextPage: rows.length > first,
-      endCursor: edges.at(-1)?.cursor ?? null,
-    },
+    ...toPage(rows, first, (row) => encodeCursor(sort, row)),
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
     shapeCounts,
@@ -561,26 +575,117 @@ export async function findSightingById(id: string) {
   return rows[0] ? toNode(rows[0]) : null
 }
 
-export async function findSightingsByUserId(userId: number) {
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `${SELECT} ${FROM} WHERE s.CREATED_BY_USER_ID = ?
-     ORDER BY s.DATE_POSTED DESC, s.UFO_SIGHTING_ID DESC`,
-    [userId],
-  )
-  return rows.map(toNode)
+/**
+ * One page of a user's sightings, most recently submitted first. Uses the
+ * same order and cursors as the public list's POSTED_DESC sort, so reports
+ * submitted at the same second are neither repeated nor skipped.
+ */
+export async function findSightingsByUserId(
+  userId: number,
+  args: { first?: number | null; after?: string | null } = {},
+) {
+  const first = pageSize(args.first)
+  const sort = 'POSTED_DESC'
+  const conditions = ['s.CREATED_BY_USER_ID = ?']
+  const params: (string | number)[] = [userId]
+  if (args.after) {
+    const after = afterCursor(decodeCursor(args.after, sort))
+    conditions.push(after.condition)
+    params.push(...after.params)
+  }
+
+  // A user has few sightings next to the dataset, and the foreign key's
+  // index on CREATED_BY_USER_ID finds them, so the count needs no limit.
+  const [[countRows], [rows]] = await Promise.all([
+    pool.query<(RowDataPacket & { total: number })[]>(
+      'SELECT COUNT(*) AS total FROM UFO_SIGHTINGS WHERE CREATED_BY_USER_ID = ?',
+      [userId],
+    ),
+    pool.query<RowDataPacket[]>(
+      `${SELECT} ${FROM} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
+      [...params, first + 1],
+    ),
+  ])
+
+  return {
+    ...toPage(rows, first, (row) => encodeCursor(sort, row)),
+    totalCount: countRows[0]?.total ?? 0,
+  }
 }
 
-/** The sightings the user has saved, the most recently saved first. */
-export async function findFavoriteSightings(userId: number) {
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `${SELECT}
-     FROM FAVORITES f
-     JOIN UFO_SIGHTINGS s ON s.UFO_SIGHTING_ID = f.UFO_SIGHTING_ID ${JOINS}
-     WHERE f.USER_ID = ?
-     ORDER BY f.CREATED_AT DESC, f.UFO_SIGHTING_ID DESC`,
-    [userId],
-  )
-  return rows.map(toNode)
+// The last favorite of a page: when it was saved, and which sighting it is,
+// since several can be saved in the same second.
+interface FavoriteCursor {
+  savedAt: string
+  id: number
+}
+
+function encodeFavoriteCursor(row: RowDataPacket) {
+  const cursor: FavoriteCursor = { savedAt: row.savedAt, id: row.id }
+  return Buffer.from(JSON.stringify(cursor)).toString('base64')
+}
+
+function decodeFavoriteCursor(text: string): FavoriteCursor {
+  let cursor: Partial<FavoriteCursor> | null = null
+  try {
+    cursor = JSON.parse(Buffer.from(text, 'base64').toString())
+  } catch {
+    // Rejected below.
+  }
+  if (
+    typeof cursor?.savedAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(cursor.savedAt) ||
+    !Number.isSafeInteger(cursor.id)
+  ) {
+    throw new GraphQLError('after is not a valid cursor for favorites.', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+  return cursor as FavoriteCursor
+}
+
+/**
+ * One page of the sightings the user has saved, the most recently saved
+ * first. The sighting's id breaks ties between favorites saved in the same
+ * second, so no page repeats or skips one.
+ */
+export async function findFavoriteSightings(
+  userId: number,
+  args: { first?: number | null; after?: string | null } = {},
+) {
+  const first = pageSize(args.first)
+  const conditions = ['f.USER_ID = ?']
+  const params: (string | number)[] = [userId]
+  if (args.after) {
+    const { savedAt, id } = decodeFavoriteCursor(args.after)
+    conditions.push(
+      '(f.CREATED_AT < ? OR (f.CREATED_AT = ? AND f.UFO_SIGHTING_ID < ?))',
+    )
+    params.push(savedAt, savedAt, id)
+  }
+
+  // The primary key starts with USER_ID, so a user's favorites are found
+  // without reading the rest, and the count needs no limit.
+  const [[countRows], [rows]] = await Promise.all([
+    pool.query<(RowDataPacket & { total: number })[]>(
+      'SELECT COUNT(*) AS total FROM FAVORITES WHERE USER_ID = ?',
+      [userId],
+    ),
+    pool.query<RowDataPacket[]>(
+      `${SELECT}, f.CREATED_AT AS savedAt
+       FROM FAVORITES f
+       JOIN UFO_SIGHTINGS s ON s.UFO_SIGHTING_ID = f.UFO_SIGHTING_ID ${JOINS}
+       ${toWhere(conditions)}
+       ORDER BY f.CREATED_AT DESC, f.UFO_SIGHTING_ID DESC
+       LIMIT ?`,
+      [...params, first + 1],
+    ),
+  ])
+
+  return {
+    ...toPage(rows, first, encodeFavoriteCursor),
+    totalCount: countRows[0]?.total ?? 0,
+  }
 }
 
 export async function findShapes(): Promise<string[]> {
