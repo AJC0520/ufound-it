@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { mockGraphql } from './mock-graphql'
+import { submitReport } from './submit-report'
 
 // The axe rules for WCAG 2.0, 2.1 and 2.2 at levels A and AA, the level
 // the README says we aim for.
@@ -15,10 +16,11 @@ const WCAG_AA_TAGS = [
 
 // Each page in the state a user sees once it has loaded. The submit form
 // is also checked with its errors showing, since those add new text and
-// colours to the page.
+// colours to the page. `path` is a function for pages that need setup
+// first, and returns where to go once it is done.
 const pages: {
   name: string
-  path: string
+  path: string | ((page: Page) => Promise<string>)
   ready: (page: Page) => Promise<void>
 }[] = [
   {
@@ -55,6 +57,24 @@ const pages: {
       ).toBeVisible(),
   },
   {
+    // Only the browser that submitted a sighting can edit it, so this
+    // submits one first and opens the edit page of the new report.
+    name: 'edit page',
+    path: async (page) => {
+      await submitReport(page, 'Trondheim', '2024-03-10T21:15')
+      const sightingPath = await page
+        .getByRole('link', { name: 'View your sighting' })
+        .getAttribute('href')
+      return `./${sightingPath}/edit`
+    },
+    ready: async (page) => {
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Edit sighting' }),
+      ).toBeVisible()
+      await expect(page.getByLabel(/^City/)).toHaveValue('Trondheim')
+    },
+  },
+  {
     name: 'submit page with errors',
     path: './#/submit',
     ready: async (page) => {
@@ -71,6 +91,9 @@ const viewports = [
 ]
 
 for (const { name, path, ready } of pages) {
+  const pathOf = (page: Page) =>
+    typeof path === 'string' ? Promise.resolve(path) : path(page)
+
   for (const viewport of viewports) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`${name} has no WCAG AA violations (${viewport.label}, ${colorScheme})`, async ({
@@ -79,7 +102,7 @@ for (const { name, path, ready } of pages) {
         await page.setViewportSize(viewport)
         await page.emulateMedia({ colorScheme })
         await mockGraphql(page)
-        await page.goto(path)
+        await page.goto(await pathOf(page))
         await ready(page)
 
         const { violations } = await new AxeBuilder({ page })
@@ -104,7 +127,7 @@ for (const { name, path, ready } of pages) {
   test(`${name} fits 320 px without horizontal scrolling`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await mockGraphql(page)
-    await page.goto(path)
+    await page.goto(await pathOf(page))
     await ready(page)
 
     const overflow = await page.evaluate(
