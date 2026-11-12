@@ -155,6 +155,10 @@ export const typeDefs = `#graphql
     count: Int!
     "One of the sightings in it. If count is 1, it is the sighting."
     sightingId: ID!
+    "The place of the sighting nearest this group's average-position pin."
+    city: String
+    state: String
+    country: String
     """
     True if all of them are at exactly the same position, which is common
     since many reports are placed at the centre of a town. Zooming in can

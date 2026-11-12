@@ -29,7 +29,15 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   `search` and `filter` as `sightings`, and `bounds` limits it to the part of
   the world on screen. At most 1,000 groups are returned. Answers are kept
   for ten minutes, since grouping reads every match and the first view is the
-  same for everyone. They are dropped when a sighting is added.
+  same for everyone. They are dropped when a sighting is added. The cluster
+  also returns the city, state and country of the sighting nearest its average
+  map-pin position. The client shows one place name at a time based on map
+  zoom: continent for the world view, country as the view narrows, U.S. state
+  at state-level zoom, and city when close in. U.S. state codes are spelled
+  out. It falls back to the next available level, then pin coordinates.
+  Continent names are looked up locally by country code, with no external
+  geocoding requests. This avoids combining locations from across a large
+  grid cell.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid

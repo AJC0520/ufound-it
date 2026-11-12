@@ -536,17 +536,53 @@ async function queryClusters(args: ClustersArgs) {
   }
 
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT COUNT(*) AS count,
-            AVG(s.LATITUDE) AS latitude,
-            AVG(s.LONGITUDE) AS longitude,
-            MIN(s.UFO_SIGHTING_ID) AS sightingId,
-            (MIN(s.LATITUDE) = MAX(s.LATITUDE)
-              AND MIN(s.LONGITUDE) = MAX(s.LONGITUDE)) AS exact
-     FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
-     ${toWhere(conditions)}
-     GROUP BY FLOOR(s.LATITUDE / ?), FLOOR(s.LONGITUDE / ?)
-     LIMIT ?`,
-    [...(search?.params ?? []), ...params, size, size, CLUSTER_LIMIT],
+    `WITH matching AS (
+       SELECT s.UFO_SIGHTING_ID AS id,
+              s.LATITUDE AS latitude,
+              s.LONGITUDE AS longitude,
+              NULLIF(l.CITY, '') AS city,
+              l.STATE AS state,
+              l.COUNTRY AS country,
+              FLOOR(s.LATITUDE / ?) AS cellLatitude,
+              FLOOR(s.LONGITUDE / ?) AS cellLongitude
+       FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+       ${toWhere(conditions)}
+     ),
+     clusters AS (
+       SELECT cellLatitude, cellLongitude,
+              COUNT(*) AS count,
+              AVG(latitude) AS latitude,
+              AVG(longitude) AS longitude,
+              MIN(id) AS sightingId,
+              (MIN(latitude) = MAX(latitude)
+                AND MIN(longitude) = MAX(longitude)) AS exact
+       FROM matching
+       GROUP BY cellLatitude, cellLongitude
+       LIMIT ?
+     ),
+     rankedPins AS (
+       SELECT m.cellLatitude, m.cellLongitude, m.city, m.state, m.country,
+              ROW_NUMBER() OVER (
+                PARTITION BY m.cellLatitude, m.cellLongitude
+                ORDER BY POW(m.latitude - c.latitude, 2)
+                       + POW(
+                           (m.longitude - c.longitude) * COS(RADIANS(c.latitude)),
+                           2
+                         ), m.id
+              ) AS pinRank
+       FROM matching m
+       JOIN clusters c
+         ON c.cellLatitude = m.cellLatitude
+        AND c.cellLongitude = m.cellLongitude
+     )
+     SELECT c.count, c.latitude, c.longitude, c.sightingId, c.exact,
+            p.city, p.state, p.country
+     FROM clusters c
+     JOIN rankedPins p
+       ON p.cellLatitude = c.cellLatitude
+      AND p.cellLongitude = c.cellLongitude
+      AND p.pinRank = 1`,
+    [size, size, ...(search?.params ?? []), ...params, CLUSTER_LIMIT],
   )
 
   return rows.map((row) => ({
@@ -554,6 +590,13 @@ async function queryClusters(args: ClustersArgs) {
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     sightingId: String(row.sightingId),
+    city: row.city === null || row.city === undefined ? null : String(row.city),
+    state:
+      row.state === null || row.state === undefined ? null : String(row.state),
+    country:
+      row.country === null || row.country === undefined
+        ? null
+        : String(row.country),
     // A comparison arrives as 0 or 1.
     exact: Boolean(row.exact),
   }))

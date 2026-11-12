@@ -17,6 +17,7 @@ import {
 } from '../graphql/queries'
 import { useMediaQuery } from '../hooks/use-media-query'
 import { createRetry } from '../utils/create-retry'
+import { formatClusterPlace } from '../utils/format-cluster-place'
 import MapLabel from './MapLabel'
 import 'leaflet/dist/leaflet.css'
 import './SightingClusterMap.css'
@@ -142,13 +143,23 @@ const formatCount = (count: number) =>
 // The size grows with the logarithm of the count, since the largest groups
 // are thousands of times bigger than the smallest. The range is narrow, so
 // the biggest ones don't cover their neighbours.
-function clusterIcon(count: number) {
+function clusterIcon(count: number, highlighted = false) {
   const size = Math.round(24 + 4 * Math.log10(count))
   return L.divIcon({
-    className: `cluster-marker${count === 1 ? ' cluster-marker--single' : ''}`,
+    className: [
+      'cluster-marker',
+      count === 1 && 'cluster-marker--single',
+      highlighted && 'cluster-marker--highlighted',
+    ]
+      .filter(Boolean)
+      .join(' '),
     html: count === 1 ? '' : formatCount(count),
     iconSize: [size, size],
   })
+}
+
+function clusterKey(cluster: SightingCluster) {
+  return `${cluster.latitude},${cluster.longitude},${cluster.count}`
 }
 
 // About 55 m, more than the cell at the deepest zoom (38 m), so the area
@@ -167,13 +178,6 @@ function areaAround({ latitude, longitude }: SightingCluster): MapBounds {
 
 // How many of the largest groups the list under the map has.
 const LARGEST_GROUPS = 8
-
-// "47.61° N, 122.33° W", so a group can be named without a map.
-function formatPosition(latitude: number, longitude: number) {
-  const part = (value: number, positive: string, negative: string) =>
-    `${Math.abs(value).toFixed(2)}° ${value >= 0 ? positive : negative}`
-  return `${part(latitude, 'N', 'S')}, ${part(longitude, 'E', 'W')}`
-}
 
 interface SightingClusterMapProps {
   /** The same search and filters as the list, so the two show the same. */
@@ -196,6 +200,12 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
   const location = useLocation()
   const [viewport, setViewport] = useState<Viewport | null>(null)
   const [map, setMap] = useState<L.Map | null>(null)
+  const [hoveredClusterKey, setHoveredClusterKey] = useState<string | null>(
+    null,
+  )
+  const [focusedClusterKey, setFocusedClusterKey] = useState<string | null>(
+    null,
+  )
   const listHeading = useRef<HTMLHeadingElement>(null)
   // Leaflet animates zooming and panning on its own, so it is told.
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -309,8 +319,11 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
           <ViewportWatcher onChange={setViewport} />
           {clusters.map((cluster) => (
             <ClusterMarker
-              key={`${cluster.latitude},${cluster.longitude},${cluster.count}`}
+              key={clusterKey(cluster)}
               cluster={cluster}
+              highlighted={
+                clusterKey(cluster) === (focusedClusterKey ?? hoveredClusterKey)
+              }
               onActivate={() => activate(cluster)}
             />
           ))}
@@ -330,16 +343,26 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
           </h2>
           <ul>
             {largest.map((cluster) => (
-              <li
-                key={`${cluster.latitude},${cluster.longitude},${cluster.count}`}
-              >
-                <button type="button" onClick={() => activate(cluster, true)}>
-                  <span>
-                    <strong>{cluster.count.toLocaleString('en')}</strong>{' '}
-                    {cluster.count === 1 ? 'sighting' : 'sightings'} near{' '}
+              <li key={clusterKey(cluster)}>
+                <button
+                  type="button"
+                  onClick={() => activate(cluster, true)}
+                  onPointerEnter={() =>
+                    setHoveredClusterKey(clusterKey(cluster))
+                  }
+                  onPointerLeave={() => setHoveredClusterKey(null)}
+                  onFocus={() => setFocusedClusterKey(clusterKey(cluster))}
+                  onBlur={() => setFocusedClusterKey(null)}
+                >
+                  <span className="cluster-list__summary">
                     <span className="cluster-list__position">
-                      {formatPosition(cluster.latitude, cluster.longitude)}
-                    </span>
+                      {formatClusterPlace(
+                        cluster,
+                        viewport?.zoom ?? START_VIEW.zoom,
+                      )}
+                    </span>{' '}
+                    · <strong>{cluster.count.toLocaleString('en')}</strong>{' '}
+                    {cluster.count === 1 ? 'sighting' : 'sightings'}
                   </span>
                   <span className="cluster-list__action">
                     {actionOf(cluster)}
@@ -356,14 +379,19 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
 
 function ClusterMarker({
   cluster,
+  highlighted,
   onActivate,
 }: {
   cluster: SightingCluster
+  highlighted: boolean
   onActivate: () => void
 }) {
   // A new icon makes Leaflet replace the marker's element, so it is only
-  // made again when the count changes.
-  const icon = useMemo(() => clusterIcon(cluster.count), [cluster.count])
+  // made again when the count or highlight state changes.
+  const icon = useMemo(
+    () => clusterIcon(cluster.count, highlighted),
+    [cluster.count, highlighted],
+  )
 
   return (
     <Marker

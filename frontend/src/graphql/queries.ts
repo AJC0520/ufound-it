@@ -226,6 +226,10 @@ export interface SightingCluster {
   count: number
   /** One of the sightings in it. If `count` is 1, it is the sighting. */
   sightingId: string
+  /** Place of the sighting nearest the average-position pin, when available. */
+  city: string | null
+  state: string | null
+  country: string | null
   /** All at the same position, so zooming in can never split the group. */
   exact: boolean
 }
@@ -261,6 +265,9 @@ export const SIGHTING_CLUSTERS_QUERY: TypedDocumentNode<
       longitude
       count
       sightingId
+      city
+      state
+      country
       exact
     }
   }

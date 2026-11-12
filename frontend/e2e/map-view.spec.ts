@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockGraphql } from './mock-graphql'
+import type { SightingCluster } from '../src/graphql/queries'
 
 test.beforeEach(async ({ page }) => {
   await mockGraphql(page)
@@ -85,7 +86,15 @@ test('zooms with the wheel only while Ctrl is held', async ({ page }) => {
 // Answers the map with one group of three sightings at the position of
 // Oslo, like many reports that are placed at the centre of a town. Added
 // after mockGraphql, so it runs first and other requests reach the mock.
-async function mockOneGroup(page: Page, exact: boolean) {
+async function mockOneGroup(
+  page: Page,
+  exact: boolean,
+  place: Pick<SightingCluster, 'city' | 'state' | 'country'> = {
+    city: 'Oslo',
+    state: null,
+    country: 'no',
+  },
+) {
   await page.route('**/project2/graphql', (route) => {
     const { operationName } = route.request().postDataJSON() as {
       operationName: string
@@ -101,6 +110,7 @@ async function mockOneGroup(page: Page, exact: boolean) {
               longitude: 10.7522454,
               count: 3,
               sightingId: '3',
+              ...place,
               exact,
             },
           ],
@@ -147,7 +157,7 @@ test('a keyboard user opens the sightings of a group through the list', async ({
   await page.getByRole('button', { name: 'Map' }).click()
 
   const group = page.getByRole('button', {
-    name: /3 sightings near 59\.91° N, 10\.75° E/,
+    name: /Europe · 3 sightings/,
   })
   await expect(group).toContainText('Show list')
   await group.focus()
@@ -169,7 +179,9 @@ test('a keyboard user zooms into a group that can be split', async ({
   await mockOneGroup(page, false)
   await page.getByRole('button', { name: 'Map' }).click()
 
-  const group = page.getByRole('button', { name: /3 sightings near/ })
+  const group = page.getByRole('button', {
+    name: /Europe · 3 sightings/,
+  })
   await expect(group).toContainText('Zoom in')
   // It starts as far out as the map goes, where zooming out is disabled.
   await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
@@ -182,4 +194,60 @@ test('a keyboard user zooms into a group that can be split', async ({
   await expect(
     page.getByRole('heading', { name: 'Largest groups in view' }),
   ).toBeFocused()
+})
+
+test('shows a location level that matches the map zoom', async ({ page }) => {
+  await mockOneGroup(page, false, {
+    city: 'Chicago',
+    state: 'il',
+    country: 'us',
+  })
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const group = page.getByRole('button', {
+    name: /North America · 3 sightings/,
+  })
+  await expect(group).toContainText('Zoom in')
+  await group.click()
+
+  const stateGroup = page.getByRole('button', {
+    name: /Illinois · 3 sightings/,
+  })
+  await expect(stateGroup).toBeVisible()
+  await stateGroup.click()
+
+  await expect(
+    page.getByRole('button', { name: /Chicago · 3 sightings/ }),
+  ).toBeVisible()
+})
+
+test('keeps the largest-group cards the same height', async ({ page }) => {
+  await page.getByRole('button', { name: 'Map' }).click()
+  const cards = page.locator('.cluster-list li button')
+  await expect(cards).toHaveCount(8)
+
+  const heights = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().height),
+  )
+  expect(new Set(heights).size).toBe(1)
+})
+
+test('highlights a map group when its card is hovered or focused', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const card = page.getByRole('button', { name: /Europe · 3 sightings/ })
+  const marker = page.locator('.cluster-marker').first()
+
+  await card.hover()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+  await expect(marker).toHaveCSS('outline-width', '3px')
+
+  await page.mouse.move(0, 0)
+  await expect(marker).not.toHaveClass(/cluster-marker--highlighted/)
+
+  await card.focus()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
 })

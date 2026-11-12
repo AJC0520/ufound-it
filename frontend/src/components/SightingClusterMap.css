@@ -84,6 +84,16 @@
   border-width: 1.5px;
 }
 
+.cluster-marker--highlighted {
+  outline: 3px solid var(--text-h);
+  outline-offset: 3px;
+  background: var(--accent-strong);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 2px 8px rgb(0 0 0 / 0.45);
+  z-index: 1000 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cluster-marker {
     transition: none;
@@ -103,6 +113,7 @@
   ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-auto-rows: 1fr;
     gap: 8px;
     margin: 0;
     padding: 0;
@@ -110,10 +121,14 @@
   }
 
   button {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
     width: 100%;
+    height: 100%;
     box-sizing: border-box;
+    min-height: 100px;
     padding: 10px 14px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -135,9 +150,12 @@
   }
 }
 
-/* The two coordinates stay together when the text wraps. */
+.cluster-list__summary {
+  line-height: 1.4;
+}
+
 .cluster-list__position {
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .cluster-list__action {
