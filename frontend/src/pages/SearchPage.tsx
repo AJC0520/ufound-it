@@ -6,6 +6,7 @@ import SearchFilters from '../components/SearchFilters'
 import SightingList from '../components/SightingList'
 import ViewToggle from '../components/ViewToggle'
 import { useDocumentTitle } from '../hooks/use-document-title'
+import { useSearchPageMemory } from '../hooks/use-search-page-memory'
 import { useSightingSearch } from '../hooks/use-sighting-search'
 import './SearchPage.css'
 
@@ -40,6 +41,8 @@ function SearchPage() {
     loadingMore,
     loadMoreFailed,
   } = useSightingSearch()
+  // Coming back from a sighting returns to the same place on the page.
+  const { initialMapView, rememberMapView } = useSearchPageMemory()
 
   // Pressing a group on the map opens the list. The map is gone then, so
   // focus goes to the results heading, which also gets the new count read out.
@@ -82,6 +85,8 @@ function SearchPage() {
         >
           <SightingClusterMap
             search={mapSearch}
+            initialView={initialMapView}
+            onViewChange={rememberMapView}
             onShowArea={(area) => {
               focusResults.current = true
               showArea(area)

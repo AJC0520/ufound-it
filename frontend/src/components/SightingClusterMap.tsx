@@ -16,6 +16,7 @@ import {
   type SightingClustersVariables,
 } from '../graphql/queries'
 import { useMediaQuery } from '../hooks/use-media-query'
+import type { MapView } from '../hooks/use-search-page-memory'
 import { createRetry } from '../utils/create-retry'
 import { formatClusterPlace } from '../utils/format-cluster-place'
 import MapLabel from './MapLabel'
@@ -228,6 +229,10 @@ interface SightingClusterMapProps {
   search: Pick<SightingClustersVariables, 'search' | 'filter'>
   /** Opens the list for a group that zooming in can't split. */
   onShowArea: (area: MapBounds) => void
+  /** Where to start instead of the whole world, when coming back. */
+  initialView?: MapView
+  /** Told where the map is after every move, so it can be put back. */
+  onViewChange?: (view: MapView) => void
 }
 
 /**
@@ -239,7 +244,12 @@ interface SightingClusterMapProps {
  * The list of the largest groups under the map does the same for the
  * keyboard and screen readers, and the page's own list is one button away.
  */
-function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
+function SightingClusterMap({
+  search,
+  onShowArea,
+  initialView = START_VIEW,
+  onViewChange,
+}: SightingClusterMapProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [viewport, setViewport] = useState<Viewport | null>(null)
@@ -391,6 +401,19 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
     }
   }
 
+  useEffect(() => {
+    if (!map || !onViewChange) return
+    const report = () => {
+      const center = map.getCenter()
+      onViewChange({ center: [center.lat, center.lng], zoom: map.getZoom() })
+    }
+    report()
+    map.on('moveend', report)
+    return () => {
+      map.off('moveend', report)
+    }
+  }, [map, onViewChange])
+
   // A single sighting in the list shows the same preview, so it works with
   // the keyboard as well. Groups only get the highlight.
   const previewHandlers = (cluster: SightingCluster) =>
@@ -410,7 +433,7 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
         ? 'Zoom in'
         : 'Show list'
 
-  const zoom = viewport?.zoom ?? START_VIEW.zoom
+  const zoom = viewport?.zoom ?? initialView.zoom
   const highlightedKey =
     focusedClusterKey ??
     hoveredClusterKey ??
@@ -455,8 +478,8 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
       >
         <MapContainer
           ref={setMap}
-          center={START_VIEW.center}
-          zoom={START_VIEW.zoom}
+          center={initialView.center}
+          zoom={initialView.zoom}
           minZoom={2}
           // Quarter steps, so the minimum zoom can fit the world exactly.
           zoomSnap={0.25}
