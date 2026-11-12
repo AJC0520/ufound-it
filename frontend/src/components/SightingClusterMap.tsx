@@ -140,11 +140,32 @@ const formatCount = (count: number) =>
     ? `${(count / 1000).toFixed(count >= 10_000 ? 0 : 1).replace('.0', '')}k`
     : String(count)
 
+// Leaflet puts the icon's html straight into the page, and place names come
+// from user reports.
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        char
+      ]!,
+  )
+
+// How much bigger the group of the hovered or focused card is drawn. Leaflet
+// places markers with a transform, so the size grows instead of scaling.
+const HIGHLIGHT_SCALE = 1.15
+
 // The size grows with the logarithm of the count, since the largest groups
 // are thousands of times bigger than the smallest. The range is narrow, so
 // the biggest ones don't cover their neighbours.
-function clusterIcon(count: number, highlighted = false) {
-  const size = Math.round(24 + 4 * Math.log10(count))
+// A highlighted group also gets a tag with its place, so it is clear which
+// card it belongs to. The card already says it to screen readers.
+function clusterIcon(count: number, tag?: string) {
+  const highlighted = tag !== undefined
+  const size = Math.round(
+    (24 + 4 * Math.log10(count)) * (highlighted ? HIGHLIGHT_SCALE : 1),
+  )
+  const label = count === 1 ? '' : formatCount(count)
   return L.divIcon({
     className: [
       'cluster-marker',
@@ -153,7 +174,11 @@ function clusterIcon(count: number, highlighted = false) {
     ]
       .filter(Boolean)
       .join(' '),
-    html: count === 1 ? '' : formatCount(count),
+    html: highlighted
+      ? `${label}<span class="cluster-marker__tag" aria-hidden="true">${escapeHtml(
+          `${tag} · ${formatCount(count)}`,
+        )}</span>`
+      : label,
     iconSize: [size, size],
   })
 }
@@ -264,6 +289,13 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
         ? 'Zoom in'
         : 'Show list'
 
+  const zoom = viewport?.zoom ?? START_VIEW.zoom
+  const highlightedKey = focusedClusterKey ?? hoveredClusterKey
+  // The other groups fade only while the highlighted one is on the map.
+  const highlighting = clusters.some(
+    (cluster) => clusterKey(cluster) === highlightedKey,
+  )
+
   const summary = error
     ? ''
     : !viewport || (loading && clusters.length === 0)
@@ -292,7 +324,11 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
         </div>
       )}
 
-      <div className="cluster-map" aria-busy={loading}>
+      <div
+        className="cluster-map"
+        aria-busy={loading}
+        data-highlighting={highlighting}
+      >
         <MapContainer
           ref={setMap}
           center={START_VIEW.center}
@@ -308,9 +344,12 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
           // Switched on while Ctrl is held, see CtrlScrollZoom.
           scrollWheelZoom={false}
         >
+          {/* One host for every map and the list thumbnails, so a tile is
+              downloaded and cached once. OpenStreetMap also asks clients not
+              to use the old a., b. and c. subdomains. */}
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             noWrap
           />
           <MapLabel label="Map of sightings, grouped by area. Press the List button to read them." />
@@ -321,8 +360,10 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
             <ClusterMarker
               key={clusterKey(cluster)}
               cluster={cluster}
-              highlighted={
-                clusterKey(cluster) === (focusedClusterKey ?? hoveredClusterKey)
+              tag={
+                clusterKey(cluster) === highlightedKey
+                  ? formatClusterPlace(cluster, zoom)
+                  : undefined
               }
               onActivate={() => activate(cluster)}
             />
@@ -346,6 +387,7 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
               <li key={clusterKey(cluster)}>
                 <button
                   type="button"
+                  data-highlighted={clusterKey(cluster) === highlightedKey}
                   onClick={() => activate(cluster, true)}
                   onPointerEnter={() =>
                     setHoveredClusterKey(clusterKey(cluster))
@@ -355,11 +397,9 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
                   onBlur={() => setFocusedClusterKey(null)}
                 >
                   <span className="cluster-list__summary">
+                    <span className="cluster-list__dot" aria-hidden="true" />
                     <span className="cluster-list__position">
-                      {formatClusterPlace(
-                        cluster,
-                        viewport?.zoom ?? START_VIEW.zoom,
-                      )}
+                      {formatClusterPlace(cluster, zoom)}
                     </span>{' '}
                     · <strong>{cluster.count.toLocaleString('en')}</strong>{' '}
                     {cluster.count === 1 ? 'sighting' : 'sightings'}
@@ -379,18 +419,19 @@ function SightingClusterMap({ search, onShowArea }: SightingClusterMapProps) {
 
 function ClusterMarker({
   cluster,
-  highlighted,
+  tag,
   onActivate,
 }: {
   cluster: SightingCluster
-  highlighted: boolean
+  /** The place shown above the group while its card is hovered or focused. */
+  tag?: string
   onActivate: () => void
 }) {
   // A new icon makes Leaflet replace the marker's element, so it is only
-  // made again when the count or highlight state changes.
+  // made again when the count or highlight changes.
   const icon = useMemo(
-    () => clusterIcon(cluster.count, highlighted),
-    [cluster.count, highlighted],
+    () => clusterIcon(cluster.count, tag),
+    [cluster.count, tag],
   )
 
   return (
