@@ -62,9 +62,10 @@ export const SIGHTING_FIELDS = gql`
     userSubmitted
     locationUncertain
     ownedByMe
+    favoritedByMe
   }
 `
-/** How many of the user's sightings the profile loads at a time, like the search list. */
+/** How many sightings the profile loads at a time in each list, like the search list. */
 export const PROFILE_PAGE_SIZE = 10
 
 /** One page of the user's sightings, like SightingsQueryData without filters. */
@@ -93,6 +94,40 @@ export const PROFILE_QUERY: TypedDocumentNode<
       email
       createdAt
       sightings(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...SightingFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
+      }
+    }
+  }
+  ${SIGHTING_FIELDS}
+`
+
+export interface FavoritesQueryData {
+  me: (Pick<User, 'id'> & { favorites: UserSightingConnection }) | null
+}
+
+/**
+ * A page of the sightings the user has saved, most recently saved first. It
+ * is a query of its own, so "load more" of the favorites does not ask for
+ * the user's sightings again, and the other way round.
+ */
+export const FAVORITES_QUERY: TypedDocumentNode<
+  FavoritesQueryData,
+  { first?: number; after?: string | null }
+> = gql`
+  query Favorites($first: Int, $after: String) {
+    me {
+      id
+      favorites(first: $first, after: $after) {
         edges {
           cursor
           node {

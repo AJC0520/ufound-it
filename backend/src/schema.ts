@@ -1,6 +1,13 @@
 import { GraphQLError } from 'graphql'
 import {
+  addFavorite,
+  createFavoriteChecker,
+  removeFavorite,
+  type FavoriteChecker,
+} from './db/favorites.ts'
+import {
   findCountries,
+  findFavoriteSightings,
   findOnThisDay,
   findShapes,
   findSightingById,
@@ -45,6 +52,8 @@ export const typeDefs = `#graphql
     locationUncertain: Boolean!
     "True if the current anonymous user submitted this sighting."
     ownedByMe: Boolean!
+    "True if the current anonymous user has saved this sighting as a favorite. False without a user key."
+    favoritedByMe: Boolean!
   }
 
   "An anonymous user (created by createAnonymousUser)."
@@ -59,13 +68,18 @@ export const typeDefs = `#graphql
     \`first\` is limited to 1-100.
     """
     sightings(first: Int = 20, after: String): UserSightingConnection!
+    """
+    A page of the sightings this user has saved, most recently saved first.
+    \`first\` is limited to 1-100.
+    """
+    favorites(first: Int = 20, after: String): UserSightingConnection!
   }
 
-  "A page of one user's sightings. It has no filters, so no filter counts."
+  "A page of a user's sightings or favorites. It has no filters, so no filter counts."
   type UserSightingConnection {
     edges: [SightingEdge!]!
     pageInfo: PageInfo!
-    "Number of the user's sightings across all pages."
+    "Number of sightings across all pages."
     totalCount: Int!
   }
 
@@ -230,6 +244,20 @@ export const typeDefs = `#graphql
     deleteSighting(id: ID!): ID!
 
     """
+    Saves a sighting as a favorite of the current user. Saving one that is
+    already saved is not an error. Requires authentication. Fails with code
+    NOT_FOUND if there is no such sighting.
+    """
+    favoriteSighting(id: ID!): Sighting!
+
+    """
+    Removes a sighting from the current user's favorites. Removing one that
+    is not a favorite is not an error. Requires authentication. Fails with
+    code NOT_FOUND if there is no such sighting.
+    """
+    unfavoriteSighting(id: ID!): Sighting!
+
+    """
     Creates an anonymous user and returns the user and a one-time key.
     The key should be returned to the client once; the server only stores its hash.
     The client sends the key in the Authorization header as "Bearer <key>" on later requests.
@@ -245,6 +273,36 @@ export const typeDefs = `#graphql
     key: String!
   }
 `
+
+interface Context {
+  user?: User | null
+  isFavorite?: FavoriteChecker
+}
+
+// Made when it is first needed and kept on the context, which lives for one
+// request, so all the sightings of a response share one lookup.
+function favoriteChecker(context: Context) {
+  context.isFavorite ??= createFavoriteChecker(context.user?.id ?? null)
+  return context.isFavorite
+}
+
+async function changeFavorite(id: string, context: Context, saved: boolean) {
+  if (!context.user) {
+    throw new GraphQLError('A user key is required to save favorites.', {
+      extensions: { code: 'UNAUTHENTICATED' },
+    })
+  }
+  const sighting = await findSightingById(id)
+  if (!sighting) {
+    throw new GraphQLError('There is no sighting with that id.', {
+      extensions: { code: 'NOT_FOUND' },
+    })
+  }
+  if (saved) await addFavorite(context.user.id, id)
+  else await removeFavorite(context.user.id, id)
+  // favoritedByMe is read after this, so it shows the new state.
+  return sighting
+}
 
 export const resolvers = {
   Query: {
@@ -266,6 +324,10 @@ export const resolvers = {
       user: User,
       args: { first?: number | null; after?: string | null },
     ) => findSightingsByUserId(user.id, args),
+    favorites: (
+      user: User,
+      args: { first?: number | null; after?: string | null },
+    ) => findFavoriteSightings(user.id, args),
   },
   Sighting: {
     ownedByMe: (
@@ -273,6 +335,11 @@ export const resolvers = {
       _args: unknown,
       context: { user?: User | null },
     ) => Boolean(context.user && sighting.createdByUserId === context.user.id),
+    favoritedByMe: (
+      sighting: { id: string },
+      _args: unknown,
+      context: Context,
+    ) => favoriteChecker(context)(String(sighting.id)),
   },
   Mutation: {
     createSighting: (
@@ -318,6 +385,16 @@ export const resolvers = {
       }
       return updateSightingById(id, result.value, context.user.id)
     },
+    favoriteSighting: (
+      _parent: unknown,
+      { id }: { id: string },
+      context: Context,
+    ) => changeFavorite(id, context, true),
+    unfavoriteSighting: (
+      _parent: unknown,
+      { id }: { id: string },
+      context: Context,
+    ) => changeFavorite(id, context, false),
     deleteSighting: (
       _parent: unknown,
       { id }: { id: string },

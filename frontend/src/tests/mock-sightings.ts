@@ -18,6 +18,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '2',
@@ -35,6 +36,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '3',
@@ -53,6 +55,7 @@ export const mockSightings: UfoSighting[] = [
     // Flagged so the end-to-end accessibility checks cover the label.
     locationUncertain: true,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '4',
@@ -70,6 +73,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '5',
@@ -87,6 +91,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '6',
@@ -104,6 +109,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '7',
@@ -121,6 +127,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '8',
@@ -138,6 +145,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '9',
@@ -155,6 +163,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '10',
@@ -172,6 +181,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '11',
@@ -189,6 +199,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
   {
     id: '12',
@@ -206,6 +217,7 @@ export const mockSightings: UfoSighting[] = [
     userSubmitted: false,
     locationUncertain: false,
     ownedByMe: false,
+    favoritedByMe: false,
   },
 ]
 

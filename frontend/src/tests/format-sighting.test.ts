@@ -24,6 +24,7 @@ const sighting: UfoSighting = {
   userSubmitted: false,
   locationUncertain: false,
   ownedByMe: false,
+  favoritedByMe: false,
 }
 
 describe('sighting formatters', () => {

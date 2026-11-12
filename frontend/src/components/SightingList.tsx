@@ -7,8 +7,9 @@ import {
   formatLocation,
   formatShape,
 } from '../utils/format-sighting'
-import { prefersLessData } from '../utils/map-tile'
+import { hasMapPictures } from '../utils/map-tile'
 import LocationUncertainBadge from './LocationUncertainBadge'
+import MapCredit from './MapCredit'
 import MapThumbnail from './MapThumbnail'
 import UserSubmittedBadge from './UserSubmittedBadge'
 import './SightingList.css'
@@ -16,8 +17,23 @@ import './SightingList.css'
 interface SightingListProps {
   heading?: string
   headingLevel?: 1 | 2
+  /**
+   * The id of the heading. Pages with more than one list give each its own,
+   * since an id may only be used once. The search page's focus handling
+   * looks for the default.
+   */
+  headingId?: string
   emptyMessage?: ReactNode
-  renderActions?: (sighting: UfoSighting) => ReactNode
+  /**
+   * Whether the credit for the map pictures is shown under the list. A page
+   * with more than one list turns it off and shows it once itself.
+   */
+  showMapCredit?: boolean
+  /**
+   * Buttons and links for one sighting. `titleId` is the id of its title, so
+   * a button called just "Favorite" can be described by which sighting it is.
+   */
+  renderActions?: (sighting: UfoSighting, titleId: string) => ReactNode
   sightings: UfoSighting[]
   /** Matches across all pages, not just the sightings shown. */
   totalCount: number
@@ -40,7 +56,9 @@ function DateValue({ date }: { date: string | null }) {
 function SightingList({
   heading = 'Sightings',
   headingLevel = 1,
+  headingId = 'results-heading',
   emptyMessage = 'No sightings match your search and filters. Try another search or adjust or clear your filters.',
+  showMapCredit = true,
   renderActions,
   sightings,
   totalCount,
@@ -86,11 +104,11 @@ function SightingList({
   }, [sightings.length])
 
   return (
-    <section className="sighting-results" aria-labelledby="results-heading">
+    <section className="sighting-results" aria-labelledby={headingId}>
       <div className="sighting-results__header">
         {/* Focusable, so the page can move focus here after the map opens the
             list. */}
-        <ResultsHeading id="results-heading" tabIndex={-1}>
+        <ResultsHeading id={headingId} tabIndex={-1}>
           {heading}
         </ResultsHeading>
         <p aria-live="polite">{summary}</p>
@@ -121,7 +139,7 @@ function SightingList({
               <article className="sighting-list__content">
                 <div className="sighting-list__topline">
                   <div className="sighting-list__heading">
-                    <SightingHeading>
+                    <SightingHeading id={`${headingId}-title-${sighting.id}`}>
                       {/* Carries the current search so the detail page can
                           link back to the same results. */}
                       <Link
@@ -162,7 +180,10 @@ function SightingList({
                 {sighting.comments && <p>{sighting.comments}</p>}
                 {renderActions && (
                   <div className="sighting-list__actions">
-                    {renderActions(sighting)}
+                    {renderActions(
+                      sighting,
+                      `${headingId}-title-${sighting.id}`,
+                    )}
                   </div>
                 )}
               </article>
@@ -171,18 +192,7 @@ function SightingList({
         </ul>
       )}
 
-      {/* The thumbnails are OpenStreetMap tiles, which must be credited. Only
-          shown where a thumbnail is (not for users who want less data). */}
-      {!error &&
-        !prefersLessData() &&
-        sightings.some((sighting) => sighting.latitude !== null) && (
-          <p className="sighting-results__credit">
-            Map pictures ©{' '}
-            <a href="https://www.openstreetmap.org/copyright">
-              OpenStreetMap contributors
-            </a>
-          </p>
-        )}
+      {showMapCredit && !error && hasMapPictures(sightings) && <MapCredit />}
 
       {!error && hasNextPage && (
         <div className="sighting-results__more">

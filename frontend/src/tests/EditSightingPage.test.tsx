@@ -31,6 +31,7 @@ const original = {
   latitude: 63.43,
   longitude: 10.39,
   ownedByMe: true,
+  favoritedByMe: false,
   userSubmitted: true,
 }
 const loaded = {

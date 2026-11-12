@@ -42,7 +42,17 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   recently submitted first, with `totalCount` and `pageInfo`. `first` is 20 by
   default and at most 100. It pages like `sightings` below, so the profile
   only loads what it shows however many reports a user has.
-
+- `favoriteSighting(id)` and `unfavoriteSighting(id)` save and remove a
+  favorite of the current user, who is recognised by the key in the
+  `Authorization` header. Doing either twice is not an error. Without a key
+  they fail with `UNAUTHENTICATED`, and an id that does not exist fails with
+  `NOT_FOUND`. Both return the sighting. Favorites are kept in the `FAVORITES`
+  table, one row for each user and sighting.
+- `me.favorites(first, after)` returns a page of the sightings the user has
+  saved, the most recently saved first, with `totalCount` and `pageInfo`, like
+  `me.sightings`. `Sighting.favoritedByMe` says if the current user has saved
+  one, and is `false` without a key. A response asks the database once for all
+  of its sightings, not once for each.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
 - `onThisDay(month, day)` returns how many sightings there have been on a date
@@ -136,6 +146,11 @@ came from (the server rejects others with `BAD_USER_INPUT`).
 `me.sightings` uses the same cursors as the `POSTED_DESC` sort, limited to the
 user's own rows. Its `totalCount` is exact, since the index MySQL keeps for the
 `CREATED_BY_USER_ID` foreign key finds a user's rows without reading the rest.
+
+`me.favorites` pages the same way, but its cursor is the time the favorite was
+saved and the sighting's id, since that is the order of the list. Its
+`totalCount` is exact too, because the primary key of `FAVORITES` starts with
+the user.
 
 ## Counting stops at 10,000
 

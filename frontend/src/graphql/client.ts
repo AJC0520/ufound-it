@@ -47,9 +47,17 @@ export function createCache() {
       },
       User: {
         fields: {
-          // A user's sightings have no search or sort, so every page lands
-          // in one list.
+          // A user's sightings and favorites have no search or sort, so every
+          // page lands in one list.
           sightings: {
+            keyArgs: false,
+            merge: (
+              existing: UserSightingConnection | undefined,
+              incoming: UserSightingConnection,
+              options,
+            ) => appendPage(existing, incoming, options),
+          },
+          favorites: {
             keyArgs: false,
             merge: (
               existing: UserSightingConnection | undefined,

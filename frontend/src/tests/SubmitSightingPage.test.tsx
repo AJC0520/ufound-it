@@ -112,6 +112,7 @@ const created = {
   userSubmitted: true,
   locationUncertain: false,
   ownedByMe: true,
+  favoritedByMe: false,
 }
 
 const testUser = {
