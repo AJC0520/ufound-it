@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { GraphQLError } from 'graphql'
 import type {
   PoolConnection,
@@ -279,11 +280,17 @@ interface Cursor {
   sort: SightingSort
   value: string | null
   id: number
+  total?: number
+  queryKey?: string
 }
 
-function encodeCursor(sort: SightingSort, row: RowDataPacket) {
+function encodeCursor(
+  sort: SightingSort,
+  row: RowDataPacket,
+  count?: { total: number; queryKey: string },
+) {
   const value: string | null = row[SORT_KEYS[sort].field] || null
-  const cursor: Cursor = { sort, value, id: row.id }
+  const cursor: Cursor = { sort, value, id: row.id, ...count }
   return Buffer.from(JSON.stringify(cursor)).toString('base64')
 }
 
@@ -301,7 +308,13 @@ function decodeCursor(text: string, sort: SightingSort): Cursor {
   if (
     cursor?.sort !== sort ||
     !valueIsValid ||
-    !Number.isSafeInteger(cursor.id)
+    !Number.isSafeInteger(cursor.id) ||
+    ((cursor.total !== undefined || cursor.queryKey !== undefined) &&
+      (typeof cursor.total !== 'number' ||
+        !Number.isSafeInteger(cursor.total) ||
+        cursor.total < 0 ||
+        cursor.total > COUNT_LIMIT + 1 ||
+        typeof cursor.queryKey !== 'string'))
   ) {
     throw new GraphQLError('after is not a valid cursor for this sort.', {
       extensions: { code: 'BAD_USER_INPUT' },
@@ -361,6 +374,15 @@ export async function findSightings(args: SightingsArgs) {
   const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
   const cursor = args.after ? decodeCursor(args.after, sort) : null
+  const queryKey = createHash('sha256')
+    .update(JSON.stringify([search, filters]))
+    .digest('hex')
+  if (cursor?.queryKey !== undefined && cursor.queryKey !== queryKey) {
+    throw new GraphQLError(
+      'after is not a valid cursor for this search or filter.',
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    )
+  }
 
   // The total covers every page, so it ignores the cursor.
   const shapeFacet = facetQuery('sh.NAME', search, buildFilters(args, 'shape'))
@@ -369,19 +391,21 @@ export async function findSightings(args: SightingsArgs) {
     search,
     buildFilters(args, 'country'),
   )
-  const [countResult, [shapeCounts, countryCounts]] = await Promise.all([
-    pool.query<(RowDataPacket & { total: number })[]>(
-      `SELECT COUNT(*) AS total FROM (
-         SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
-         ${toWhere(filters.conditions)} LIMIT ?) counted`,
-      [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
-    ),
+  const [total, [shapeCounts, countryCounts]] = await Promise.all([
+    cursor?.total ??
+      pool
+        .query<(RowDataPacket & { total: number })[]>(
+          `SELECT COUNT(*) AS total FROM (
+           SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+           ${toWhere(filters.conditions)} LIMIT ?) counted`,
+          [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+        )
+        .then(([rows]) => Number(rows[0]?.total ?? 0)),
     Promise.all([
       findFacetCounts(shapeFacet, !cursor),
       findFacetCounts(countryFacet, !cursor),
     ]),
   ])
-  const total = countResult[0][0]?.total ?? 0
   const capped = total > COUNT_LIMIT
 
   // With many matches, the date sorts read in date order and stop after a
@@ -412,7 +436,9 @@ export async function findSightings(args: SightingsArgs) {
   )
 
   return {
-    ...toPage(rows, first, (row) => encodeCursor(sort, row)),
+    ...toPage(rows, first, (row) =>
+      encodeCursor(sort, row, { total, queryKey }),
+    ),
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
     shapeCounts,
