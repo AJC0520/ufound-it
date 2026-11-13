@@ -4,6 +4,8 @@ import './BackLink.css'
 
 interface BackLinkProps {
   to: To
+  /** Navigation state for the page it goes to. */
+  state?: unknown
   children: ReactNode
 }
 
@@ -12,9 +14,9 @@ interface BackLinkProps {
  * it has the same shape, spacing and arrow on both. The arrow is hidden from
  * screen readers, which read just the link text.
  */
-function BackLink({ to, children }: BackLinkProps) {
+function BackLink({ to, state, children }: BackLinkProps) {
   return (
-    <Link className="back-link" to={to}>
+    <Link className="back-link" to={to} state={state}>
       <span aria-hidden="true">← </span>
       {children}
     </Link>

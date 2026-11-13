@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockGraphql } from './mock-graphql'
+import type { SightingCluster } from '../src/graphql/queries'
 
 test.beforeEach(async ({ page }) => {
   await mockGraphql(page)
@@ -85,7 +86,15 @@ test('zooms with the wheel only while Ctrl is held', async ({ page }) => {
 // Answers the map with one group of three sightings at the position of
 // Oslo, like many reports that are placed at the centre of a town. Added
 // after mockGraphql, so it runs first and other requests reach the mock.
-async function mockOneGroup(page: Page, exact: boolean) {
+async function mockOneGroup(
+  page: Page,
+  exact: boolean,
+  place: Pick<SightingCluster, 'city' | 'state' | 'country'> = {
+    city: 'Oslo',
+    state: null,
+    country: 'no',
+  },
+) {
   await page.route('**/project2/graphql', (route) => {
     const { operationName } = route.request().postDataJSON() as {
       operationName: string
@@ -101,6 +110,7 @@ async function mockOneGroup(page: Page, exact: boolean) {
               longitude: 10.7522454,
               count: 3,
               sightingId: '3',
+              ...place,
               exact,
             },
           ],
@@ -140,6 +150,36 @@ test('opens the list for a group that cannot be split, and back to the map', asy
   await expect(page).toHaveURL(/view=map/)
 })
 
+test('draws a group that cannot be split as a stack, and says why', async ({
+  page,
+}) => {
+  await mockOneGroup(page, true)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  await expect(page.locator('.cluster-marker')).toHaveClass(
+    /cluster-marker--stack/,
+  )
+  // The key under the map says what each kind of circle does.
+  await expect(
+    page.getByRole('list', { name: 'Map key' }).getByRole('listitem'),
+  ).toHaveText([
+    /Group: press to zoom in/,
+    /Same place: press to see a list/,
+    /One sighting/,
+  ])
+})
+
+test('draws a group that zooming in can split as a plain circle', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const marker = page.locator('.cluster-marker')
+  await expect(marker).toBeVisible()
+  await expect(marker).not.toHaveClass(/cluster-marker--stack/)
+})
+
 test('a keyboard user opens the sightings of a group through the list', async ({
   page,
 }) => {
@@ -147,7 +187,7 @@ test('a keyboard user opens the sightings of a group through the list', async ({
   await page.getByRole('button', { name: 'Map' }).click()
 
   const group = page.getByRole('button', {
-    name: /3 sightings near 59\.91° N, 10\.75° E/,
+    name: /Europe · 3 sightings/,
   })
   await expect(group).toContainText('Show list')
   await group.focus()
@@ -169,7 +209,9 @@ test('a keyboard user zooms into a group that can be split', async ({
   await mockOneGroup(page, false)
   await page.getByRole('button', { name: 'Map' }).click()
 
-  const group = page.getByRole('button', { name: /3 sightings near/ })
+  const group = page.getByRole('button', {
+    name: /Europe · 3 sightings/,
+  })
   await expect(group).toContainText('Zoom in')
   // It starts as far out as the map goes, where zooming out is disabled.
   await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
@@ -182,4 +224,226 @@ test('a keyboard user zooms into a group that can be split', async ({
   await expect(
     page.getByRole('heading', { name: 'Largest groups in view' }),
   ).toBeFocused()
+})
+
+test('shows a location level that matches the map zoom', async ({ page }) => {
+  await mockOneGroup(page, false, {
+    city: 'Chicago',
+    state: 'il',
+    country: 'us',
+  })
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const group = page.getByRole('button', {
+    name: /North America · 3 sightings/,
+  })
+  await expect(group).toContainText('Zoom in')
+  await group.click()
+
+  const stateGroup = page.getByRole('button', {
+    name: /Illinois · 3 sightings/,
+  })
+  await expect(stateGroup).toBeVisible()
+  await stateGroup.click()
+
+  await expect(
+    page.getByRole('button', { name: /Chicago · 3 sightings/ }),
+  ).toBeVisible()
+})
+
+test('keeps the largest-group cards the same height', async ({ page }) => {
+  await page.getByRole('button', { name: 'Map' }).click()
+  const cards = page.locator('.cluster-list li button')
+  await expect(cards).toHaveCount(8)
+
+  const heights = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().height),
+  )
+  expect(new Set(heights).size).toBe(1)
+})
+
+test('highlights a map group when its card is hovered or focused', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const card = page.getByRole('button', { name: /Europe · 3 sightings/ })
+  const marker = page.locator('.cluster-marker').first()
+
+  await card.hover()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+  await expect(marker).toHaveCSS('outline-width', '3px')
+
+  await page.mouse.move(0, 0)
+  await expect(marker).not.toHaveClass(/cluster-marker--highlighted/)
+
+  await card.focus()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+})
+
+test('highlights a group and its card when the mouse is on the group', async ({
+  page,
+}) => {
+  await mockOneGroup(page, false)
+  await page.getByRole('button', { name: 'Map' }).click()
+
+  const marker = page.locator('.cluster-marker').first()
+  const card = page.getByRole('button', { name: /Europe · 3 sightings/ })
+  await marker.hover()
+  await expect(marker).toHaveClass(/cluster-marker--highlighted/)
+  await expect(card).toHaveAttribute('data-highlighted', 'true')
+
+  await page.mouse.move(0, 0)
+  await expect(marker).not.toHaveClass(/cluster-marker--highlighted/)
+  await expect(card).toHaveAttribute('data-highlighted', 'false')
+})
+
+// Leaves only the London sighting on the map, so its dot covers nothing
+// else and is a single sighting with a preview.
+async function showOnlyLondon(page: Page) {
+  await page.getByRole('button', { name: 'Map' }).click()
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Country All' }).click()
+  await page.getByRole('checkbox', { name: /United Kingdom \(\d+\)/ }).click()
+  await expect(page.getByText('1 sighting in this area')).toBeVisible()
+}
+
+// Counts the preview requests, so a test can tell that nothing was fetched
+// before the sighting was hovered. Added after mockGraphql, so it runs first.
+async function countPreviewRequests(page: Page) {
+  const count = { value: 0 }
+  await page.route('**/project2/graphql', (route) => {
+    const { operationName } = route.request().postDataJSON() as {
+      operationName: string
+    }
+    if (operationName === 'SightingPreview') count.value++
+    return route.fallback()
+  })
+  return count
+}
+
+test('previews a single sighting on hover, and the preview opens it', async ({
+  page,
+}) => {
+  const requests = await countPreviewRequests(page)
+  await showOnlyLondon(page)
+  expect(requests.value).toBe(0)
+
+  await page.locator('.cluster-marker').hover()
+  const preview = page.getByRole('link', { name: /London, United Kingdom/ })
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText('Jan 22, 2010 · disk')
+  await expect(preview).toContainText('Metallic disk reflecting the sunrise')
+  expect(requests.value).toBe(1)
+
+  // The pointer can move from the dot onto the card without it closing.
+  await preview.hover()
+  await preview.click()
+  await expect(page).toHaveURL(/sightings\/7/)
+})
+
+test('keeps the preview open when the pointer jumps from the dot onto it', async ({
+  page,
+}) => {
+  // Tall enough for the whole card to be on screen, or the move would
+  // leave the window, which rightly closes it.
+  await page.setViewportSize({ width: 1280, height: 1200 })
+  await showOnlyLondon(page)
+  await page.locator('.cluster-marker').hover()
+  const preview = page.locator('.sighting-preview')
+  await expect(preview).toBeVisible()
+
+  // One move, as a quick hand does, so the card is entered before the dot
+  // is left. Then longer than the close delay, which must not apply.
+  const box = (await preview.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.waitForTimeout(500)
+  await expect(preview).toBeVisible()
+})
+
+test('closes the preview when the pointer leaves', async ({ page }) => {
+  await showOnlyLondon(page)
+  await page.locator('.cluster-marker').hover()
+  const preview = page.locator('.sighting-preview')
+  await expect(preview).toBeVisible()
+
+  await page.mouse.move(0, 0)
+  await expect(preview).toHaveCount(0)
+})
+
+test('previews a single sighting when its card in the list is focused', async ({
+  page,
+}) => {
+  await showOnlyLondon(page)
+  await page.getByRole('button', { name: /1 sighting/ }).focus()
+
+  await expect(page.locator('.sighting-preview')).toContainText('London')
+  await expect(page.locator('.cluster-marker')).toHaveClass(
+    /cluster-marker--highlighted/,
+  )
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('the first tap previews, the card opens the sighting', async ({
+    page,
+  }) => {
+    await showOnlyLondon(page)
+    await page.locator('.cluster-marker').tap()
+
+    const preview = page.getByRole('link', { name: /London, United Kingdom/ })
+    await expect(preview).toBeVisible()
+    await expect(page).not.toHaveURL(/sightings\//)
+
+    // Longer than a mouse's close delay. The tap swaps the dot's icon, and
+    // the mouseout that follows used to close the card here.
+    await page.waitForTimeout(500)
+    await expect(preview).toBeVisible()
+
+    await preview.tap()
+    await expect(page).toHaveURL(/sightings\/7/)
+  })
+
+  test('tapping the map beside the preview closes it', async ({ page }) => {
+    await showOnlyLondon(page)
+    await page.locator('.cluster-marker').tap()
+    const preview = page.locator('.sighting-preview')
+    await expect(preview).toBeVisible()
+
+    // Beside the dot, on the same line, so on the map and on screen but
+    // not on the card, which opens above or below the dot.
+    const dot = (await page.locator('.cluster-marker').boundingBox())!
+    await page.touchscreen.tap(dot.x - 160, dot.y + dot.height / 2)
+    await expect(preview).toHaveCount(0)
+  })
+})
+
+test('keeps where the map is in the URL, so a link opens the same view', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Map' }).click()
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' })
+  await expect(zoomOut).toBeDisabled()
+  // The whole world is where the map starts anyway, so nothing is kept.
+  await expect(page).not.toHaveURL(/zoom=/)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(zoomOut).toBeEnabled()
+  await expect(page).toHaveURL(/[?&]zoom=[\d.]+&lat=-?[\d.]+&lng=-?[\d.]+/)
+
+  // A new visit with the same link, as when it is shared.
+  const link = page.url()
+  await page.goto('about:blank')
+  await page.goto(link)
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await expect(zoomOut).toBeEnabled()
+})
+
+test('a map area without a map view starts the map at the area', async ({
+  page,
+}) => {
+  await page.goto('./#/?view=map&area=51.5068,-0.1283,51.5078,-0.1273')
+  await expect(page.locator('.cluster-marker').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
 })

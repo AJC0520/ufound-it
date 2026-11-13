@@ -31,6 +31,34 @@ function parseArea(text: string | null): MapBounds | null {
   return { south, west, north, east }
 }
 
+/**
+ * Where the map is, kept in the URL as zoom, lat and lng. Three plain
+ * values, since a comma between them would show as %2C in the address.
+ */
+export interface MapView {
+  center: [number, number]
+  zoom: number
+}
+
+const MAP_VIEW_KEYS = ['zoom', 'lat', 'lng'] as const
+
+function parseMapView(params: URLSearchParams): MapView | null {
+  const [zoom, lat, lng] = MAP_VIEW_KEYS.map((key) =>
+    params.has(key) ? Number(params.get(key)) : NaN,
+  )
+  const valid =
+    zoom >= 0 && zoom <= 18 && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+  return valid ? { center: [lat, lng], zoom } : null
+}
+
+// Each zoom level halves what a pixel covers, so the position gets one more
+// decimal about every three levels: none for the world, 5 at the deepest.
+function formatMapView({ center: [lat, lng], zoom }: MapView) {
+  const digits = Math.min(Math.max(Math.round(zoom * 0.3), 0), 5)
+  const round = (value: number) => String(Number(value.toFixed(digits)))
+  return { zoom: String(zoom), lat: round(lat), lng: round(lng) }
+}
+
 const SEARCH_DEBOUNCE_MS = 300
 const DEFAULT_SORT: SightingSortOption = 'date-desc'
 // Most people only look at the first results, so a page is kept small, and
@@ -127,6 +155,31 @@ export function useSightingSearch() {
     )
   }
 
+  // Where the map was left, so the back button, a shared link and switching
+  // between the list and the map all show the same part of the world.
+  // Null, for the whole world, leaves the URL without them.
+  const mapView = parseMapView(searchParams)
+  const setMapView = (view: MapView | null) => {
+    const values = view && formatMapView(view)
+    // Every move ends here, so an unchanged view must not navigate.
+    const unchanged = MAP_VIEW_KEYS.every(
+      (key) => searchParams.get(key) === (values?.[key] ?? null),
+    )
+    if (unchanged) return
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        for (const key of MAP_VIEW_KEYS) {
+          if (values) next.set(key, values[key])
+          else next.delete(key)
+        }
+        return next
+      },
+      // Moving the map is not a step to go back through.
+      { replace: true },
+    )
+  }
+
   // The results are a list unless the URL asks for the map.
   const view: ResultsView = searchParams.get('view') === 'map' ? 'map' : 'list'
   const setView = (nextView: ResultsView) =>
@@ -189,6 +242,10 @@ export function useSightingSearch() {
     view,
     setView,
     showArea,
+    mapView,
+    setMapView,
+    // The map starts at it when there is no map view in the URL.
+    area,
     // What the map needs to ask for the same sightings as the list.
     mapSearch: {
       search: debouncedQuery || undefined,

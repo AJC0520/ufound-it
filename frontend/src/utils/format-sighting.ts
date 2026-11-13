@@ -32,7 +32,9 @@ export function formatCountry(code: string | null) {
   return countryNameFromCode(code.trim()) ?? code.trim().toUpperCase()
 }
 
-export function formatLocation(sighting: UfoSighting) {
+export function formatLocation(
+  sighting: Pick<UfoSighting, 'city' | 'state' | 'country'>,
+) {
   const { city, state, country } = sighting
   if (!city && !state && !country) return 'Unknown location'
 

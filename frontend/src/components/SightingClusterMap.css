@@ -1,4 +1,6 @@
 .cluster-map {
+  /* The preview card of a sighting is placed in this box. */
+  position: relative;
   height: clamp(360px, 70vh, 680px);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -65,6 +67,8 @@
   border-radius: 50%;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
   color: var(--on-accent);
   /* Slightly see-through, so overlapping groups show. Kept high enough for the AA contrast of the count (4.5:1 in light mode). */
   background: color-mix(in srgb, var(--accent) 94%, transparent);
@@ -82,6 +86,140 @@
 /* A lone sighting is a small dot, with no number to read. */
 .cluster-marker--single {
   border-width: 1.5px;
+}
+
+/* A group that zooming in can't split, so pressing it opens a list. A
+   second disc peeks out behind it, like a stack, so it differs by shape and
+   not only by colour. The shadows are a lighter disc with a ring in the
+   background colour around it, so it stands out on the map too. */
+.cluster-marker--stack,
+.cluster-legend__icon--stack {
+  --stack:
+    5px -5px 0 -2px color-mix(in srgb, var(--accent) 55%, var(--bg)),
+    5px -5px 0 0 var(--bg);
+  box-shadow:
+    var(--stack),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+/* The group of the hovered or focused card. Every other group is green, so
+   it turns the page's text colour (night in light mode, cream in dark) with
+   an accent ring, and is easy to find in both themes. Two classes, so it
+   also wins over the hover style above. */
+.cluster-marker.cluster-marker--highlighted {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  color: var(--bg);
+  background: var(--text-h);
+  box-shadow:
+    0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 3px 10px rgb(0 0 0 / 0.45);
+  z-index: 1000 !important;
+}
+
+/* A highlighted stack keeps its second disc. */
+.cluster-marker.cluster-marker--stack.cluster-marker--highlighted {
+  box-shadow:
+    var(--stack),
+    0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 3px 10px rgb(0 0 0 / 0.45);
+}
+
+/* The key under the map, with a small copy of each kind of circle. */
+.cluster-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* Drawn like the circles on the map, but with classes of their own, so
+   nothing that looks for the map's markers finds these. */
+.cluster-legend__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  /* As on the map, so the number sits in the middle. */
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+/* After the rule above, which would otherwise take the stack's shadow. */
+.cluster-legend__icon--stack {
+  box-shadow:
+    var(--stack),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.cluster-legend__icon--single {
+  width: 24px;
+  height: 24px;
+  border-width: 1.5px;
+}
+
+@media (forced-colors: active) {
+  .cluster-legend__icon {
+    border-color: CanvasText;
+  }
+}
+
+/* The other groups fade while one is highlighted. */
+.cluster-map[data-highlighting='true']
+  .cluster-marker:not(.cluster-marker--highlighted) {
+  opacity: 0.4;
+}
+
+/* The place of the highlighted group, pinned above it like a label. */
+.cluster-marker__tag {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--bg);
+  background: var(--text-h);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-left: -5px;
+    border: 5px solid transparent;
+    border-top-color: var(--text-h);
+  }
+}
+
+@media (forced-colors: active) {
+  .cluster-marker__tag {
+    border: 1px solid CanvasText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -103,6 +241,7 @@
   ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-auto-rows: 1fr;
     gap: 8px;
     margin: 0;
     padding: 0;
@@ -110,10 +249,14 @@
   }
 
   button {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
     width: 100%;
+    height: 100%;
     box-sizing: border-box;
+    min-height: 100px;
     padding: 10px 14px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -135,9 +278,31 @@
   }
 }
 
-/* The two coordinates stay together when the text wraps. */
+.cluster-list__summary {
+  line-height: 1.4;
+}
+
+/* A small copy of the map's circle, which takes the highlighted look along
+   with its group, so the card and the circle read as one. */
+.cluster-list__dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--accent);
+
+  [data-highlighted='true'] > .cluster-list__summary > & {
+    background: var(--text-h);
+    box-shadow:
+      0 0 0 2px var(--code-bg),
+      0 0 0 4px var(--accent);
+  }
+}
+
 .cluster-list__position {
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .cluster-list__action {

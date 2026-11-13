@@ -261,6 +261,10 @@ export interface SightingCluster {
   count: number
   /** One of the sightings in it. If `count` is 1, it is the sighting. */
   sightingId: string
+  /** Place of the sighting nearest the average-position pin, when available. */
+  city: string | null
+  state: string | null
+  country: string | null
   /** All at the same position, so zooming in can never split the group. */
   exact: boolean
 }
@@ -296,6 +300,9 @@ export const SIGHTING_CLUSTERS_QUERY: TypedDocumentNode<
       longitude
       count
       sightingId
+      city
+      state
+      country
       exact
     }
   }
@@ -305,6 +312,32 @@ interface SightingQueryData {
   /** Null if no sighting has the id. */
   sighting: UfoSighting | null
 }
+
+export type SightingPreview = Pick<
+  UfoSighting,
+  'id' | 'datetime' | 'city' | 'state' | 'country' | 'shape' | 'comments'
+>
+
+/**
+ * The few fields the map's preview of a single sighting shows. Asked for
+ * only once a sighting is hovered, tapped or focused, never for the rest.
+ */
+export const SIGHTING_PREVIEW_QUERY: TypedDocumentNode<
+  { sighting: SightingPreview | null },
+  { id: string }
+> = gql`
+  query SightingPreview($id: ID!) {
+    sighting(id: $id) {
+      id
+      datetime
+      city
+      state
+      country
+      shape
+      comments
+    }
+  }
+`
 
 /** A single sighting by id, for the detail page. */
 export const SIGHTING_QUERY: TypedDocumentNode<

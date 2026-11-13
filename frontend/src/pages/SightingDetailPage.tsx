@@ -9,6 +9,7 @@ import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
 import { useDocumentTitle } from '../hooks/use-document-title'
+import { RETURN_STATE } from '../hooks/use-search-page-memory'
 import { useSighting } from '../hooks/use-sighting'
 import {
   formatCoordinates,
@@ -57,7 +58,17 @@ function SightingDetailPage() {
 
   useDocumentTitle(title)
 
-  const backLink = <BackLink to={backTo}>Back to results</BackLink>
+  // Only a return if the user came from the results. From a shared link the
+  // list is new to them, so it starts at the top.
+  const cameFromResults =
+    typeof location.state === 'object' &&
+    location.state !== null &&
+    'fromSearch' in location.state
+  const backLink = (
+    <BackLink to={backTo} state={cameFromResults ? RETURN_STATE : undefined}>
+      Back to results
+    </BackLink>
+  )
 
   return (
     <>

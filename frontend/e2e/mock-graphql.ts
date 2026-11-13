@@ -147,8 +147,7 @@ export async function mockGraphql(page: Page) {
   const anonymousKey = 'e2e-anonymous-key'
   let userCreated = false
 
-  // A pattern for the host, since Leaflet's tiles come from a.tile, b.tile and
-  // c.tile.openstreetmap.org, and the list thumbnails from tile.openstreetmap.org.
+  // The maps and the list thumbnails all load tiles from tile.openstreetmap.org.
   await page.route(/tile\.openstreetmap\.org/, (route) => route.abort())
 
   await page.route('**/project2/graphql', async (route) => {
@@ -307,6 +306,9 @@ export async function mockGraphql(page: Page) {
                 longitude: node.longitude,
                 count: 1,
                 sightingId: node.id,
+                city: node.city,
+                state: node.state,
+                country: node.country,
                 exact: true,
               })),
           },
@@ -353,7 +355,9 @@ export async function mockGraphql(page: Page) {
       })
     }
 
-    if (operationName === 'Sighting') {
+    // The map's preview asks for fewer fields. Apollo only keeps the ones
+    // the query asked for, so the same answer does for both.
+    if (operationName === 'Sighting' || operationName === 'SightingPreview') {
       const sighting = nodes.find((s) => s.id === variables.id)
       return route.fulfill({
         json: {
