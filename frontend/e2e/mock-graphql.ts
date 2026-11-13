@@ -140,8 +140,6 @@ export async function mockGraphql(page: Page) {
   const anonymousUser = {
     __typename: 'User',
     id: 'anonymous-user-1',
-    username: 'anonymous_test',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const anonymousKey = 'e2e-anonymous-key'

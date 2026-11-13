@@ -32,8 +32,6 @@ const sightings = [mockSightings[3], mockSightings[2]].map((sighting) => ({
 const me = {
   __typename: 'User',
   id: '41',
-  username: 'anonymous_profile',
-  email: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   sightings: userSightingPage(sightings),
 }

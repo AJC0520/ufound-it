@@ -42,11 +42,9 @@ erDiagram
         int SHAPE_ID PK
         varchar NAME UK
     }
-    USERS["USERS (planned)"] {
+    USERS {
         int USER_ID PK
-        varchar USERNAME UK
-        varchar EMAIL UK
-        varchar PASSWORD_HASH UK "SHA-256 of the key"
+        varchar KEY_HASH UK "SHA-256 of the key"
         timestamp CREATED_AT
     }
     FAVORITES["FAVORITES (planned)"] {
@@ -70,10 +68,11 @@ erDiagram
 - **`LOCATION_UNCERTAIN`** marks places whose city names another country
   than `COUNTRY` (see [Where locations come from](#where-locations-come-from)).
   It is on `LOCATIONS`, since it follows from the city and country alone.
-- **`USERS` and `FAVORITES` are not used yet.** They are a start on the
-  [planned user profiles](../README.md#planned-user-profiles). `USERS` was
-  made for logins, so it will change to fit anonymous users with a secret key.
-- **`PASSWORD_HASH` holds the SHA-256 hash of the user's key**, never the key
+- **Users are anonymous.** A user is only an id, the hash of a secret key and
+  when it was made. There is no name, email or password, so `USERS` has no
+  columns for them. Migration 008 removed the `EMAIL` and `USERNAME` columns
+  that were made for logins, which nothing set or showed.
+- **`KEY_HASH` holds the SHA-256 hash of the user's key**, never the key
   itself. The key is 32 random bytes, so it cannot be guessed and a slow
   password hash is not needed. Every request with a key looks the user up by
   this hash through its unique index, which takes well under 1 ms. Keys made
@@ -203,7 +202,14 @@ sudo mysql project_2_db < backend/db-design/migrations/003-add-date-posted-index
 sudo mysql project_2_db < backend/db-design/migrations/004-add-position-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertain.sql
 sudo mysql project_2_db < backend/db-design/migrations/007-add-key-hash-index.sql
+sudo mysql project_2_db < backend/db-design/migrations/008-trim-users.sql
 ```
+
+008 is the exception: run it right **after** the deploy of the code that
+needs it has finished. It renames `PASSWORD_HASH` to `KEY_HASH`, which the old
+code reads and the new code does not, so there is no order without a short
+gap. Until it has run, requests with a key fail, so a user cannot submit, edit
+or favorite, or see their profile.
 
 `create-tables.sql` already includes the schema migrations, and a new import
 already does the [country enrichment](#country-enrichment) and sets

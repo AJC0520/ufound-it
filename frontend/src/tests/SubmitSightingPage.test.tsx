@@ -118,8 +118,6 @@ const created = {
 const testUser = {
   __typename: 'User',
   id: '1',
-  username: 'anonymous_test',
-  email: null,
   createdAt: '2026-10-08T13:00:00.000Z',
 }
 

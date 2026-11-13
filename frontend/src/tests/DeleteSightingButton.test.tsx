@@ -34,8 +34,6 @@ function cachedReports() {
   const user = {
     __typename: 'User',
     id: '41',
-    username: 'anonymous_deleter',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     sightings: userSightingPage([sighting, other]),
   }

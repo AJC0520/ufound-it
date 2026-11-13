@@ -37,16 +37,14 @@ ALTER TABLE SHAPES
 
 CREATE TABLE IF NOT EXISTS USERS (
     USER_ID INT NOT NULL AUTO_INCREMENT,
-    USERNAME VARCHAR(100) NOT NULL,
-    EMAIL VARCHAR(255) NULL,
-    PASSWORD_HASH VARCHAR(255) NOT NULL,
+    -- The SHA-256 hash of the user's secret key, never the key itself.
+    KEY_HASH VARCHAR(255) NOT NULL,
     CREATED_AT TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (USER_ID),
-    UNIQUE KEY UQ_USERS_USERNAME (USERNAME),
-    UNIQUE KEY UQ_USERS_EMAIL (EMAIL),
     -- Every request with a key looks the user up by the key's hash. Existing
-    -- databases get it from migrations/007-add-key-hash-index.sql.
-    UNIQUE KEY UQ_USERS_PASSWORD_HASH (PASSWORD_HASH)
+    -- databases get it from migrations/007-add-key-hash-index.sql and
+    -- 008-trim-users.sql.
+    UNIQUE KEY UQ_USERS_KEY_HASH (KEY_HASH)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS UFO_SIGHTINGS (

@@ -120,8 +120,6 @@ describe('EditSightingPage', () => {
     const user = {
       __typename: 'User',
       id: '41',
-      username: 'anonymous_editor',
-      email: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       sightings: userSightingPage([original]),
     }
