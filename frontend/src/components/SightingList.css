@@ -117,6 +117,42 @@
   gap: 8px;
 }
 
+/* On a wide screen the actions are a column at the right, level with the
+   title, so they are not at the bottom of a long description. A phone is too
+   narrow for two columns, so there they stay under the text, in a row. */
+@media (min-width: 641px) {
+  .sighting-list__content:has(> .sighting-list__actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+  }
+
+  .sighting-list__content:has(> .sighting-list__actions)
+    > :not(.sighting-list__actions) {
+    grid-column: 1;
+  }
+
+  .sighting-list__actions {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  /* One width for all, from the widest label. Their own top margin is for
+     the row under the text. */
+  .sighting-list__actions .sighting-edit,
+  .sighting-list__actions .favorite-button {
+    justify-content: center;
+    margin-top: 0;
+  }
+
+  .sighting-list__actions .sighting-delete-control {
+    align-items: stretch;
+  }
+}
+
 .sighting-edit {
   display: inline-flex;
   align-items: center;

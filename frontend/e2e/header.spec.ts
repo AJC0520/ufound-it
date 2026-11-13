@@ -55,7 +55,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await home.focus()
     await page.keyboard.press('Tab')
     await expect(profile).toBeFocused()
-    await expect(page.getByRole('tooltip')).toHaveText('Your sightings')
     await page.keyboard.press('Tab')
     await expect(report).toBeFocused()
     await page.keyboard.press('Tab')

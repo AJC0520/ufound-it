@@ -1,11 +1,11 @@
 import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
+import { Heart, Info, Pencil, Telescope } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useEffect, useRef, useState } from 'react'
-import { Pencil } from 'lucide-react'
 import BackLink from '../components/BackLink'
-import { UnfavoriteButton } from '../components/FavoriteButton'
 import DeleteSightingButton from '../components/DeleteSightingButton'
+import { UnfavoriteButton } from '../components/FavoriteButton'
 import MapCredit from '../components/MapCredit'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
@@ -19,6 +19,27 @@ import { useDocumentTitle } from '../hooks/use-document-title'
 import { createRetry } from '../utils/create-retry'
 import { formatLocation } from '../utils/format-sighting'
 import './ProfilePage.css'
+
+/**
+ * What a list shows when it has nothing: an icon, a sentence on why, and the
+ * way to fill it. The action is a link, since it opens another page.
+ */
+function EmptyState({
+  icon,
+  children,
+}: {
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="profile-empty">
+      <span className="profile-empty__icon" aria-hidden="true">
+        {icon}
+      </span>
+      {children}
+    </div>
+  )
+}
 
 /**
  * The "load more" state of one list. `loading` is also true while a page is
@@ -105,88 +126,108 @@ function ProfilePage() {
   return (
     <section className="profile-page" aria-labelledby="profile-heading">
       <BackLink to="/">Back to sightings</BackLink>
-      <h1 id="profile-heading" ref={headingRef} tabIndex={-1}>
-        Profile
-      </h1>
-      {deleted && <p role="status">Your sighting was deleted.</p>}
-      <p className="profile-page__notice">
-        This profile belongs to this browser. Clearing site data removes access
-        to your submitted sightings and favorites.
-      </p>
-      <SightingList
-        heading="Your sightings"
-        headingLevel={2}
-        showMapCredit={false}
-        sightings={sightings}
-        totalCount={page?.totalCount ?? 0}
-        loading={submitted.loading && !submittedMore.loadingMore}
-        error={Boolean(submitted.error)}
-        onRetry={createRetry(submitted.refetch)}
-        hasNextPage={page?.pageInfo.hasNextPage ?? false}
-        loadingMore={submittedMore.loadingMore}
-        loadMoreFailed={submittedMore.loadMoreFailed}
-        onLoadMore={submittedMore.loadMore}
-        renderActions={(sighting) =>
-          sighting.ownedByMe ? (
-            <>
-              <Link
-                className="sighting-edit"
-                to={`/sightings/${sighting.id}/edit`}
-                aria-label={`Edit sighting in ${formatLocation(sighting)}`}
-              >
-                <Pencil size={16} aria-hidden="true" /> Edit
-              </Link>
-              <DeleteSightingButton
-                sighting={sighting}
-                onDeleted={() => {
-                  setDeleted(true)
-                  headingRef.current?.focus()
-                }}
-              />
-            </>
-          ) : null
-        }
-        emptyMessage={
-          <>
-            You haven't submitted any sightings from this browser yet.{' '}
-            <Link to="/submit">Report a sighting</Link>
-          </>
-        }
-      />
-      <SightingList
-        heading="Favorites"
-        headingId="favorites-heading"
-        headingLevel={2}
-        sightings={favorites}
-        totalCount={Math.max((savedPage?.totalCount ?? 0) - removed, 0)}
-        loading={saved.loading && !savedMore.loadingMore}
-        error={Boolean(saved.error)}
-        onRetry={createRetry(saved.refetch)}
-        hasNextPage={savedPage?.pageInfo.hasNextPage ?? false}
-        loadingMore={savedMore.loadingMore}
-        loadMoreFailed={savedMore.loadMoreFailed}
-        onLoadMore={savedMore.loadMore}
-        showMapCredit={false}
-        renderActions={(sighting, titleId) => (
-          <UnfavoriteButton
-            sighting={sighting}
-            describedBy={titleId}
-            // The button leaves with the sighting, so focus goes to the
-            // heading of the list, which stays.
-            onRemove={() => {
-              setUnfavoriteFailed(null)
-              document.getElementById('favorites-heading')?.focus()
-            }}
-            onError={() => setUnfavoriteFailed(formatLocation(sighting))}
-          />
+      <header className="profile-page__header">
+        <h1 id="profile-heading" ref={headingRef} tabIndex={-1}>
+          Profile
+        </h1>
+        {deleted && (
+          <p className="profile-page__status" role="status">
+            Your sighting was deleted.
+          </p>
         )}
-        emptyMessage={
-          <>
-            You haven't saved any favorites yet. Use the Favorite button on a
-            sighting to keep it here. <Link to="/">Browse sightings</Link>
-          </>
-        }
-      />
+        <p className="profile-page__notice">
+          <Info size={18} aria-hidden="true" />
+          <span>
+            This profile belongs to this browser. Clearing site data removes
+            access to your submitted sightings and favorites.
+          </span>
+        </p>
+      </header>
+      {/* One grid for the lists, so the space between them is the same
+          however many there are, and each is a section of its own. */}
+      <div className="profile-page__sections">
+        <SightingList
+          heading="Your sightings"
+          headingLevel={2}
+          showMapCredit={false}
+          sightings={sightings}
+          totalCount={page?.totalCount ?? 0}
+          loading={submitted.loading && !submittedMore.loadingMore}
+          error={Boolean(submitted.error)}
+          onRetry={createRetry(submitted.refetch)}
+          hasNextPage={page?.pageInfo.hasNextPage ?? false}
+          loadingMore={submittedMore.loadingMore}
+          loadMoreFailed={submittedMore.loadMoreFailed}
+          onLoadMore={submittedMore.loadMore}
+          renderActions={(sighting) =>
+            sighting.ownedByMe ? (
+              <>
+                <Link
+                  className="sighting-edit"
+                  to={`/sightings/${sighting.id}/edit`}
+                  aria-label={`Edit sighting in ${formatLocation(sighting)}`}
+                >
+                  <Pencil size={16} aria-hidden="true" /> Edit
+                </Link>
+                <DeleteSightingButton
+                  sighting={sighting}
+                  onDeleted={() => {
+                    setDeleted(true)
+                    headingRef.current?.focus()
+                  }}
+                />
+              </>
+            ) : null
+          }
+          emptyMessage={
+            <EmptyState icon={<Telescope size={28} strokeWidth={1.6} />}>
+              <p>You haven't submitted any sightings from this browser yet.</p>
+              <Link className="profile-empty__action" to="/submit">
+                Report a sighting
+              </Link>
+            </EmptyState>
+          }
+        />
+        <SightingList
+          heading="Favorites"
+          headingId="favorites-heading"
+          headingLevel={2}
+          showMapCredit={false}
+          sightings={favorites}
+          totalCount={Math.max((savedPage?.totalCount ?? 0) - removed, 0)}
+          loading={saved.loading && !savedMore.loadingMore}
+          error={Boolean(saved.error)}
+          onRetry={createRetry(saved.refetch)}
+          hasNextPage={savedPage?.pageInfo.hasNextPage ?? false}
+          loadingMore={savedMore.loadingMore}
+          loadMoreFailed={savedMore.loadMoreFailed}
+          onLoadMore={savedMore.loadMore}
+          renderActions={(sighting, titleId) => (
+            <UnfavoriteButton
+              sighting={sighting}
+              describedBy={titleId}
+              // The button leaves with the sighting, so focus goes to the
+              // heading of the list, which stays.
+              onRemove={() => {
+                setUnfavoriteFailed(null)
+                document.getElementById('favorites-heading')?.focus()
+              }}
+              onError={() => setUnfavoriteFailed(formatLocation(sighting))}
+            />
+          )}
+          emptyMessage={
+            <EmptyState icon={<Heart size={28} strokeWidth={1.6} />}>
+              <p>
+                You haven't saved any favorites yet. Use the Favorite button on
+                a sighting to keep it here.
+              </p>
+              <Link className="profile-empty__action" to="/">
+                Browse sightings
+              </Link>
+            </EmptyState>
+          }
+        />
+      </div>
       {/* The sighting left the list when Unfavorite was pressed and came back
           when the server refused, so without this it would look as if
           nothing was tried. */}

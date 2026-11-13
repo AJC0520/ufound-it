@@ -128,7 +128,7 @@ function SightingList({
       ) : initialLoad ? (
         <p className="sighting-results__message">Loading sightings…</p>
       ) : sightings.length === 0 ? (
-        <p className="sighting-results__message">{emptyMessage}</p>
+        <div className="sighting-results__message">{emptyMessage}</div>
       ) : (
         // aria-busy tells screen readers the list is about to change, and
         // dims it visually while a new search loads.

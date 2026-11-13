@@ -64,24 +64,14 @@ function Banner() {
             </span>
           </Link>
           <div className="banner__actions">
-            <span className="banner__profile-control">
-              <NavLink
-                className="banner__profile"
-                to="/profile"
-                aria-label="Profile"
-                aria-describedby="profile-link-tooltip"
-              >
-                <UserRound size={20} strokeWidth={1.8} aria-hidden="true" />
-                <span className="banner__profile-label">Profile</span>
-              </NavLink>
-              <span
-                className="banner__tooltip"
-                id="profile-link-tooltip"
-                role="tooltip"
-              >
-                Your sightings
-              </span>
-            </span>
+            <NavLink
+              className="banner__profile"
+              to="/profile"
+              aria-label="Profile"
+            >
+              <UserRound size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span className="banner__profile-label">Profile</span>
+            </NavLink>
             {/* Phones show only "Report" (Banner.css), but screen readers
                 always read the whole name. The space is outside the hidden
                 part, since some name calculations drop it from there. */}
