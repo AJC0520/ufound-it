@@ -182,8 +182,10 @@ jobs:
           check_cache_header() {
             url=$1
             expected=$2
-            headers=$(curl -fsSI "$url")
-            if ! echo "$headers" | grep -Eiq "^Cache-Control: ${expected}\r?$"; then
+            # HTTP header lines end in \r\n. grep -E reads "\r" as a plain
+            # "r", not a carriage return, so the \r is stripped first.
+            headers=$(curl -fsSI "$url" | tr -d '\r')
+            if ! echo "$headers" | grep -Eiq "^Cache-Control: ${expected}$"; then
               echo "Unexpected Cache-Control header for $url:" >&2
               echo "$headers" | grep -i '^Cache-Control:' >&2 || true
               exit 1
@@ -203,8 +205,8 @@ jobs:
           graphql_headers=$(curl -sS -D - -o /dev/null \
             http://localhost/project2/graphql \
             -H 'content-type: application/json' \
-            --data '{"query":"{ health }"}')
-          if ! echo "$graphql_headers" | grep -Eiq '^Cache-Control: no-store\r?$'; then
+            --data '{"query":"{ health }"}' | tr -d '\r')
+          if ! echo "$graphql_headers" | grep -Eiq '^Cache-Control: no-store$'; then
             echo "GraphQL response is not marked no-store." >&2
             echo "$graphql_headers" | grep -i '^Cache-Control:' >&2 || true
             exit 1
