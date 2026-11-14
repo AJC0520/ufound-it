@@ -56,9 +56,24 @@ below).
 
 ### 3. Start the backend
 
+The backend needs a MySQL database. Locally, the easiest is the VM's
+database through an SSH tunnel. Keep this terminal open (needs the NTNU
+network or VPN):
+
+```bash
+ssh -L 3306:localhost:3306 <your-username>@your-vm.example.com
+```
+
 The backend reads its database settings from `backend/.env`, which is not
-committed. Copy `backend/.env.example` to `backend/.env` and set `DB_PASSWORD`
-to the password from `~/.config/project_2/mysql.cnf`. Then:
+committed. Copy `backend/.env.example` to `backend/.env`. The defaults work
+with the tunnel, so only `DB_PASSWORD` is missing. On the VM, it is in the
+deployed backend's settings:
+
+```bash
+sudo grep DB_PASSWORD /srv/ufound-it/backend/.env
+```
+
+Then, in a new terminal:
 
 ```bash
 npm run dev:backend
@@ -66,15 +81,6 @@ npm run dev:backend
 
 GraphQL is now served on http://localhost:3001/graphql. To run the built
 version, as on the VM, use `npm run build` and then `npm run start -w backend`.
-
-**Running locally against the VM's database.** Instead of installing MySQL,
-open an SSH tunnel and keep the terminal open (needs the NTNU network or VPN):
-
-```bash
-ssh -L 3306:localhost:3306 <user>@your-vm.example.com
-```
-
-Then use `DB_HOST=localhost` in `backend/.env` as usual.
 
 ### 4. Start the frontend
 
@@ -205,7 +211,7 @@ match "fireball". MySQL leaves words under three letters and common ones like
 "the" out of that index, so those only match city and shape.
 
 **List view.** Search results are shown as a list where each sighting has a
-small map, the location, date, shape, duration and comment. The list loads 20
+small map, the location, date, shape, duration and comment. The list loads 10
 sightings at a time, and a "Load more" button fetches the next page. Long
 comments are cut at three lines; the full text is on the detail page. Clicking
 anywhere on a sighting opens its detail page.
@@ -227,6 +233,11 @@ includes a map to pick the location. The server validates the input, and the
 sighting is stored in the database and shown alongside the ones from the
 dataset, with a "User submitted" label in the list and on its detail page.
 
+**Your sightings.** The profile page lists the sightings you have reported
+from this browser. You can edit or delete your own sightings from their
+detail page. There is no sign-up; see
+[Stored User-Generated Data](#stored-user-generated-data).
+
 **Filtering.** Results can be filtered by shape, country and a date range,
 together with the search. The shape and country lists come from the API, and
 each active filter is shown as a chip that removes it, with a button that
@@ -246,16 +257,17 @@ The schema is in `backend/src/schema.ts`.
 - `shapes` and `countries` return the options for the filters, and `health`
   returns "ok" when the server is up (used by the deploy check).
 
-Pages use keyset cursors behind a "Load more" button, so every page is as
-fast as the first, and the count stops at 10,000 so it stays fast for broad
-searches. Why, and how search uses the indexes, with measurements, is in
+Pages use keyset cursors behind a "Load more" button, so for the date sorts
+every page is as fast as the first, and the count stops at 10,000 so it stays
+fast for broad searches. Why, and how search uses the indexes, with measurements, is in
 [docs/api.md](docs/api.md).
 
 ## Database Schema
 
 Sightings, locations and shapes are separate tables, with indexes for the
-sorts, filters and word search. Tables for users and favorites are there for
-the planned profiles. The diagram and the reasons are in
+sorts, filters and word search. A users table links sightings to the
+anonymous user who reported them, and a favorites table is there for the
+planned favorites. The diagram and the reasons are in
 [docs/database.md](docs/database.md#schema).
 
 ## Stored User-Generated Data
@@ -265,30 +277,39 @@ the same fields as the sightings in the dataset, which means location, date and
 time, shape, duration and a comment. These are stored permanently in the
 database.
 
-There are no user accounts, so reports are stored without being tied to a
-user. They are marked as user submitted, to tell them apart from the dataset,
+Reports are marked as user submitted, to tell them apart from the dataset,
 and the interface shows this as a "User submitted" label. The label is text
 rather than only a color or icon, so it is read by screen readers too.
 
-### Planned: user profiles
+### Anonymous users
 
-Planned for iteration 4 and not built yet. The database already has tables
-for users and favorites (see [Database Schema](#database-schema)).
+There is no sign-up or password
+([#128](https://github.com/AJC0520/ufound-it/issues/128)). The first
+time someone reports a sighting, the server creates an anonymous user and
+gives the browser a random secret key, which it keeps in `localStorage`
+([#129](https://github.com/AJC0520/ufound-it/issues/129)). The
+browser sends the key with every request, and the database only stores a
+hash of it.
 
-- **Profiles without login**
-  ([#128](https://github.com/AJC0520/ufound-it/issues/128)).
-  There is no sign-up or password. Each user is anonymous and recognised by a
-  secret key ([#129](https://github.com/AJC0520/ufound-it/issues/129)).
 - **Own sightings.** New sightings are linked to the user who reported them
-  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). A profile page lists them
-  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and users can edit
-  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and delete
-  ([#133](https://github.com/AJC0520/ufound-it/issues/133)) their own sightings.
-- **Favorites** ([#134](https://github.com/AJC0520/ufound-it/issues/134)). A favorite
-  button saves a sighting ([#136](https://github.com/AJC0520/ufound-it/issues/136)),
-  the favorites are stored in the database
-  ([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they are listed on the
-  profile.
+  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). The
+  profile page lists them
+  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and
+  users can edit
+  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and
+  delete ([#133](https://github.com/AJC0520/ufound-it/issues/133))
+  their own sightings.
+- **Tied to the browser.** Clearing the browser's data or using another
+  browser means starting as a new user, without access to earlier reports.
+
+### Planned: favorites
+
+A favorite button saves a sighting
+([#136](https://github.com/AJC0520/ufound-it/issues/136)), the
+favorites are stored in the database
+([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they
+are listed on the profile
+([#134](https://github.com/AJC0520/ufound-it/issues/134)).
 
 ## Accessibility
 
@@ -334,8 +355,8 @@ The app only downloads and computes what the user sees:
   Text files are gzipped, and Apollo Client and the browser cache what has
   been loaded.
 - **Less to download.** The detail and submit pages and Leaflet load only when
-  needed, and list maps load only when they scroll into view (10 tiles instead
-  of 72 on the first page).
+  needed. The results show small map pictures instead of maps, loaded only
+  when they scroll into view (21 tiles instead of 72 for 20 results).
 - **Less work on the server.** Cursor paging, a capped count and a `FULLTEXT`
   index keep each search short, e.g. "hovering" went from 358 ms to 60 ms.
 - **Kind to free services.** At most one geocoding request per pin to

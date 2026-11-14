@@ -81,14 +81,15 @@ runner's work folder. A second merge waits for the first deploy to finish.
 ### One-time setup on the VM
 
 Needs `sudo`, done once. The files are in [`deploy/`](../deploy). The commands
-assume the runner runs as `deploy`; change the user in the service and
-sudoers files if not.
+use `<runner-user>`, the account the CI runner runs as. It must match the
+`User=` line in `deploy/ufound-it-backend.service` and the user in
+`deploy/sudoers-ufound-it`.
 
 1. **Folders the runner can write to:**
 
    ```bash
    sudo mkdir -p /var/www/html/project2 /srv/ufound-it/backend
-   sudo chown -R deploy: /var/www/html/project2 /srv/ufound-it
+   sudo chown -R <runner-user>: /var/www/html/project2 /srv/ufound-it
    ```
 
 2. **The backend's database settings.** Create `/srv/ufound-it/backend/.env`
@@ -96,7 +97,7 @@ sudoers files if not.
    and it must never be committed.
 
    ```bash
-   sudo -u deploy nano /srv/ufound-it/backend/.env
+   sudo -u <runner-user> nano /srv/ufound-it/backend/.env
    chmod 600 /srv/ufound-it/backend/.env
    ```
 
@@ -155,7 +156,7 @@ sudoers files if not.
    Playwright upgrade brings back _Host system is missing dependencies_.
 
    ```bash
-   RUNNER=~deploy/actions-runner/_work
+   RUNNER=~<runner-user>/actions-runner/_work
    NODE_BIN=$(ls -d "$RUNNER"/_tool/node/22*/x64/bin | tail -n 1)
    cd "$RUNNER/T25-Project-2/T25-Project-2" && test -n "$NODE_BIN" &&
      sudo env PATH="$NODE_BIN:$PATH" npx -w frontend playwright install-deps chromium

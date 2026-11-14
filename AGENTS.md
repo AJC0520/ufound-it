@@ -5,7 +5,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), approx 80,000 reports, approx 15mb.
-- **Current state:** The backend is an Apollo Server with `sightings`, `sighting`, `shapes`, `countries`, `health` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, filters (shape, country, date range), sort and "load more" pagination done in the database. Users can report sightings through a form with a map. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. User profiles and favorites are planned, not built.
+- **Current state:** The backend is an Apollo Server with `sightings`, `sighting`, `shapes`, `countries`, `health` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, filters (shape, country, date range), sort and "load more" pagination done in the database. Users can report sightings through a form with a map. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. Users are anonymous: the first report creates a user with a secret key kept in the browser, and the profile page lists their sightings, which they can edit and delete. Favorites are planned, not built.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
