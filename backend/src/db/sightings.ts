@@ -448,7 +448,7 @@ const CLUSTER_CACHE_SIZE = 500
 type Clusters = Awaited<ReturnType<typeof queryClusters>>
 const clusterCache = new Map<string, { at: number; value: Clusters }>()
 
-/** Forgets the kept answers. For tests, and when a new sighting comes in. */
+/** Forgets the kept answers. For tests, and when a sighting is saved or deleted. */
 export function clearClusterCache() {
   clusterCache.clear()
 }
@@ -941,7 +941,9 @@ export async function updateSightingById(
       [id],
     )
     await connection.commit()
+    // The sighting may have moved to another map group, date or filter.
     clearOnThisDayCache()
+    clearClusterCache()
     clearSightingsFacetCache()
     return toNode(rows[0])
   } catch (error) {

@@ -1502,6 +1502,85 @@ describe('sightingClusters', () => {
   })
 })
 
+describe('map groups after saving a sighting', () => {
+  const owner: User = { id: 41, createdAt: '2026-01-01T00:00:00.000Z' }
+  const input = {
+    datetime: '2024-03-10T21:15',
+    city: 'Oslo',
+    state: null,
+    country: 'no',
+    shape: 'light',
+    durationSeconds: 90,
+    comments: 'Seen over the fjord.',
+    latitude: 59.9,
+    longitude: 10.7,
+  }
+  const CLUSTERS = `{
+    sightingClusters(zoom: 4, bounds: { south: 50, west: 0, north: 70, east: 20 }) { count }
+  }`
+  const saved = { ...sightingRow(1), createdByUserId: owner.id }
+
+  // Counts the map's trips to the database, and answers the edit's
+  // ownership check and the save's transaction like MySQL would.
+  function fakeMapAndSave() {
+    let mapQueries = 0
+    mock.method(pool, 'query', (sql: string) => {
+      if (!sql.includes('pinRank')) return Promise.resolve([[saved]])
+      mapQueries += 1
+      return Promise.resolve([
+        [{ count: mapQueries, latitude: 60, longitude: 10 }],
+      ])
+    })
+    mock.method(pool, 'getConnection', async () => ({
+      beginTransaction: async () => {},
+      query: async (sql: string) => {
+        if (sql.includes('FOR UPDATE')) return [[{ UFO_SIGHTING_ID: 1 }]]
+        if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
+        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('INSERT INTO UFO_SIGHTINGS'))
+          return [{ insertId: 1 }]
+        if (sql.startsWith('UPDATE UFO_SIGHTINGS')) return [{ affectedRows: 1 }]
+        return [[saved]]
+      },
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    }))
+    return () => mapQueries
+  }
+
+  for (const { name, mutation, variables } of [
+    {
+      name: 'creating',
+      mutation: `mutation ($input: CreateSightingInput!) {
+        createSighting(input: $input) { id }
+      }`,
+      variables: { input },
+    },
+    {
+      name: 'editing',
+      mutation: `mutation ($id: ID!, $input: CreateSightingInput!) {
+        updateSighting(id: $id, input: $input) { id }
+      }`,
+      variables: { id: '1', input },
+    },
+  ]) {
+    it(`groups the same map area again after ${name} a sighting`, async () => {
+      const mapQueries = fakeMapAndSave()
+      await run(CLUSTERS)
+      // The same area again comes from the cache.
+      await run(CLUSTERS)
+      assert.equal(mapQueries(), 1)
+
+      await run(mutation, variables, owner)
+      const { sightingClusters } = await run(CLUSTERS)
+
+      assert.equal(mapQueries(), 2)
+      assert.deepEqual(sightingClusters, [{ count: 2 }])
+    })
+  }
+})
+
 describe('sightings area filter', () => {
   const BOUNDS = { south: 1, west: 2, north: 3, east: 4 }
 

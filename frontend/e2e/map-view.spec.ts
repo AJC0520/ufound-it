@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockGraphql } from './mock-graphql'
+import { submitReport } from './submit-report'
 import type { SightingCluster } from '../src/graphql/queries'
 
 test.beforeEach(async ({ page }) => {
@@ -446,4 +447,60 @@ test('a map area without a map view starts the map at the area', async ({
   await page.goto('./#/?view=map&area=51.5068,-0.1283,51.5078,-0.1273')
   await expect(page.locator('.cluster-marker').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
+})
+
+// Back to the map without loading the page again, so Apollo's cache is
+// kept and a stale map answer would show.
+test.describe('after saving a sighting', () => {
+  test('a new sighting shows on the same map when going back', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Map' }).click()
+    await expect(page.getByText('12 sightings in this area')).toBeVisible()
+
+    await submitReport(page, 'Trondheim', '2024-03-10T21:15', {
+      fromBanner: true,
+    })
+    await page.goBack()
+
+    await expect(page).toHaveURL(/view=map/)
+    await expect(page.getByText('13 sightings in this area')).toBeVisible()
+  })
+
+  test('an edited sighting moves to its new group on the same map', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Map' }).click()
+    await expect(page.locator('.cluster-marker').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Country All' }).click()
+    await page.getByRole('checkbox', { name: /United Kingdom \(\d+\)/ }).click()
+    await expect(page.getByText('1 sighting in this area')).toBeVisible()
+
+    // A Norwegian report leaves this map as it is, and coming back caches
+    // it again, so only the edit below can change it.
+    await submitReport(page, 'Trondheim', '2024-03-10T21:15', {
+      fromBanner: true,
+    })
+    await page.goBack()
+    await expect(page.getByText('1 sighting in this area')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'Edit sighting in Trondheim, Norway' })
+      .click()
+    await page.getByLabel(/^City/).fill('London')
+    await page.getByLabel(/^Country/).fill('United Kingdom')
+    await page.getByLabel('Latitude').fill('51.51')
+    await page.getByLabel('Longitude').fill('-0.13')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Sighting updated' }),
+    ).toBeVisible()
+    await page.goBack()
+    await page.goBack()
+
+    await expect(page).toHaveURL(/view=map/)
+    await expect(page.getByText('2 sightings in this area')).toBeVisible()
+  })
 })
