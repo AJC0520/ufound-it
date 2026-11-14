@@ -83,6 +83,9 @@ beforeEach(() => {
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
 }))
+// Some tests here open the search page, whose "On this day" has its own
+// tests (HomeDiscover.test.tsx) and whose query would need a mock here.
+vi.mock('../components/HomeDiscover', () => ({ default: () => null }))
 
 const input = {
   datetime: '2024-03-10T21:15',
