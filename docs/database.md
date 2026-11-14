@@ -33,7 +33,7 @@ erDiagram
     }
     LOCATIONS {
         int LOCATION_ID PK
-        varchar CITY "unique with STATE and COUNTRY"
+        varchar CITY "unique with STATE and COUNTRY, NULL counted as empty"
         varchar STATE "indexed"
         varchar COUNTRY "indexed"
         boolean LOCATION_UNCERTAIN
@@ -203,7 +203,14 @@ sudo mysql project_2_db < backend/db-design/migrations/004-add-position-index.sq
 sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertain.sql
 sudo mysql project_2_db < backend/db-design/migrations/007-add-key-hash-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/008-trim-users.sql
+sudo mysql project_2_db < backend/db-design/migrations/009-unique-locations-without-state.sql
 ```
+
+009 first merges locations that are the same place except for a missing
+state or country, by moving their sightings to the oldest of them, then
+changes the unique key so a missing value counts as `''`. Without it, two
+submissions for the same city with no state at the same time could each
+create a location.
 
 008 is the exception: run it right **after** the deploy of the code that
 needs it has finished. It renames `PASSWORD_HASH` to `KEY_HASH`, which the old

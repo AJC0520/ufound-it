@@ -74,6 +74,10 @@ npm run test
 # They only read, and skip themselves when no database is configured.
 cd backend && npx tsx --env-file=.env --test src/schema.db.test.ts
 
+# Check that concurrent submissions create one location, also with no state.
+# Writes one test location and deletes it again.
+cd backend && npx tsx --env-file=.env --test src/db/locations.test.ts
+
 # Re-run frontend tests on every file change while developing
 npm run test:watch
 

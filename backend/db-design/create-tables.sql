@@ -11,7 +11,12 @@ CREATE TABLE IF NOT EXISTS LOCATIONS (
     -- wrong. Existing databases get it from migrations/005 and 006.
     LOCATION_UNCERTAIN BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (LOCATION_ID),
-    UNIQUE KEY UQ_LOCATIONS_CITY_STATE_COUNTRY (CITY, STATE, COUNTRY),
+    -- A plain unique key treats every NULL as different, so two places with
+    -- no state could both be inserted. Keying on '' instead of NULL makes
+    -- them collide. Existing databases get it from migrations/009.
+    UNIQUE KEY UQ_LOCATIONS_CITY_STATE_COUNTRY (
+        CITY, (COALESCE(STATE, '')), (COALESCE(COUNTRY, ''))
+    ),
     KEY IDX_LOCATIONS_STATE (STATE),
     KEY IDX_LOCATIONS_COUNTRY (COUNTRY)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
