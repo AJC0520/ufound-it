@@ -6,16 +6,15 @@ change an existing database.
 
 ## Schema
 
-The tables are created by `backend/db-design/create-tables.sql`. Dashed lines
-and tables marked "(planned)" are not used yet.
+The tables are created by `backend/db-design/create-tables.sql`.
 
 ```mermaid
 erDiagram
     LOCATIONS |o--o{ UFO_SIGHTINGS : "where"
     SHAPES |o--o{ UFO_SIGHTINGS : "what"
-    UFO_SIGHTINGS ||..o{ FAVORITES : "saved as (planned)"
+    UFO_SIGHTINGS ||--o{ FAVORITES : "saved as"
     UFO_SIGHTINGS }o--o| USERS : "reported by"
-    FAVORITES }o..|| USERS : "saved by (planned)"
+    FAVORITES }o--|| USERS : "saved by"
 
     UFO_SIGHTINGS {
         int UFO_SIGHTING_ID PK
@@ -26,7 +25,7 @@ erDiagram
         int DURATION_HOURS_MIN
         text COMMENTS "FULLTEXT index"
         datetime DATE_POSTED "indexed"
-        decimal LATITUDE
+        decimal LATITUDE "indexed with LONGITUDE"
         decimal LONGITUDE
         int CREATED_BY_USER_ID FK
         boolean IS_USER_SUBMITTED
@@ -47,7 +46,7 @@ erDiagram
         varchar KEY_HASH UK "SHA-256 of the key"
         timestamp CREATED_AT
     }
-    FAVORITES["FAVORITES (planned)"] {
+    FAVORITES {
         int USER_ID PK, FK
         int UFO_SIGHTING_ID PK, FK
         timestamp CREATED_AT
@@ -59,9 +58,11 @@ erDiagram
   are read straight from these tables.
 - **Indexes match the queries.** The `SIGHTING_DATETIME` index serves the
   newest and oldest sorts, the `DATE_POSTED` index serves the "Recently
-  submitted" sort, and both serve keyset paging. The city, state, country and shape indexes serve search and
-  filters, and the `FULLTEXT` index serves word search (see
-  [Search uses the indexes](api.md#search-uses-the-indexes)).
+  submitted" sort, and both serve keyset paging. The city, state, country and
+  shape indexes serve search and filters, the `FULLTEXT` index serves word
+  search (see [Search uses the indexes](api.md#search-uses-the-indexes)), and
+  the `LATITUDE`, `LONGITUDE` index serves the map and the map area filter,
+  which ask for a box of positions.
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
   dataset. It is separate from `CREATED_BY_USER_ID`, since reports sent
   before anonymous users were added have no user.
@@ -80,6 +81,11 @@ erDiagram
   before migration 007 were hashed with PBKDF2 and no longer match; the app
   then creates a new user on the next submission, and the old user loses
   edit rights to its earlier sightings.
+- **`FAVORITES` has one row for each user and saved sighting.** Its primary
+  key is (`USER_ID`, `UFO_SIGHTING_ID`), so a sighting can't be saved twice,
+  and a user's favorites are found without reading the others. `CREATED_AT`
+  orders the list on the profile. Deleting a sighting or a user removes their
+  favorites too (`ON DELETE CASCADE`).
 
 ## Setup (once, on the VM)
 

@@ -43,7 +43,15 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
-  can show each message next to its field. It is rate limited, see below.
+  can show each message next to its field. It needs a user key (see
+  `createAnonymousUser`), and fails with `UNAUTHENTICATED` without one. It is
+  rate limited, see below.
+- `updateSighting(id, input)` changes a sighting, with the same checks as
+  `createSighting`. It keeps the submission date, the owner and
+  `userSubmitted`. `deleteSighting(id)` removes one and returns its id. Both
+  only work for the user who reported it, and fail with `FORBIDDEN` for
+  anyone else, without a key, or for an id that does not exist. Neither is
+  rate limited, since each can only change the user's own sightings.
 - `createAnonymousUser` creates a user and returns a key the client sends as
   `Authorization: Bearer <key>`. It is rate limited too. A `User` has only an
   `id` and `createdAt`, since users are anonymous and have no name or email.
@@ -69,7 +77,7 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   in any year, and the oldest three with a description. The date comes from the
   client, since today depends on where the user is. Answers are kept for an
   hour for each date, since finding a day of the year reads every date, and are
-  dropped when a sighting is added.
+  dropped when a sighting is added, edited or deleted.
 - `health` returns "ok" when the server is up. It does not touch the
   database, and the deploy check calls it first.
 
@@ -180,6 +188,9 @@ then the returned cursors carry that count forward.
 
 Facet counts are separate: `shapeCounts` and `countryCounts` are exact and
 uncapped, since the filter options need counts across all matching sightings.
+They are counted with the first page and kept for an hour, and later pages
+of the same search reuse them. They are dropped when a sighting is added,
+edited or deleted.
 
 ## Search uses the indexes
 
