@@ -72,6 +72,7 @@ const SIGHTINGS = `
   query ($search: String, $sort: SightingSort, $first: Int, $after: String) {
     sightings(search: $search, sort: $sort, first: $first, after: $after) {
       totalCount
+      totalCountCapped
       pageInfo { hasNextPage endCursor }
       edges { cursor node { id } }
     }
@@ -1149,19 +1150,61 @@ describe('sightings pagination', () => {
     })
   })
 
-  it('counts every match, not only those after the cursor', async () => {
-    fakeDatabase([sightingRow(1), sightingRow(2), sightingRow(3)], 3)
-    const first = await run(SIGHTINGS, { first: 2 })
+  for (const total of [0, 3, 10000, 10001]) {
+    it(`keeps the first count across later pages without recounting (${total})`, async () => {
+      fakeDatabase([sightingRow(1), sightingRow(2)], total)
+      const first = await run(SIGHTINGS, { search: 'light', first: 1 })
+      let sightings = first.sightings
+      const count = calls.find((call) => call.sql.includes('SELECT COUNT(*)'))!
+      assert.deepEqual(count.params, ['light%', 'light%', '+light', 10001])
+
+      for (const rows of [[sightingRow(2), sightingRow(3)], []]) {
+        const after = sightings.edges[0].cursor
+        calls = []
+        mock.restoreAll()
+        fakeDatabase(rows, total > 10000 ? 3 : 10001)
+        const next = await run(SIGHTINGS, {
+          search: 'light',
+          first: 1,
+          after,
+        })
+        sightings = next.sightings
+
+        assert.equal(calls.length, 1)
+        assert.ok(!calls[0].sql.includes('COUNT(*)'))
+        assert.equal(sightings.totalCount, Math.min(total, 10000))
+        assert.equal(sightings.totalCountCapped, total > 10000)
+        assert.equal(calls[0].sql.includes('JOIN (SELECT'), total <= 10000)
+      }
+      assert.equal(sightings.pageInfo.hasNextPage, false)
+      assert.equal(sightings.pageInfo.endCursor, null)
+    })
+  }
+
+  it('counts once for a legacy cursor and upgrades the returned cursors', async () => {
+    const after = Buffer.from(
+      JSON.stringify({
+        sort: 'DATE_DESC',
+        value: sightingRow(1).datetime,
+        id: 1,
+      }),
+    ).toString('base64')
+    fakeDatabase([sightingRow(2), sightingRow(3)], 5)
+    const first = await run(SIGHTINGS, { first: 1, after })
+    assert.equal(first.sightings.totalCount, 5)
+    assert.equal(
+      calls.filter((call) => call.sql.includes('SELECT COUNT(*)')).length,
+      1,
+    )
 
     calls = []
-    await run(SIGHTINGS, {
-      first: 2,
+    const next = await run(SIGHTINGS, {
+      first: 1,
       after: first.sightings.pageInfo.endCursor,
     })
-
-    const count = calls.find((call) => call.sql.includes('COUNT(*)'))!
-    assert.ok(!count.sql.includes('UFO_SIGHTING_ID <'))
-    assert.deepEqual(count.params, [10001])
+    assert.equal(calls.length, 1)
+    assert.equal(next.sightings.totalCount, 5)
+    assert.equal(next.sightings.totalCountCapped, false)
   })
 
   it('keeps the page size between 1 and 100', async () => {
@@ -1211,6 +1254,61 @@ describe('sightings pagination', () => {
 })
 
 describe('sightings cursor', () => {
+  it('rejects count snapshots from another search or filter before querying', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)])
+    const first = await run(SIGHTINGS, { search: 'light', first: 1 })
+    calls = []
+    const query = `query ($search: String, $filter: SightingFilter, $after: String) {
+      sightings(search: $search, filter: $filter, after: $after) { totalCount }
+    }`
+    for (const variables of [
+      { search: 'ball' },
+      { search: 'light', filter: { country: ['no'] } },
+    ]) {
+      const response = await server.executeOperation({
+        query,
+        variables: { ...variables, after: first.sightings.pageInfo.endCursor },
+      })
+      assert.equal(response.body.kind, 'single')
+      assert.equal(
+        response.body.singleResult.errors?.[0]?.extensions?.code,
+        'BAD_USER_INPUT',
+      )
+    }
+    assert.equal(calls.length, 0)
+  })
+
+  it('rejects malformed count snapshots before querying', async () => {
+    fakeDatabase([sightingRow(1), sightingRow(2)])
+    const first = await run(SIGHTINGS, { first: 1 })
+    const cursor = JSON.parse(
+      Buffer.from(first.sightings.pageInfo.endCursor, 'base64').toString(),
+    )
+    calls = []
+    for (const count of [
+      { total: -1 },
+      { total: 10002 },
+      { total: 1.5 },
+      { total: '3' },
+      { total: null },
+      { queryKey: null },
+    ]) {
+      const after = Buffer.from(
+        JSON.stringify({ ...cursor, ...count }),
+      ).toString('base64')
+      const response = await server.executeOperation({
+        query: SIGHTINGS,
+        variables: { after },
+      })
+      assert.equal(response.body.kind, 'single')
+      assert.equal(
+        response.body.singleResult.errors?.[0]?.extensions?.code,
+        'BAD_USER_INPUT',
+      )
+    }
+    assert.equal(calls.length, 0)
+  })
+
   /**
    * Loads a one-row page with `row` as its last row, then asks for the
    * next page with that page's cursor, and returns the second list query.

@@ -22,6 +22,7 @@ type Node = {
 }
 type Page = {
   totalCount: number
+  totalCountCapped: boolean
   pageInfo: { hasNextPage: boolean; endCursor: string | null }
   edges: { node: Node }[]
 }
@@ -36,6 +37,7 @@ async function sightings(variables: Record<string, unknown>): Promise<Page> {
         sightings(search: $search, filter: $filter, sort: $sort,
                   first: $first, after: $after) {
           totalCount
+          totalCountCapped
           pageInfo { hasNextPage endCursor }
           edges { node { id datetime datePosted city shape comments } }
         }
@@ -54,8 +56,15 @@ const ids = (page: Page) => page.edges.map((edge) => edge.node.id)
 async function loadPages(variables: Record<string, unknown>, pages: number) {
   const loaded: string[] = []
   let after: string | null = null
+  let count: Pick<Page, 'totalCount' | 'totalCountCapped'> | undefined
   for (let i = 0; i < pages; i++) {
     const page: Page = await sightings({ ...variables, after })
+    const pageCount = {
+      totalCount: page.totalCount,
+      totalCountCapped: page.totalCountCapped,
+    }
+    if (count) assert.deepEqual(pageCount, count)
+    else count = pageCount
     loaded.push(...ids(page))
     after = page.pageInfo.endCursor
   }
@@ -64,6 +73,22 @@ async function loadPages(variables: Record<string, unknown>, pages: number) {
 
 describe('sightings against the real database', { skip: !hasDatabase }, () => {
   after(() => pool.end())
+
+  for (const variables of [{}, { search: 'hovering' }]) {
+    it(`preserves ${variables.search ? 'exact' : 'capped'} counts through cursor pagination`, async () => {
+      const first = await sightings({ ...variables, first: 1 })
+      assert.equal(first.totalCountCapped, !variables.search)
+      assert.ok(first.pageInfo.hasNextPage)
+      const next = await sightings({
+        ...variables,
+        first: 1,
+        after: first.pageInfo.endCursor,
+      })
+      assert.equal(next.totalCount, first.totalCount)
+      assert.equal(next.totalCountCapped, first.totalCountCapped)
+      assert.notEqual(next.edges[0].node.id, first.edges[0].node.id)
+    })
+  }
 
   it('finds the same sightings whatever the case of the search', async () => {
     const lower = await sightings({ search: 'light', first: 50 })
@@ -219,6 +244,8 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
     // A filter keeps the number of pages small.
     const filter = { shape: 'cigar' }
     let page = await sightings({ filter, first: 100 })
+    const totalCount = page.totalCount
+    assert.equal(page.totalCountCapped, false)
     let loaded = page.edges.length
     while (page.pageInfo.hasNextPage) {
       page = await sightings({
@@ -226,6 +253,8 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
         first: 100,
         after: page.pageInfo.endCursor,
       })
+      assert.equal(page.totalCount, totalCount)
+      assert.equal(page.totalCountCapped, false)
       loaded += page.edges.length
     }
 

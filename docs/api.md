@@ -169,6 +169,14 @@ match, however the page itself is found. So `totalCount` stops at 10,000,
 "Showing 10 of 10,000+ results". Nobody pages through 10,000 sightings, and it keeps the count fast
 for any size of dataset.
 
+The first page's count is carried in its opaque cursors and reused on later
+pages, including whether it is capped. Loading more does not run another
+total-count query, and the displayed count stays stable even if sightings
+are added while paging. Start without `after` to refresh the count. These
+cursors are bound to the search, filters and sort; changing them requires a
+new first page. Older cursors without count information are counted once,
+then the returned cursors carry that count forward.
+
 Facet counts are separate: `shapeCounts` and `countryCounts` are exact and
 uncapped, since the filter options need counts across all matching sightings.
 
