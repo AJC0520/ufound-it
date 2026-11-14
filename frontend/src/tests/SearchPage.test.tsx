@@ -10,6 +10,10 @@ import { createCache } from '../graphql/client'
 import type { SightingsQueryVariables } from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 
+// "On this day" has its own tests (HomeDiscover.test.tsx), and its query
+// would need a mock in every test here.
+vi.mock('../components/HomeDiscover', () => ({ default: () => null }))
+
 vi.mock('../components/SightingMap', () => ({
   default: () => <div data-testid="sighting-map" />,
 }))

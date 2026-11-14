@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { mockGraphql } from './mock-graphql'
 
@@ -71,4 +72,38 @@ test('shows the filter fields without a toggle on wide screens', async ({
   await expect(
     page.getByRole('button', { name: 'Filters', exact: true }),
   ).toBeHidden()
+})
+
+test.describe('"On this day" on a phone', () => {
+  test.use({ viewport: { width: 320, height: 640 } })
+
+  test('shows short cards under each other without widening the page', async ({
+    page,
+  }) => {
+    // The date of two fixtures, so there are cards to show.
+    await page.clock.setFixedTime(new Date('2026-10-10T12:00:00'))
+    await mockGraphql(page)
+    await page.goto('./')
+    await expect(page.getByText('Showing 2 of 12 results')).toBeVisible()
+
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'On this day, October 10' }),
+    ).toBeVisible()
+    const cards = page.locator('.discover__sightings li')
+    await expect(cards).toHaveCount(2)
+    await expect(cards.first()).toBeVisible()
+    // Only the year and the place. The descriptions are on the sightings' pages.
+    await expect(cards.first().locator('p')).toHaveCount(0)
+
+    // Long place names are cut, not let out of the card.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    expect(violations).toEqual([])
+  })
 })

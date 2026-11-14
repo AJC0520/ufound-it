@@ -295,8 +295,9 @@ span.splash__leaner {
   }
 }
 
-/* On phones the results must stay in the first screen, so the box shrinks
-   to the heading, and the sentence and "On this day", which can wait, go. */
+/* On phones the box shrinks so the results start close to the top: the
+   sentence, which can wait, goes, and "On this day" is short cards stacked
+   under each other (HomeDiscover.css). */
 @media (max-width: 760px) {
   .splash {
     gap: 0;
