@@ -20,7 +20,12 @@ import Banner from '../components/Banner'
 import { createCache } from '../graphql/client'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { ME_QUERY, SHAPES_QUERY, SIGHTINGS_QUERY } from '../graphql/queries'
+import {
+  ME_QUERY,
+  SHAPES_QUERY,
+  SIGHTING_CLUSTERS_QUERY,
+  SIGHTINGS_QUERY,
+} from '../graphql/queries'
 import SearchPage from '../pages/SearchPage'
 import SubmitSightingPage from '../pages/SubmitSightingPage'
 import { mockSightings } from './mock-sightings'
@@ -381,8 +386,10 @@ describe('SubmitSightingPage', () => {
     ).toHaveAttribute('href', '/sightings/90001')
   })
 
-  it('drops the cached sighting lists so the new one shows up', async () => {
+  it('drops the cached sighting lists and map groups so the new one shows up', async () => {
     const cache = new InMemoryCache()
+    const map = { query: SIGHTING_CLUSTERS_QUERY, variables: { zoom: 2 } }
+    cache.writeQuery({ ...map, data: { sightingClusters: [] } })
     cache.writeQuery({
       query: SIGHTINGS_QUERY,
       data: {
@@ -410,6 +417,7 @@ describe('SubmitSightingPage', () => {
 
     await screen.findByRole('heading', { name: 'Sighting submitted' })
     expect(cache.extract().ROOT_QUERY).not.toHaveProperty('sightings')
+    expect(cache.readQuery(map)).toBeNull()
   })
 
   it('shows field errors returned by the server next to the field', async () => {

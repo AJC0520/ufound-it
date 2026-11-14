@@ -9,7 +9,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { createCache } from '../graphql/client'
 import { UPDATE_SIGHTING_MUTATION } from '../graphql/mutations'
-import { PROFILE_QUERY, SHAPES_QUERY, SIGHTING_QUERY } from '../graphql/queries'
+import {
+  PROFILE_QUERY,
+  SHAPES_QUERY,
+  SIGHTING_CLUSTERS_QUERY,
+  SIGHTING_QUERY,
+} from '../graphql/queries'
 import EditSightingPage from '../pages/EditSightingPage'
 import { mockSightings, userSightingPage } from './mock-sightings'
 
@@ -144,6 +149,32 @@ describe('EditSightingPage', () => {
     expect(
       screen.getByRole('link', { name: 'Back to profile' }),
     ).toHaveAttribute('href', '/profile')
+  })
+
+  it('drops the cached map groups so the edited sighting shows where it is now', async () => {
+    const cache = createCache()
+    const map = { query: SIGHTING_CLUSTERS_QUERY, variables: { zoom: 2 } }
+    cache.writeQuery({
+      ...map,
+      data: {
+        sightingClusters: [
+          {
+            latitude: 63.43,
+            longitude: 10.39,
+            count: 1,
+            sightingId: '50',
+            city: 'Trondheim',
+            state: null,
+            country: 'no',
+            exact: true,
+          },
+        ],
+      },
+    })
+    renderEdit([loaded, saved], cache)
+    await changeReport()
+    await screen.findByRole('heading', { name: 'Sighting updated' })
+    expect(cache.readQuery(map)).toBeNull()
   })
 
   it('rejects editing without a key without creating another user', () => {

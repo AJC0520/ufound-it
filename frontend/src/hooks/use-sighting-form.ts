@@ -172,11 +172,13 @@ export function useSightingForm(sighting?: UfoSighting) {
     try {
       if (!sighting) await ensureUser()
       const saveOptions = {
-        // The cached lists don't contain the new sighting, and the filter
-        // options may lack its shape or country. Dropping them makes the
-        // search page fetch fresh ones when it is opened.
+        // The cached lists and map groups don't have the new or moved
+        // sighting, and the filter options may lack its shape or country.
+        // Dropping them makes the search page fetch fresh ones when it is
+        // opened.
         update: (cache: ApolloCache) => {
           cache.evict({ fieldName: 'sightings' })
+          cache.evict({ fieldName: 'sightingClusters' })
           cache.evict({ fieldName: 'onThisDay' })
           cache.evict({ fieldName: 'shapes' })
           cache.evict({ fieldName: 'countries' })
