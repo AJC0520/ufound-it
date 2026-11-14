@@ -7,7 +7,8 @@
   request costs a database query and a response the user never sees.
 - **Search, filter and sort in the database.** The server sends 10 sightings
   per page, not the whole dataset (about 15 MB as CSV). The browser only
-  downloads what it shows: the first page and the filter lists are 11 kB.
+  downloads what it shows: the first page of results, the filter options and
+  "On this day" are three requests and 21 kB.
 - **Paging with cursors.** "Load more" asks for the 10 sightings after the
   last one shown. With page numbers (`OFFSET`), MySQL reads and throws away
   every earlier row, so each page costs more than the one before. With a
@@ -22,11 +23,12 @@
   other search changes, a search for "hovering" went from 358 ms to 60 ms on
   the server (see [the API docs](api.md#search-uses-the-indexes)). Less time on
   the server means less CPU, and so less energy, per search.
-- **Code splitting.** The detail and submit pages are separate files, loaded
-  when first visited, so someone who only searches never downloads the submit
-  page. Leaflet (50 kB gzipped) is also a separate file, and only the detail
-  and submit pages load it. The search page doesn't, since the maps in its
-  results are pictures (see the next point).
+- **Code splitting.** The detail, submit, profile and edit pages, the map view
+  and the start page's animation are separate files, loaded when first
+  needed, so someone who only searches never downloads the submit page.
+  Leaflet (45 kB gzipped) is also a separate file, and only the map view and
+  the detail and submit pages load it. The result list doesn't, since the
+  maps in its rows are pictures (see the next point).
 - **Fewer map tiles.** Map tiles are the largest thing the app downloads, and
   they come from OpenStreetMap's volunteer-run servers, which ask apps to limit
   their use. Each result used to have a Leaflet map, which fetched three or
@@ -56,11 +58,17 @@
     own cache entry and its own connection.
   - The detail page keeps the interactive map.
 - **Cache.** Apollo Client keeps each search, filter and sort in memory, and
-  the browser keeps the files it has downloaded. Data the browser already has
-  is not sent again: going back from a detail page sends no request for the
-  list, and a reload transfers 12 kB instead of 354 kB.
-- **Compression.** Apache gzips text files. The main JS file is 470 kB, but
-  only 145 kB is sent, about 70 % less data to transfer.
+  the browser keeps the files it has downloaded. Apache marks the build's
+  fingerprinted files (their names change with their content) as immutable
+  for a year. The entry page is checked again on every visit, so a new
+  deployment reaches users at once, and GraphQL responses are not stored.
+  Data the browser already has is not sent again: going back from a detail
+  page sends no requests at all, and a reload transfers 22 kB instead of
+  324 kB.
+- **Compression.** Apache gzips the HTML, CSS and JavaScript files. The
+  JavaScript every page loads is 504 kB, but only 162 kB is sent, about 68 %
+  less data to transfer. GraphQL answers are not compressed yet (see the
+  known gaps).
 - **Dark mode.** Follows the system setting, with a toggle in the header. On
   OLED screens, used in many phones, dark pixels use less power, so the
   battery lasts longer. In dark mode the map tiles are darkened with a CSS
@@ -101,37 +109,87 @@
 
 ## Measurements
 
-Measured on the deployed site (commit `4576eed`) on 29 October 2026 in
-Chromium. Sizes are as transferred (compressed, with headers), as in the
-DevTools Network tab.
+Measured on the deployed site, commit `08aaeb5`, on 14 November 2026. The site's `index.html` named the
+same files as `npm run build` at that commit, so the site ran exactly that
+code.
 
-**First visit** (empty cache, 1280 × 800 window):
+**How it was measured.** Sizes are as transferred (compressed, with
+headers), the way the DevTools Network tab counts them. Every first visit
+starts with a new browser profile, so the cache is empty. A step ends when
+the network has been quiet for 2 seconds. The browser was Chromium 156
+(Playwright's), in a 1280 × 800 window, or 390 × 844 for the phone. On the
+search page, one profile does these steps in order:
 
-| Type       | Search page             | Detail page (`#/sightings/46300`) |
-| ---------- | ----------------------- | --------------------------------- |
-| HTML       | 1 request, 1 kB         | 1 request, 1 kB                   |
-| JavaScript | 3 requests, 195 kB      | 4 requests, 197 kB                |
-| CSS        | 3 requests, 10 kB       | 4 requests, 11 kB                 |
-| GraphQL    | 2 requests, 11 kB       | 1 request, 0.7 kB                 |
-| Map tiles  | 10 requests, 137 kB     | 18 requests, 166 kB               |
-| **Total**  | **19 requests, 354 kB** | **28 requests, 375 kB**           |
+1. Open `http://your-vm.example.com/project2/` (first visit).
+2. Reload.
+3. Open the first result, then go back.
+4. Scroll to the end of the first 10 results, press "Load more", and scroll
+   to the end of the next 10.
 
-**After the first visit**, on the search page:
+The detail page (`#/sightings/46300`) and the map view (`#/?view=map`) are
+each opened once in a new profile.
 
-| Action                        | Requests | Transferred                  |
-| ----------------------------- | -------- | ---------------------------- |
-| Reload                        | 21       | 12 kB (11 kB is GraphQL)     |
-| Open a result, then go back   | 20       | 122 kB (119 kB is map tiles) |
-| Scroll through all 20 results | 62       | 1.86 MB (all map tiles)      |
+**First visit** (empty cache):
 
-**Result list thumbnails, before and after.** The tables above are from the
-deployed site before this change, and still describe it. Because they can't be
-repeated until the new version is deployed, the change was measured separately
-on a local build, with the same method for both versions: Chromium, a 1280 × 800
+| Type         | Search, desktop         | Search, phone           | Detail, desktop         | Map view, desktop       |
+| ------------ | ----------------------- | ----------------------- | ----------------------- | ----------------------- |
+| HTML         | 1 request, 1.3 kB       | 1 request, 1.3 kB       | 1 request, 1.3 kB       | 1 request, 1.3 kB       |
+| Font (ours)  | 1 request, 13 kB        | 1 request, 13 kB        | 1 request, 13 kB        | 1 request, 13 kB        |
+| JavaScript   | 6 requests, 163 kB      | 6 requests, 163 kB      | 11 requests, 216 kB     | 8 requests, 213 kB      |
+| CSS          | 2 requests, 7 kB        | 2 requests, 7 kB        | 5 requests, 16 kB       | 4 requests, 16 kB       |
+| GraphQL      | 3 requests, 21 kB       | 2 requests, 19 kB       | 1 request, 0.7 kB       | 4 requests, 33 kB       |
+| Map tiles    | 4 requests, 119 kB      | none                    | 12 requests, 113 kB     | 12 requests, 51 kB      |
+| Google Fonts | none                    | none                    | none                    | none                    |
+| **Total**    | **17 requests, 324 kB** | **12 requests, 203 kB** | **31 requests, 360 kB** | **30 requests, 328 kB** |
+
+No request went to any host other than the site itself and
+`tile.openstreetmap.org`. Nominatim is only used on the submit page, when a
+location is pinned or searched for, so none of these steps contacts it.
+
+The phone got one GraphQL request less because "On this day" was hidden
+below 761 px at `08aaeb5`. Since #243, phones show it as short cards (year
+and place, no description), so a phone's first visit also sends the
+`OnThisDay` request: one more request and about 1.7 kB (1,476 bytes of
+data and 214 of headers for 14 November), the same difference as between
+the desktop and phone columns above. These tables were not measured again
+after that change.
+
+**After the first visit**, on the search page (desktop):
+
+| Action                        | Requests | Transferred                                                     |
+| ----------------------------- | -------- | --------------------------------------------------------------- |
+| Reload                        | 17       | 22 kB (21 kB is GraphQL, the files come from the cache)         |
+| Open the first result         | 18       | 215 kB (152 kB is map tiles, 53 kB the detail page and Leaflet) |
+| Go back to the results        | 0        | 0 kB                                                            |
+| Scroll through all 20 results | 34–37    | 630 kB (612 kB is map tiles)                                    |
+
+Scrolling fetched 30 different tiles. The few extra requests, which vary
+between runs, are tiles that two pictures asked for at once. The second one
+is answered from the cache (under 1 kB in all).
+
+**Compared with 29 October 2026** (commit `4576eed`, measured by hand in the
+DevTools Network tab, before the wordmark had its font):
+
+| Desktop                   | 29 October           | 14 November            | Change |
+| ------------------------- | -------------------- | ---------------------- | ------ |
+| First visit               | 19 requests, 354 kB  | 17 requests, 324 kB    | −8 %   |
+| Scroll through 20 results | 62 requests, 1.86 MB | 34–37 requests, 630 kB | −66 %  |
+| Detail page, first visit  | 28 requests, 375 kB  | 31 requests, 360 kB    | −4 %   |
+
+The first visit now also loads the wordmark's font (13 kB) and a third
+GraphQL request for "On this day", but less JavaScript and fewer tiles. A
+reload went from 12 kB to 22 kB, almost all of it GraphQL (11 kB then,
+21 kB now). Opening a result isn't compared, since its tiles depend on which
+sighting happens to be first.
+
+**Result list thumbnails, before and after.** When the pictures replaced the
+Leaflet maps in the rows, the change was measured on a local build before it
+was deployed, with the same method for both versions: Chromium, a 1280 × 800
 window, an empty cache, the real OpenStreetMap tiles, and the 20 newest
 sightings in the dataset (with their real positions) as one list of results,
 which is two pages of 10. The pictures load by row, so the size of a page does
-not change the tile numbers.
+not change the tile numbers. The deployed site's list above shows other
+sightings, so its tile numbers differ.
 
 | Result list, desktop                  | One Leaflet map per row | One small picture per row |
 | ------------------------------------- | ----------------------- | ------------------------- |
@@ -160,35 +218,60 @@ its centre can't be made from one tile, since the position can be anywhere in
 its tile. An earlier version with one tile and a dot wherever it fell was
 cheaper (16 tiles, 464 kB at zoom 6), but the dot was often at the edge.
 
-**JavaScript bundle** (`npm run build`):
+**JavaScript bundle** (`npm run build` at `08aaeb5`). Vite names a chunk
+that several pages share after one of its modules, so `countries` is mostly
+Apollo Client.
 
-| File                                    | Loaded             | Size     | Gzipped  |
-| --------------------------------------- | ------------------ | -------- | -------- |
-| `index` (React, Router, Apollo, search) | On every page      | 469.6 kB | 144.7 kB |
-| Leaflet and react-leaflet               | Detail, submit     | 159.0 kB | 50.0 kB  |
-| `SightingMap`                           | On the detail page | 1.6 kB   | 0.9 kB   |
-| `SightingDetailPage`                    | On the detail page | 2.7 kB   | 1.1 kB   |
-| `SubmitSightingPage`                    | On the submit page | 15.5 kB  | 5.4 kB   |
+| File                                        | Loaded                   | Size     | Gzipped  |
+| ------------------------------------------- | ------------------------ | -------- | -------- |
+| `index` (React, Router, search page)        | On every page            | 373.3 kB | 116.9 kB |
+| `countries` (mostly Apollo Client)          | On every page            | 101.4 kB | 32.0 kB  |
+| `use-document-title`, `jsx-runtime`, others | On every page            | 29.6 kB  | 12.7 kB  |
+| Leaflet and react-leaflet                   | Map view, detail, submit | 152.9 kB | 44.9 kB  |
+| `SightingClusterMap`                        | Map view                 | 13.3 kB  | 5.8 kB   |
+| `SplashScene`                               | When the animation plays | 12.5 kB  | 4.5 kB   |
+| `SightingDetailPage`                        | Detail page              | 5.3 kB   | 2.1 kB   |
+| `SubmitSightingPage`                        | Submit and edit pages    | 19.3 kB  | 6.6 kB   |
+| `ProfilePage`                               | Profile page             | 5.1 kB   | 2.1 kB   |
 
-**Lighthouse 13.5.0**, median of 3 runs. Mobile simulates a mid-range phone
-on slow 4G.
+What every page loads went from 144.7 kB to 161.6 kB gzipped since
+29 October.
+
+**Lighthouse 13.5.0** in Chrome 157, median of 3 runs. Mobile simulates a
+mid-range phone on slow 4G. The VM has no HTTPS, and a new Chrome profile
+now tries HTTPS first, which makes Lighthouse fail with `NO_FCP`. So it was
+run with
+`--chrome-flags="--headless=new --disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForTypicallySecureUsers"`.
+Desktop runs add `--preset=desktop`.
 
 | Page   | Device  | Performance | LCP   | Total blocking time | Total size | Requests |
 | ------ | ------- | ----------- | ----- | ------------------- | ---------- | -------- |
-| Search | Mobile  | 85          | 3.8 s | 200 ms              | 383 KiB    | 24       |
-| Search | Desktop | 98          | 0.6 s | 0 ms                | 456 KiB    | 26       |
-| Detail | Mobile  | 91          | 3.3 s | 60 ms               | 244 KiB    | 16       |
-| Detail | Desktop | 99          | 0.9 s | 0 ms                | 366 KiB    | 30       |
+| Search | Mobile  | 94          | 2.6 s | 137 ms              | 199 KiB    | 13       |
+| Search | Desktop | 100         | 0.6 s | 0 ms                | 317 KiB    | 20       |
+| Detail | Mobile  | 90          | 3.3 s | 3 ms                | 281 KiB    | 26       |
+| Detail | Desktop | 100         | 0.8 s | 0 ms                | 352 KiB    | 34       |
+
+On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
+98 on desktop (456 KiB). The detail page scored 91 and 99, with 244 and
+366 KiB. Lighthouse's mobile run is a phone-sized screen, so after #243 the
+search page on mobile also includes the `OnThisDay` request.
 
 ## Known gaps
 
-- Map tiles are still the largest cost on the detail page (166 kB for the
-  interactive map). On the search page they went from 39 % of the first load
-  and 1.86 MB when scrolling to a few tiles per result (see the table above),
-  but the deployed site hasn't been measured since.
-- The `index` file (145 kB gzipped) is loaded on every page, also for users
-  who only open a detail page.
-- Apache caches fingerprinted Vite build assets for one year as immutable,
-  while the app entry page is revalidated and GraphQL responses are not
-  stored. This reuses unchanged assets across visits without leaving users
-  on a stale deployment.
+- Map tiles are still the largest single cost: 37 % of the search page's
+  first visit on desktop, a third of the detail page, and almost all of the
+  630 kB for scrolling through 20 results.
+- The JavaScript every page loads (162 kB gzipped) includes the search
+  page, so someone who only opens a link to a detail page downloads it too.
+- GraphQL answers are sent uncompressed, also when the browser asks for gzip.
+  Apache's `mod_deflate` on Ubuntu only compresses the types in its list, and
+  `application/json` isn't one of them. A page of 10 sightings is 3,499 bytes
+  as sent and 1,168 bytes gzipped, 67 % less, and every search, filter and
+  "Load more" sends one. Adding `application/json` to the list for
+  `/project2/graphql` would fix it.
+- A reload asks for every GraphQL query again (21 kB), since Apollo's cache
+  is only kept in memory. That keeps the results fresh.
+- Apache adds `-gzip` to the ETag of a compressed `index.html`, but doesn't
+  recognise that ETag when the browser sends it back. So a reload downloads
+  `index.html` again (1.3 kB) instead of getting a `304 Not Modified`. Apache's
+  `DeflateAlterETag` setting can change this.
