@@ -36,7 +36,7 @@ test('createAnonymousUser returns the key once and inserts only its hash', async
   const server = new ApolloServer({ typeDefs, resolvers })
   const response = await server.executeOperation({
     query: `mutation {
-    createAnonymousUser { key user { id username createdAt } }
+    createAnonymousUser { key user { id createdAt } }
   }`,
   })
   assert.equal(response.body.kind, 'single')
@@ -44,13 +44,12 @@ test('createAnonymousUser returns the key once and inserts only its hash', async
   assert.equal(response.body.singleResult.errors, undefined)
   const payload = response.body.singleResult.data?.createAnonymousUser as {
     key: string
-    user: { id: string; username: string; createdAt: string }
+    user: { id: string; createdAt: string }
   }
   assert.match(payload.key, /^[0-9a-f]{64}$/)
-  assert.equal(parameters[1], hashKey(payload.key))
+  assert.deepEqual(parameters, [hashKey(payload.key)])
   assert.ok(!parameters.includes(payload.key))
   assert.equal(payload.user.id, '42')
-  assert.equal(payload.user.username, parameters[0])
   assert.ok(released)
   await server.stop()
 })
@@ -58,8 +57,6 @@ test('createAnonymousUser returns the key once and inserts only its hash', async
 test('bearer authentication and me handle missing, unknown and valid keys', async () => {
   const user = {
     id: 42,
-    username: 'anonymous_test',
-    email: null,
     createdAt: new Date('2026-01-01'),
   }
   let lookups = 0
@@ -75,7 +72,7 @@ test('bearer authentication and me handle missing, unknown and valid keys', asyn
   for (const key of [undefined, 'Bearer unknown-key', 'bearer known-key']) {
     const authenticated = await authenticateUser(key)
     const response = await server.executeOperation(
-      { query: '{ me { id username createdAt } }' },
+      { query: '{ me { id createdAt } }' },
       { contextValue: { user: authenticated } },
     )
     assert.equal(response.body.kind, 'single')
@@ -85,7 +82,6 @@ test('bearer authentication and me handle missing, unknown and valid keys', asyn
     if (key === 'bearer known-key') {
       assert.deepEqual(JSON.parse(JSON.stringify(me)), {
         id: '42',
-        username: 'anonymous_test',
         createdAt: '2026-01-01T00:00:00.000Z',
       })
     } else assert.equal(me, null)
@@ -130,30 +126,25 @@ test('hashKey() takes well under 1 ms', () => {
 
 testIfDb('the key lookup uses the index', async () => {
   const [rows] = await pool.query(
-    'EXPLAIN SELECT USER_ID FROM USERS WHERE PASSWORD_HASH = ?',
+    'EXPLAIN SELECT USER_ID FROM USERS WHERE KEY_HASH = ?',
     [hashKey(generateKey())],
   )
   const [plan] = rows as { key: string | null; Extra: string | null }[]
   // MySQL reads the unique index and reports either the index itself or
   // that no row matched in it, never a full table scan.
   assert.ok(
-    plan.key === 'UQ_USERS_PASSWORD_HASH' ||
+    plan.key === 'UQ_USERS_KEY_HASH' ||
       plan.Extra?.includes('no matching row in const table'),
     JSON.stringify(plan),
   )
 })
 
 testIfDb(
-  'createAnonymousUser() creates a user with generated username and key',
+  'createAnonymousUser() creates a user with a generated key',
   async () => {
     const { user, key } = await createAnonymousUser()
 
     assert.ok(user.id > 0, 'user has an ID')
-    assert.ok(
-      user.username.startsWith('anonymous_'),
-      'username starts with anonymous_',
-    )
-    assert.strictEqual(user.email, null, 'email is null')
     assert.ok(user.createdAt, 'createdAt is set')
 
     assert.strictEqual(key.length, 64, 'key is 64-character hex string')
@@ -170,11 +161,6 @@ testIfDb(
     const found = await findUserByKeyHash(keyHash)
     assert.ok(found, 'user is found')
     assert.strictEqual(found.id, created.id, 'found user has correct ID')
-    assert.strictEqual(
-      found.username,
-      created.username,
-      'found user has correct username',
-    )
   },
 )
 

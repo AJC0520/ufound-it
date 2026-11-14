@@ -7,8 +7,6 @@ interface HealthQueryData {
 
 export interface User {
   id: string
-  username: string
-  email: string | null
   createdAt: string
 }
 
@@ -35,8 +33,6 @@ export const ME_QUERY: TypedDocumentNode<{ me: User | null }> = gql`
   query Me {
     me {
       id
-      username
-      email
       createdAt
     }
   }
@@ -90,8 +86,6 @@ export const PROFILE_QUERY: TypedDocumentNode<
   query Profile($first: Int, $after: String) {
     me {
       id
-      username
-      email
       createdAt
       sightings(first: $first, after: $after) {
         edges {

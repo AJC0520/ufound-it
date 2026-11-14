@@ -59,8 +59,6 @@ export function createAuthLink(storage: AuthStorage = localStorageAuthStorage) {
 export interface CreateAnonymousUserPayload {
   user: {
     id: string
-    username: string
-    email: string | null
     createdAt: string
   }
   key: string

@@ -95,8 +95,6 @@ afterEach(() => {
 describe('sighting deletion', () => {
   const owner: User = {
     id: 41,
-    username: 'anonymous_deleter',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const mutation = 'mutation ($id: ID!) { deleteSighting(id: $id) }'
@@ -194,8 +192,6 @@ describe('sighting deletion', () => {
 describe('sighting edits', () => {
   const owner: User = {
     id: 41,
-    username: 'anonymous_editor',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const input = {
@@ -358,14 +354,11 @@ describe('sighting edits', () => {
 describe('profile sightings', () => {
   const user: User = {
     id: 41,
-    username: 'anonymous_profile',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const profile = `query ($first: Int, $after: String) {
     me {
       id
-      username
       sightings(first: $first, after: $after) {
         totalCount
         pageInfo { hasNextPage endCursor }
@@ -405,7 +398,6 @@ describe('profile sightings', () => {
     assert.deepEqual(await run(profile, undefined, user), {
       me: {
         id: '41',
-        username: user.username,
         sightings: {
           totalCount: 0,
           pageInfo: { hasNextPage: false, endCursor: null },
@@ -522,8 +514,6 @@ describe('profile sightings', () => {
 describe('sighting ownership', () => {
   const owner: User = {
     id: 41,
-    username: 'anonymous_owner',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const input = {
@@ -654,8 +644,6 @@ describe('sighting ownership', () => {
 describe('rate limits', () => {
   const user: User = {
     id: 41,
-    username: 'anonymous_owner',
-    email: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
   const input = {
@@ -1567,8 +1555,6 @@ describe('sightings area filter', () => {
 describe('favorites', () => {
   const me: User = {
     id: 7,
-    username: 'anonymous_7',
-    email: null,
     createdAt: '2025-01-01T00:00:00.000Z',
   }
   // Newest last, like rows added over time.

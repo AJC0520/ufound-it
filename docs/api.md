@@ -44,7 +44,8 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
   can show each message next to its field. It is rate limited, see below.
 - `createAnonymousUser` creates a user and returns a key the client sends as
-  `Authorization: Bearer <key>`. It is rate limited too.
+  `Authorization: Bearer <key>`. It is rate limited too. A `User` has only an
+  `id` and `createdAt`, since users are anonymous and have no name or email.
 - `me` returns the user whose key is in the `Authorization` header, or null.
   `me.sightings(first, after)` returns a page of that user's sightings, most
   recently submitted first, with `totalCount` and `pageInfo`. `first` is 20 by

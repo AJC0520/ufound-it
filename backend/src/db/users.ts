@@ -4,8 +4,6 @@ import { pool } from './pool.ts'
 
 export interface User {
   id: number
-  username: string
-  email: string | null
   createdAt: string
 }
 
@@ -29,7 +27,7 @@ export function generateKey(): string {
 }
 
 /**
- * Create an anonymous user with a random username and generated key.
+ * Create an anonymous user with a generated key.
  * Returns the user and the key (which should be returned to the client once).
  */
 export async function createAnonymousUser(): Promise<{
@@ -38,14 +36,13 @@ export async function createAnonymousUser(): Promise<{
 }> {
   const key = generateKey()
   const keyHash = hashKey(key)
-  const username = `anonymous_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`
 
   const connection = await pool.getConnection()
   try {
     const [result] = await connection.execute(
-      `INSERT INTO USERS (USERNAME, PASSWORD_HASH, EMAIL, CREATED_AT)
-       VALUES (?, ?, NULL, CURRENT_TIMESTAMP)`,
-      [username, keyHash],
+      `INSERT INTO USERS (KEY_HASH, CREATED_AT)
+       VALUES (?, CURRENT_TIMESTAMP)`,
+      [keyHash],
     )
 
     const insertResult = result as unknown as { insertId: number }
@@ -54,8 +51,6 @@ export async function createAnonymousUser(): Promise<{
     return {
       user: {
         id: userId,
-        username,
-        email: null,
         createdAt: new Date().toISOString(),
       },
       key,
@@ -71,8 +66,8 @@ export async function createAnonymousUser(): Promise<{
  */
 export async function findUserByKeyHash(keyHash: string): Promise<User | null> {
   const [rows] = await pool.execute(
-    `SELECT USER_ID AS id, USERNAME AS username, EMAIL AS email, CREATED_AT AS createdAt
-     FROM USERS WHERE PASSWORD_HASH = ?`,
+    `SELECT USER_ID AS id, CREATED_AT AS createdAt
+     FROM USERS WHERE KEY_HASH = ?`,
     [keyHash],
   )
 
@@ -81,8 +76,6 @@ export async function findUserByKeyHash(keyHash: string): Promise<User | null> {
 
   return {
     id: users[0].id,
-    username: users[0].username,
-    email: users[0].email,
     createdAt: new Date(users[0].createdAt).toISOString(),
   }
 }
@@ -100,7 +93,7 @@ export async function authenticateUser(
  */
 export async function findUserById(userId: number): Promise<User | null> {
   const [rows] = await pool.execute(
-    `SELECT USER_ID AS id, USERNAME AS username, EMAIL AS email, CREATED_AT AS createdAt
+    `SELECT USER_ID AS id, CREATED_AT AS createdAt
      FROM USERS WHERE USER_ID = ?`,
     [userId],
   )
@@ -110,8 +103,6 @@ export async function findUserById(userId: number): Promise<User | null> {
 
   return {
     id: users[0].id,
-    username: users[0].username,
-    email: users[0].email,
     createdAt: new Date(users[0].createdAt).toISOString(),
   }
 }

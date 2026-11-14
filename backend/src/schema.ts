@@ -59,8 +59,6 @@ export const typeDefs = `#graphql
   "An anonymous user (created by createAnonymousUser)."
   type User {
     id: ID!
-    username: String!
-    email: String
     "ISO 8601 timestamp when the user was created."
     createdAt: String!
     """

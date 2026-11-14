@@ -16,7 +16,7 @@ const testIfDb = hasDatabase ? test : test.skip
 /**
  * Integration test for the anonymous user authentication flow:
  * 1. User requests createAnonymousUser
- * 2. Server creates user with random username and key
+ * 2. Server creates user with a random key
  * 3. Key is hashed and stored, only hash in DB
  * 4. Key returned to client once
  * 5. Client sends key in Authorization header
@@ -30,11 +30,6 @@ testIfDb(
 
     // Verify user was created
     assert.ok(createdUser.id > 0, 'User has a positive ID')
-    assert.ok(
-      createdUser.username.startsWith('anonymous_'),
-      'Username is anonymous',
-    )
-    assert.strictEqual(createdUser.email, null, 'Email is null')
 
     // Step 3: Key is never in database (only hash)
     // Step 4: Key was returned
@@ -47,11 +42,6 @@ testIfDb(
     // Verify found user matches created user
     assert.ok(foundUser, 'User is found by key hash')
     assert.strictEqual(foundUser.id, createdUser.id, 'User IDs match')
-    assert.strictEqual(
-      foundUser.username,
-      createdUser.username,
-      'Usernames match',
-    )
   },
 )
 

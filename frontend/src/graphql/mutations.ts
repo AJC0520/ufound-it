@@ -4,8 +4,6 @@ import { SIGHTING_FIELDS } from './queries'
 
 export interface User {
   id: string
-  username: string
-  email: string | null
   createdAt: string
 }
 
@@ -29,8 +27,6 @@ export const CREATE_ANONYMOUS_USER_MUTATION: TypedDocumentNode<
     createAnonymousUser {
       user {
         id
-        username
-        email
         createdAt
       }
       key
