@@ -6,43 +6,52 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
 ## Operations
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
-- `sightings(search, filter, sort, first, after)` returns a page of sightings
-  with `totalCount`, `totalCountCapped` and `pageInfo`. `first` is 20 by
-  default and at most 100. Search matches city, shape and comments.
-  Filters are one or more shapes, one or more countries, state, a date range
-  and `bounds`, a part of the world in degrees (edges included). Values within
-  a shape or country list are combined with OR; the other filters are combined
-  with AND. `shapeCounts` and `countryCounts` give the exact count for each
-  matching option across the dataset, respecting search and the other filters
-  while ignoring their own selected values. Sort is the date it was seen
-  (newest or oldest), the date it was submitted (`POSTED_DESC`, newest first),
-  city or shape. All of it runs in the database.
-- `sightingClusters(search, filter, zoom, bounds)` returns the matching
-  sightings that have a position, grouped for the search page's map. The
-  groups are grid cells that are 64 px wide at the Leaflet `zoom` level, so
-  the map gets a few hundred points at any zoom instead of every sighting.
-  Each has an average position, a `count`, the `sightingId` of one sighting
-  in it, which is the sighting itself when `count` is 1, and `exact`, which is
-  true when all of them are at the very same position. Many reports are placed
-  at the centre of a town, so zooming in can never split such a group, and the
-  client shows them as a list with the `bounds` filter instead. It takes the same
-  `search` and `filter` as `sightings`, and `bounds` limits it to the part of
-  the world on screen. At most 1,000 groups are returned. Answers are kept
-  for ten minutes, since grouping reads every match and the first view is the
-  same for everyone. They are dropped when a sighting is added. The cluster
-  also returns the city, state and country of the sighting nearest its average
-  map-pin position. The client shows one place name at a time based on map
-  zoom: continent for the world view, country as the view narrows, U.S. state
-  at state-level zoom, and city when close in. U.S. state codes are spelled
-  out. It falls back to the next available level, then pin coordinates.
-  Continent names are looked up locally by country code, with no external
-  geocoding requests. This avoids combining locations from across a large
-  grid cell.
+- `sightings(search, filter, sort, first, after)` returns one page of
+  sightings. It all runs in the database.
+  - **Search** looks in city, shape and comments.
+  - **Filters:** shapes, countries, state, dates (`dateFrom`, `dateTo`) and
+    `bounds`, an area on the map. A sighting must match one of the chosen
+    shapes, one of the chosen countries, and every other filter.
+  - **Sort:** newest (`DATE_DESC`, default), oldest (`DATE_ASC`), recently
+    submitted (`POSTED_DESC`), city (`CITY_ASC`) or shape (`SHAPE_ASC`).
+  - **Paging:** `first` is the page size, 20 by default and at most 100.
+    `after` is the cursor where the next page starts (see
+    [Pagination](#pagination-keyset-cursors-and-load-more)).
+  - **Counts:** `totalCount` stops at 10,000, and `totalCountCapped` says
+    there are more. `shapeCounts` and `countryCounts` give the number next to
+    each option in the filter lists. A list ignores its own selection, so
+    shapes you have not picked don't show 0.
+- `sightingClusters(search, filter, zoom, bounds)` groups sightings that are
+  close together, for the map on the search page. The map then shows a few
+  hundred points instead of 80,000.
+  - It takes the same `search` and `filter` as `sightings`. `zoom` is the
+    map's zoom level, and `bounds` is the area on screen.
+  - Each group has a position, a `count`, and the `sightingId` of one
+    sighting in it (the sighting itself if `count` is 1).
+  - `exact` is true when every sighting in the group is at the same spot,
+    often the centre of a town. Zooming in can't split those, so the app
+    shows them as a list instead.
+  - `city`, `state` and `country` are those of the sighting nearest the
+    group's position. The app names the group by how far in the map is
+    zoomed: the continent, then the country, the U.S. state, and the city
+    when close in. Continents are looked up from the country code in the
+    app, so this sends no geocoding requests.
+  - At most 1,000 groups are returned. Answers are kept for ten minutes,
+    since grouping reads every match and the first view is the same for
+    everyone. They are cleared when a sighting is added, edited or deleted.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
   `userSubmitted: true`. The server checks required fields, text length,
   coordinate ranges and that the date is real and not in the future. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
-  can show each message next to its field. It is rate limited, see below.
+  can show each message next to its field. It needs a user key (see
+  `createAnonymousUser`), and fails with `UNAUTHENTICATED` without one. It is
+  rate limited, see below.
+- `updateSighting(id, input)` changes a sighting, with the same checks as
+  `createSighting`. It keeps the submission date, the owner and
+  `userSubmitted`. `deleteSighting(id)` removes one and returns its id. Both
+  only work for the user who reported it, and fail with `FORBIDDEN` for
+  anyone else, without a key, or for an id that does not exist. Neither is
+  rate limited, since each can only change the user's own sightings.
 - `createAnonymousUser` creates a user and returns a key the client sends as
   `Authorization: Bearer <key>`. It is rate limited too. A `User` has only an
   `id` and `createdAt`, since users are anonymous and have no name or email.
@@ -68,7 +77,7 @@ The schema is in `backend/src/schema.ts`, and the database queries are in
   in any year, and the oldest three with a description. The date comes from the
   client, since today depends on where the user is. Answers are kept for an
   hour for each date, since finding a day of the year reads every date, and are
-  dropped when a sighting is added.
+  dropped when a sighting is added, edited or deleted.
 - `health` returns "ok" when the server is up. It does not touch the
   database, and the deploy check calls it first.
 
@@ -179,6 +188,9 @@ then the returned cursors carry that count forward.
 
 Facet counts are separate: `shapeCounts` and `countryCounts` are exact and
 uncapped, since the filter options need counts across all matching sightings.
+They are counted with the first page and kept for an hour, and later pages
+of the same search reuse them. They are dropped when a sighting is added,
+edited or deleted.
 
 ## Search uses the indexes
 

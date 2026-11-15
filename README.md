@@ -56,9 +56,24 @@ below).
 
 ### 3. Start the backend
 
+The backend needs a MySQL database. Locally, the easiest is the VM's
+database through an SSH tunnel. Keep this terminal open (needs the NTNU
+network or VPN):
+
+```bash
+ssh -L 3306:localhost:3306 <your-username>@your-vm.example.com
+```
+
 The backend reads its database settings from `backend/.env`, which is not
-committed. Copy `backend/.env.example` to `backend/.env` and set `DB_PASSWORD`
-to the password from `~/.config/project_2/mysql.cnf`. Then:
+committed. Copy `backend/.env.example` to `backend/.env`. The defaults work
+with the tunnel, so only `DB_PASSWORD` is missing. On the VM, it is in the
+deployed backend's settings:
+
+```bash
+sudo grep DB_PASSWORD /srv/ufound-it/backend/.env
+```
+
+Then, in a new terminal:
 
 ```bash
 npm run dev:backend
@@ -66,15 +81,6 @@ npm run dev:backend
 
 GraphQL is now served on http://localhost:3001/graphql. To run the built
 version, as on the VM, use `npm run build` and then `npm run start -w backend`.
-
-**Running locally against the VM's database.** Instead of installing MySQL,
-open an SSH tunnel and keep the terminal open (needs the NTNU network or VPN):
-
-```bash
-ssh -L 3306:localhost:3306 <user>@your-vm.example.com
-```
-
-Then use `DB_HOST=localhost` in `backend/.env` as usual.
 
 ### 4. Start the frontend
 
@@ -106,8 +112,8 @@ The API tests that run against the real database are described in
 ### End-to-end tests
 
 The end-to-end tests in `frontend/e2e/` use Playwright to click through the
-app in Chromium: search, filters, sorting, the detail page, the submit form
-and the accessibility checks. GraphQL and the map's place lookup are mocked in
+app in Chromium: search, filters, sorting, the map view, the detail page, the
+submit and edit forms, the profile, favorites and the accessibility checks. GraphQL and the map's place lookup are mocked in
 the browser, so they need no backend, database or network.
 
 ```bash
@@ -204,11 +210,23 @@ words, and every word must be there ("bright light"). Comments use a MySQL
 match "fireball". MySQL leaves words under three letters and common ones like
 "the" out of that index, so those only match city and shape.
 
+**Front page.** A short welcome, and "On this day": how many sightings were
+reported on today's date in other years, with the oldest three. Phones show
+them as short cards, with the year and place only.
+
 **List view.** Search results are shown as a list where each sighting has a
-small map, the location, date, shape, duration and comment. The list loads 20
-sightings at a time, and a "Load more" button fetches the next page. Long
-comments are cut at three lines; the full text is on the detail page. Clicking
-anywhere on a sighting opens its detail page.
+small map picture, the location, date, shape, duration and comment. Phones
+leave the pictures out. The list loads 10 sightings at a time, and a "Load
+more" button fetches the next page. Long comments are cut at three lines; the
+full text is on the detail page. Clicking anywhere on a sighting opens its
+detail page.
+
+**Map view.** A Map button shows the same search and filters on a world map.
+Sightings that are close together are grouped into one circle with a count,
+and pressing a group zooms in on it. A group whose sightings are all at the
+same spot opens them as a list instead, and a single sighting shows a
+preview card. A list of the largest groups in view under the map does the
+same for keyboard and screen reader users.
 
 **Detail view.** Each sighting has its own page with a larger map that can be
 dragged and zoomed, along with all the information about the report. The page
@@ -222,10 +240,17 @@ all results and not only the ones loaded. The search and sort choices are kept
 in the URL, so they are still there when the user returns from a detail page
 or refreshes.
 
-**Adding sightings.** Users can report their own sightings with a form that
-includes a map to pick the location. The server validates the input, and the
-sighting is stored in the database and shown alongside the ones from the
-dataset, with a "User submitted" label in the list and on its detail page.
+**Adding sightings.** Users can report their own sightings with a form. The
+location is picked on a map, found by searching for a place name, or typed in
+as coordinates. The server validates the input, and the sighting is stored in
+the database and shown alongside the ones from the dataset, with a "User
+submitted" label in the list and on its detail page.
+
+**Your sightings and favorites.** The profile page lists the sightings you
+have reported from this browser, and the ones you have saved with the
+Favorite button. You can edit or delete your own sightings from their detail
+page. There is no sign-up; see
+[Stored User-Generated Data](#stored-user-generated-data).
 
 **Filtering.** Results can be filtered by shape, country and a date range,
 together with the search. The shape and country lists come from the API, and
@@ -241,21 +266,32 @@ The schema is in `backend/src/schema.ts`.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
   with `totalCount`, `totalCountCapped` and `pageInfo`. Search, filters and
   sort all run in the database.
+- `sightingClusters(search, filter, zoom, bounds)` groups the same matches
+  for the map.
+- `onThisDay(month, day)` returns the count and the oldest three sightings
+  on a date in any year.
 - `createSighting(input)` stores a user-submitted sighting. The server
   validates it and returns an error for each invalid field.
+  `updateSighting(id, input)` and `deleteSighting(id)` change or remove one,
+  only for the user who reported it.
+- `createAnonymousUser` makes a user and returns its secret key, and `me`
+  returns the current user with their sightings and favorites.
+  `favoriteSighting(id)` and `unfavoriteSighting(id)` save and remove a
+  favorite.
 - `shapes` and `countries` return the options for the filters, and `health`
   returns "ok" when the server is up (used by the deploy check).
 
-Pages use keyset cursors behind a "Load more" button, so every page is as
-fast as the first, and the count stops at 10,000 so it stays fast for broad
-searches. Why, and how search uses the indexes, with measurements, is in
+Pages use keyset cursors behind a "Load more" button, so for the date sorts
+every page is as fast as the first, and the count stops at 10,000 so it stays
+fast for broad searches. Why, and how search uses the indexes, with measurements, is in
 [docs/api.md](docs/api.md).
 
 ## Database Schema
 
 Sightings, locations and shapes are separate tables, with indexes for the
-sorts, filters and word search. Tables for users and favorites are there for
-the planned profiles. The diagram and the reasons are in
+sorts, filters, map and word search. A users table links sightings to the
+anonymous user who reported them, and a favorites table holds each user's
+saved sightings. The diagram and the reasons are in
 [docs/database.md](docs/database.md#schema).
 
 ## Stored User-Generated Data
@@ -265,30 +301,40 @@ the same fields as the sightings in the dataset, which means location, date and
 time, shape, duration and a comment. These are stored permanently in the
 database.
 
-There are no user accounts, so reports are stored without being tied to a
-user. They are marked as user submitted, to tell them apart from the dataset,
+Reports are marked as user submitted, to tell them apart from the dataset,
 and the interface shows this as a "User submitted" label. The label is text
 rather than only a color or icon, so it is read by screen readers too.
 
-### Planned: user profiles
+### Anonymous users
 
-Planned for iteration 4 and not built yet. The database already has tables
-for users and favorites (see [Database Schema](#database-schema)).
+There is no sign-up or password
+([#128](https://github.com/AJC0520/ufound-it/issues/128)). The first
+time someone reports a sighting, the server creates an anonymous user and
+gives the browser a random secret key, which it keeps in `localStorage`
+([#129](https://github.com/AJC0520/ufound-it/issues/129)). The
+browser sends the key with every request, and the database only stores a
+hash of it.
 
-- **Profiles without login**
-  ([#128](https://github.com/AJC0520/ufound-it/issues/128)).
-  There is no sign-up or password. Each user is anonymous and recognised by a
-  secret key ([#129](https://github.com/AJC0520/ufound-it/issues/129)).
 - **Own sightings.** New sightings are linked to the user who reported them
-  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). A profile page lists them
-  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and users can edit
-  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and delete
-  ([#133](https://github.com/AJC0520/ufound-it/issues/133)) their own sightings.
-- **Favorites** ([#134](https://github.com/AJC0520/ufound-it/issues/134)). A favorite
-  button saves a sighting ([#136](https://github.com/AJC0520/ufound-it/issues/136)),
-  the favorites are stored in the database
-  ([#135](https://github.com/AJC0520/ufound-it/issues/135)), and they are listed on the
-  profile.
+  ([#130](https://github.com/AJC0520/ufound-it/issues/130)). The
+  profile page lists them
+  ([#131](https://github.com/AJC0520/ufound-it/issues/131)), and
+  users can edit
+  ([#132](https://github.com/AJC0520/ufound-it/issues/132)) and
+  delete ([#133](https://github.com/AJC0520/ufound-it/issues/133))
+  their own sightings.
+- **Tied to the browser.** Clearing the browser's data or using another
+  browser means starting as a new user, without access to earlier reports.
+
+### Favorites
+
+A Favorite button in the list and on the detail page saves a sighting
+([#136](https://github.com/AJC0520/ufound-it/issues/136)). If the
+browser has no user yet, the first favorite creates one, like the first
+report does. Favorites are stored in the database, one row for each user and
+sighting ([#135](https://github.com/AJC0520/ufound-it/issues/135)),
+and listed on the profile, the most recently saved first
+([#134](https://github.com/AJC0520/ufound-it/issues/134)).
 
 ## Accessibility
 
@@ -297,10 +343,12 @@ We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
 - **Structure.** Pages use semantic HTML: one `h1` per page, real links and
   buttons, a labelled search form, and a `<label>` for every form field.
 - **Keyboard.** Everything can be used with the keyboard, and every control has a
-  visible focus ring. Each search result is a single Tab stop. The small maps
-  in the list are hidden from the keyboard and screen readers, since the link
-  next to them already names the place. The map on the detail page can be
-  focused and moved with the arrow keys.
+  visible focus ring. Each search result is two Tab stops: its link and its
+  Favorite button. The map pictures in the list are hidden from the keyboard
+  and screen readers, since the link next to them already names the place.
+  The circles on the map view are not Tab stops; the list of the largest
+  groups under the map does the same with buttons. The map on the detail
+  page can be focused and moved with the arrow keys.
 - **Focus.** When content that has focus is replaced, focus moves to what
   replaced it: the first new result after "Load more", the first invalid field
   after a failed submit, and the heading when the form changes to its
@@ -314,16 +362,18 @@ We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
 **How we check it.** `npm run test:e2e` includes
 `frontend/e2e/accessibility.spec.ts`, which runs
 [axe](https://github.com/dequelabs/axe-core) with its WCAG 2.0–2.2 A and AA
-rules on the search page, a detail page and the submit form (also with its
-errors showing). Each runs at 1280 px and 375 px wide, in light and dark mode,
-and the test fails on any violation. It also checks that each page fits
+rules on the search page (as a list, as a map, and with a preview open), a
+detail page, the submit form (also with its errors showing), the edit page and
+the profile (also with a favorite). Each runs at 1280 px and 375 px wide, in
+light and dark mode, and the test fails on any violation. It also checks that each page fits
 320 px without scrolling sideways. Other e2e tests fill in and submit the form
 using only the keyboard. Automated checks don't catch everything: axe can't
 work out the contrast of text that overlaps the maps and leaves it for manual
 review.
 
 **Known gaps.** The marker on the submit page's map can only be placed with a
-mouse or touch, so keyboard users type the latitude and longitude instead.
+mouse or touch. Keyboard users search for the place by name or type the
+latitude and longitude instead.
 
 ## Sustainability
 
@@ -331,28 +381,31 @@ The app only downloads and computes what the user sees:
 
 - **Less data over the network.** Search, filters, sort and paging run on the
   server, 10 sightings at a time. Search waits until the user stops typing.
-  Text files are gzipped, and Apollo Client and the browser cache what has
-  been loaded.
-- **Less to download.** The detail and submit pages and Leaflet load only when
-  needed, and list maps load only when they scroll into view (10 tiles instead
-  of 72 on the first page).
+  HTML, CSS and JavaScript are gzipped, and Apollo Client and the browser
+  cache what has been loaded.
+- **Less to download.** The detail, submit, profile and edit pages, the map
+  view and Leaflet load only when needed. The results show small map pictures
+  instead of maps, loaded only when they scroll into view (21 tiles instead
+  of 72 for 20 results, in a test on a local build).
 - **Less work on the server.** Cursor paging, a capped count and a `FULLTEXT`
   index keep each search short, e.g. "hovering" went from 358 ms to 60 ms.
 - **Kind to free services.** At most one geocoding request per pin to
   Nominatim, and CI caches and reuses what it has already done.
 - **Dark mode**, which uses less power on OLED screens.
 
-The first visit to the search page is 19 requests and 354 kB. Lighthouse
-Performance is 85 on mobile and 98 on desktop. Everything we do, all
-measurements and the known gaps are in
+Measured on the deployed site on 14 November 2026, the first visit to the
+search page on desktop is 17 requests and 324 kB. Lighthouse Performance is
+94 on mobile and 100 on desktop. Everything we do, all measurements and the
+known gaps are in
 [docs/sustainability.md](docs/sustainability.md).
 
 ## Technology Choices
 
 The frontend is built with React, TypeScript and Vite. React Router handles
-navigation between the search, detail and submit pages. Maps are made with
-Leaflet through react-leaflet, using map tiles from OpenStreetMap, which is free
-and needs no API key.
+navigation between the search, detail, submit, edit and profile pages. Maps
+are made with Leaflet through react-leaflet, using map tiles from
+OpenStreetMap, which is free and needs no API key. Icons come from
+lucide-react, which only bundles the icons that are used.
 
 The backend is a Node.js server written in TypeScript with a GraphQL API. We
 use Apollo Server on the backend and Apollo Client in the frontend, since

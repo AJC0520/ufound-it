@@ -16,10 +16,9 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 ## Branching
 
 - One branch per issue.
-- Naming: `<type>/<short-description>`, e.g.:
-  - `feature/favorites-localstorage`
-  - `fix/filter-reset-bug`
-  - `docs/readme-setup`
+- Naming: `<issue-number>-<short-description>`, e.g.
+  `155-add-multi-select-filters-with-result-counts`. _Create a branch_ on the
+  issue page gives this name.
 
 ## Issues
 
@@ -64,11 +63,14 @@ Always run `npm install` again after pulling changes that touch `package.json`.
 **Example**
 
 ```
-Feat: add favorite button to resource card
+Feat: Let users enter duration with a unit
 
-Adds a star icon on each resource card that toggles a favorite
-state stored in localStorage, so favorites persist across
-browser restarts as required by the assignment.
+The report form asked for the duration in seconds, so a 15 minute
+sighting had to be entered as 900. Add a unit select next to the
+number input. The form converts the value to seconds before
+submitting, so the API and database stay unchanged.
+
+Closes #154
 ```
 
 ## Pull requests

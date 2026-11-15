@@ -5,7 +5,7 @@
 - **Name:** UFOund it
 - **What it is:** UFOund it, is a webapp that displays UFO sightings.
 - **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), approx 80,000 reports, approx 15mb.
-- **Current state:** The backend is an Apollo Server with `sightings`, `sighting`, `shapes`, `countries`, `health` and `createSighting`, backed by MySQL on the VM. The search and detail pages fetch sightings through Apollo Client, with search, filters (shape, country, date range), sort and "load more" pagination done in the database. Users can report sightings through a form with a map. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. User profiles and favorites are planned, not built.
+- **Current state:** The backend is an Apollo Server backed by MySQL on the VM. It has the queries `sightings`, `sighting`, `sightingClusters`, `onThisDay`, `shapes`, `countries`, `me` and `health`, and the mutations `createSighting`, `updateSighting`, `deleteSighting`, `favoriteSighting`, `unfavoriteSighting` and `createAnonymousUser`. The search page fetches sightings through Apollo Client, with search, filters (shape, country, date range, map area), sort and "load more" pagination done in the database, and shows them as a list or as grouped circles on a map. The front page shows "On this day". Users can report sightings through a form with a map and a place search. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. Users are anonymous: the first report or favorite creates a user with a secret key kept in the browser, and the profile page lists their sightings, which they can edit and delete, and their favorites.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -19,7 +19,7 @@
 | Database             | MySQL, run directly on the VM                                                             |
 | Testing              | Vitest + React Testing Library (components), API tests with node --test, Playwright (e2e) |
 | Linting / formatting | ESLint, Prettier                                                                          |
-| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key)                              |
+| UI libraries         | Leaflet with react-leaflet (OpenStreetMap tiles, no API key), lucide-react icons          |
 
 ## Commands
 
@@ -95,10 +95,10 @@ npm run test:e2e
 ```
 frontend/
   src/
-    components/   Reusable UI (Banner, SearchBar, SearchFilters, SightingList, SightingMap, LocationPicker, MapLabel, SkipLink, UserSubmittedBadge)
-    pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage)
-    hooks/        Custom hooks (debounce, sighting search, single sighting, in view, reverse geocoding, document title, theme)
-    utils/        Pure helpers (formatting, countries, retry, reverse geocoding)
+    components/   Reusable UI: header and front page (Banner, HomeSplash, HomeDiscover), search (SearchBar, SearchFilters, ViewToggle, SightingList, MapThumbnail), map view (SightingClusterMap, ClusterList, ClusterMarker, SightingPreview, map-controls), detail and form (SightingMap, LocationPicker, LocationSection, PlaceSearch, FormField, ErrorSummary), FavoriteButton, DeleteSightingButton, badges, SkipLink and BackLink
+    pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage, EditSightingPage, ProfilePage)
+    hooks/        Custom hooks (debounce, sighting search, single sighting, sighting form, favorites, anonymous user, map preview, in view, media query, place search, reverse geocoding, search page memory, document title, theme)
+    utils/        Pure helpers (formatting, countries, map tiles and cluster icons, retry, Nominatim place search and reverse geocoding, form helpers)
     types/        Shared TypeScript types
     tests/        Vitest tests and the mock sightings they use as fixtures
     graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
@@ -107,9 +107,10 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)
     schema.ts     GraphQL type definitions and resolvers
-    validate-sighting.ts  Server-side validation for createSighting
+    validate-sighting.ts  Server-side validation for createSighting and updateSighting
+    rate-limit.ts  Limits on submissions and new users per IP address
     schema.test.ts, schema.db.test.ts  API tests (faked and real database)
-    db/           MySQL connection pool and sighting queries
+    db/           MySQL connection pool, and the sighting, user and favorite queries
   db-design/      create-tables.sql, the database schema, and migrations/ for existing databases
   db-installation/  Script that installs MySQL on the VM
   data/           NUFORC CSV, the script that cleans and imports it, and the offline country lookup (Natural Earth borders)
