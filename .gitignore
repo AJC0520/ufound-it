@@ -19,6 +19,13 @@ dist-ssr
 test-results
 playwright-report
 
+# Raw benchmark output stays local; compact results and plans live in docs.
+/docs/search-benchmark*.json
+/docs/search-benchmark*.json.tmp
+/docs/search-benchmark-raw.zip
+/search-benchmark*.json
+/search-benchmark*.json.tmp
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

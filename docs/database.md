@@ -4,6 +4,9 @@ The sightings are stored in MySQL 8 on the course VM. This page covers the
 table design, how to set up the database and import the dataset, and how to
 change an existing database.
 
+For isolated 1x/10x fixtures, timings and query plans, see the
+[search scalability benchmark](search-benchmark.md).
+
 ## Schema
 
 The tables are created by `backend/db-design/create-tables.sql`.
