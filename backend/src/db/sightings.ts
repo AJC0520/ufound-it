@@ -28,9 +28,9 @@ export interface SightingsArgs {
   after?: string | null
 }
 
-const JOINS = `
-  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
-  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID`
+const LOCATION_JOIN = 'LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID'
+const SHAPE_JOIN = 'LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID'
+const JOINS = `${LOCATION_JOIN} ${SHAPE_JOIN}`
 
 const FROM = `FROM UFO_SIGHTINGS s ${JOINS}`
 
@@ -209,11 +209,27 @@ function buildFilters({ filter }: SightingsArgs, omit?: 'shape' | 'country') {
     params.push(south, north, west, east)
   }
 
-  return { conditions, params }
+  return {
+    conditions,
+    params,
+    location:
+      (omit !== 'country' && countries.length > 0) || Boolean(filter?.state),
+    shape: omit !== 'shape' && shapes.length > 0,
+  }
 }
 
 const toWhere = (conditions: string[]) =>
   conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+
+function filterJoins(
+  filters: ReturnType<typeof buildFilters>,
+  column?: string,
+) {
+  return [
+    filters.location || column?.startsWith('l.') ? LOCATION_JOIN : '',
+    filters.shape || column?.startsWith('sh.') ? SHAPE_JOIN : '',
+  ].join(' ')
+}
 
 function facetQuery(
   column: 'sh.NAME' | 'l.COUNTRY',
@@ -221,7 +237,8 @@ function facetQuery(
   filters: ReturnType<typeof buildFilters>,
 ) {
   return {
-    sql: `SELECT ${column} AS value, COUNT(*) AS count ${FROM}
+    sql: `SELECT ${column} AS value, COUNT(*) AS count
+      FROM UFO_SIGHTINGS s ${filterJoins(filters, column)}
       ${search?.join ?? ''}
       ${toWhere([...filters.conditions, `${column} IS NOT NULL`])}
       GROUP BY ${column} ORDER BY ${column} ASC`,
@@ -374,8 +391,14 @@ export async function findSightings(args: SightingsArgs) {
   const search = args.search?.trim() ? searchSql(args.search) : null
   const filters = buildFilters(args)
   const cursor = args.after ? decodeCursor(args.after, sort) : null
+  // Keep the pre-optimization fingerprint so existing cursors remain valid.
   const queryKey = createHash('sha256')
-    .update(JSON.stringify([search, filters]))
+    .update(
+      JSON.stringify([
+        search,
+        { conditions: filters.conditions, params: filters.params },
+      ]),
+    )
     .digest('hex')
   if (cursor?.queryKey !== undefined && cursor.queryKey !== queryKey) {
     throw new GraphQLError(
@@ -396,7 +419,7 @@ export async function findSightings(args: SightingsArgs) {
       pool
         .query<(RowDataPacket & { total: number })[]>(
           `SELECT COUNT(*) AS total FROM (
-           SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+           SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${filterJoins(filters)}
            ${toWhere(filters.conditions)} LIMIT ?) counted`,
           [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
         )
@@ -410,14 +433,18 @@ export async function findSightings(args: SightingsArgs) {
 
   // With many matches, the date sorts read in date order and stop after a
   // page. City and shape cannot be read in order, so they use the join.
-  let from = FROM
+  const joinedSort = SORT_KEYS[sort].missingLast
+  const joins = joinedSort
+    ? filterJoins(filters, SORT_KEYS[sort].column)
+    : JOINS
+  let from = `FROM UFO_SIGHTINGS s ${joins}`
   const conditions: string[] = []
   const params: (string | number)[] = []
   if (search && capped && !SORT_KEYS[sort].missingLast) {
     conditions.push(search.condition)
     params.push(...search.params)
   } else if (search) {
-    from = `FROM UFO_SIGHTINGS s ${search.join} ${JOINS}`
+    from = `FROM UFO_SIGHTINGS s ${search.join} ${joins}`
     params.push(...search.params)
   }
   conditions.push(...filters.conditions)
@@ -429,11 +456,17 @@ export async function findSightings(args: SightingsArgs) {
     params.push(...after.params)
   }
 
-  // One extra row tells whether there is a next page.
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `${SELECT} ${from} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`,
-    [...params, first + 1],
-  )
+  const orderedPage = `${from} ${toWhere(conditions)} ORDER BY ${ORDER_BY[sort]} LIMIT ?`
+  // Sorting full rows (including TEXT) joined both dimensions for every match.
+  // Materialize only the selected IDs, then hydrate at most first + 1 rows.
+  const sql = joinedSort
+    ? `${SELECT} ${FROM}
+       JOIN (SELECT s.UFO_SIGHTING_ID AS id ${orderedPage}) page
+         ON page.id = s.UFO_SIGHTING_ID
+       ORDER BY ${ORDER_BY[sort]}`
+    : `${SELECT} ${orderedPage}`
+
+  const [rows] = await pool.query<RowDataPacket[]>(sql, [...params, first + 1])
 
   return {
     ...toPage(rows, first, (row) =>

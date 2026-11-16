@@ -158,6 +158,50 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
     ['CITY_ASC', 'city'],
     ['SHAPE_ASC', 'shape'],
   ] as const) {
+    it(`hydrates joined-sort pages without changing filtered order or fields (${sort})`, async () => {
+      const column = sort === 'CITY_ASC' ? 'l.CITY' : 'sh.NAME'
+      const [expected] = await pool.query<RowDataPacket[]>(
+        `SELECT s.UFO_SIGHTING_ID AS id, NULLIF(l.CITY, '') AS city,
+                sh.NAME AS shape, s.COMMENTS AS comments
+         FROM UFO_SIGHTINGS s
+         LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+         LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+         WHERE l.COUNTRY = ?
+         ORDER BY NULLIF(${column}, '') IS NULL, ${column}, s.UFO_SIGHTING_ID`,
+        ['no'],
+      )
+      assert.ok(expected.length > 7, 'the fixture should span several pages')
+      const actual: Pick<Node, 'id' | 'city' | 'shape' | 'comments'>[] = []
+      let after: string | null = null
+      let page: Page
+      do {
+        page = await sightings({
+          sort,
+          filter: { country: ['no'] },
+          first: 7,
+          after,
+        })
+        actual.push(
+          ...page.edges.map(({ node }) => ({
+            id: node.id,
+            city: node.city,
+            shape: node.shape,
+            comments: node.comments,
+          })),
+        )
+        after = page.pageInfo.endCursor
+      } while (page.pageInfo.hasNextPage)
+      assert.deepEqual(
+        actual,
+        expected.map((row) => ({
+          id: String(row.id),
+          city: row.city,
+          shape: row.shape,
+          comments: row.comments,
+        })),
+      )
+    })
+
     it(`puts missing values last and returns every sighting once (${sort})`, async () => {
       const seen = new Set<string>()
       let missingSeen = false

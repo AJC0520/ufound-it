@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { ApolloServer } from '@apollo/server'
 import { pool } from './db/pool.ts'
@@ -788,6 +789,32 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
+  it('does not join the other dimension for unfiltered facet counts', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS)
+    const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
+    const country = calls.find((call) =>
+      call.sql.includes('GROUP BY l.COUNTRY'),
+    )!
+    assert.doesNotMatch(shape.sql, /JOIN LOCATIONS/)
+    assert.doesNotMatch(country.sql, /JOIN SHAPES/)
+  })
+
+  it('keeps dimension joins needed by facet filters', async () => {
+    fakeDatabase([])
+    await run(`{
+      sightings(filter: { state: "ca", shape: ["light"] }) { totalCount }
+    }`)
+    const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
+    const country = calls.find((call) =>
+      call.sql.includes('GROUP BY l.COUNTRY'),
+    )!
+    assert.match(shape.sql, /JOIN LOCATIONS/)
+    assert.match(shape.sql, /l\.STATE = \?/)
+    assert.match(country.sql, /JOIN SHAPES/)
+    assert.match(country.sql, /sh\.NAME IN \(\?\)/)
+  })
+
   it('caches facet counts from the first page for later pages and repeat requests', async () => {
     fakeDatabase([sightingRow(1), sightingRow(2)], 2, {
       shapes: [{ value: 'light', count: 7 }],
@@ -1079,6 +1106,43 @@ describe('sightings sort', () => {
     })
   }
 
+  for (const [sort, unusedTable] of [
+    ['CITY_ASC', 'SHAPES'],
+    ['SHAPE_ASC', 'LOCATIONS'],
+  ]) {
+    it(`limits IDs before hydrating joined rows (${sort})`, async () => {
+      fakeDatabase([])
+      await run(SIGHTINGS, { sort, first: 7 })
+      const { sql, params } = listCall()
+      const inner = sql.slice(
+        sql.indexOf('JOIN (SELECT'),
+        sql.indexOf(') page'),
+      )
+      assert.match(inner, /SELECT s\.UFO_SIGHTING_ID AS id/)
+      assert.match(inner, /LIMIT \?$/)
+      assert.doesNotMatch(inner, new RegExp(`JOIN ${unusedTable}`))
+      assert.doesNotMatch(inner, /s\.COMMENTS/)
+      assert.equal(sql.match(/ORDER BY/g)?.length, 2)
+      assert.deepEqual(params, [8])
+    })
+  }
+
+  it('keeps both dimension filters inside the limited ID selection', async () => {
+    fakeDatabase([])
+    await run(`{
+      sightings(sort: CITY_ASC, filter: { shape: ["light"], country: ["no"] }) {
+        totalCount
+      }
+    }`)
+    const { sql, params } = listCall()
+    const inner = sql.slice(sql.indexOf('JOIN (SELECT'), sql.indexOf(') page'))
+    assert.match(inner, /JOIN SHAPES/)
+    assert.match(inner, /JOIN LOCATIONS/)
+    assert.match(inner, /sh\.NAME IN \(\?\)/)
+    assert.match(inner, /l\.COUNTRY IN \(\?\)/)
+    assert.deepEqual(params, ['light', 'no', 21])
+  })
+
   it('sorts newest first by default', async () => {
     fakeDatabase([])
     await run(SIGHTINGS)
@@ -1254,6 +1318,29 @@ describe('sightings pagination', () => {
 })
 
 describe('sightings cursor', () => {
+  it('accepts count-snapshot cursors issued before ID-first paging', async () => {
+    fakeDatabase([sightingRow(3)], 999)
+    const queryKey = createHash('sha256')
+      .update(JSON.stringify([null, { conditions: [], params: [] }]))
+      .digest('hex')
+    const after = Buffer.from(
+      JSON.stringify({
+        sort: 'CITY_ASC',
+        value: 'Trondheim',
+        id: 2,
+        total: 5,
+        queryKey,
+      }),
+    ).toString('base64')
+    const result = await run(SIGHTINGS, { sort: 'CITY_ASC', first: 1, after })
+    assert.equal(result.sightings.totalCount, 5)
+    assert.deepEqual(result.sightings.edges[0].node, { id: '3' })
+    assert.equal(
+      calls.some((call) => call.sql.includes('COUNT(*) AS total')),
+      false,
+    )
+  })
+
   it('rejects count snapshots from another search or filter before querying', async () => {
     fakeDatabase([sightingRow(1), sightingRow(2)])
     const first = await run(SIGHTINGS, { search: 'light', first: 1 })

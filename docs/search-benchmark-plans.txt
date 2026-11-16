@@ -1,0 +1,421 @@
+SEARCH BENCHMARK: REPRESENTATIVE ACTUAL PLANS
+
+Generated from saved results; only the unfiltered first-page cases below are included.
+Full samples, estimated JSON plans and all other actual plans remain in the local raw archive.
+
+=== 1x-before: run metadata ===
+{
+  "recordedAt": "2026-11-16T11:33:33.614Z",
+  "revision": "6b382718d6d3ca5dbac27a750014aa316686ce07-working-tree-baseline",
+  "database": "project_2_db",
+  "rows": 80342,
+  "locations": 32915,
+  "shapes": 29,
+  "mysqlVersion": "8.4.13-0ubuntu0.26.04.2",
+  "client": {
+    "node": "v24.13.0",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H"
+  },
+  "variables": [
+    {
+      "Variable_name": "innodb_buffer_pool_size",
+      "Value": "134217728"
+    },
+    {
+      "Variable_name": "max_heap_table_size",
+      "Value": "16777216"
+    },
+    {
+      "Variable_name": "sort_buffer_size",
+      "Value": "262144"
+    },
+    {
+      "Variable_name": "tmp_table_size",
+      "Value": "16777216"
+    }
+  ],
+  "samples": 5,
+  "warmups": 1,
+  "first": 20,
+  "laterPage": 2,
+  "plansComplete": true,
+  "measuredPages": 60,
+  "statementPlans": 165
+}
+
+=== 10x-before: run metadata ===
+{
+  "recordedAt": "2026-11-16T12:08:04.687Z",
+  "revision": null,
+  "database": "project_2_10x_benchmark",
+  "rows": 803420,
+  "locations": 32915,
+  "shapes": 29,
+  "mysqlVersion": "8.4.13-0ubuntu0.26.04.2",
+  "client": {
+    "node": "v24.13.0",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H"
+  },
+  "variables": [
+    {
+      "Variable_name": "innodb_buffer_pool_size",
+      "Value": "134217728"
+    },
+    {
+      "Variable_name": "max_heap_table_size",
+      "Value": "16777216"
+    },
+    {
+      "Variable_name": "sort_buffer_size",
+      "Value": "262144"
+    },
+    {
+      "Variable_name": "tmp_table_size",
+      "Value": "16777216"
+    }
+  ],
+  "samples": 5,
+  "warmups": 1,
+  "first": 20,
+  "laterPage": 2,
+  "plansComplete": true,
+  "measuredPages": 65,
+  "statementPlans": 170
+}
+
+=== 10x-after: run metadata ===
+{
+  "recordedAt": "2026-11-16T12:50:19.318Z",
+  "revision": null,
+  "database": "project_2_10x_benchmark",
+  "rows": 803420,
+  "locations": 32915,
+  "shapes": 29,
+  "mysqlVersion": "8.4.13-0ubuntu0.26.04.2",
+  "client": {
+    "node": "v24.13.0",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H"
+  },
+  "variables": [
+    {
+      "Variable_name": "innodb_buffer_pool_size",
+      "Value": "134217728"
+    },
+    {
+      "Variable_name": "max_heap_table_size",
+      "Value": "16777216"
+    },
+    {
+      "Variable_name": "sort_buffer_size",
+      "Value": "262144"
+    },
+    {
+      "Variable_name": "tmp_table_size",
+      "Value": "16777216"
+    }
+  ],
+  "samples": 5,
+  "warmups": 1,
+  "first": 20,
+  "laterPage": 2,
+  "plansComplete": true,
+  "measuredPages": 65,
+  "statementPlans": 170
+}
+
+=== 10x-before / all / DATE_DESC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s 
+  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID  ORDER BY s.SIGHTING_DATETIME DESC, s.UFO_SIGHTING_ID DESC LIMIT ?
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Limit: 21 row(s)  (cost=997002 rows=21) (actual time=2.24..2.34 rows=21 loops=1)
+    -> Nested loop left join  (cost=997002 rows=21) (actual time=2.24..2.34 rows=21 loops=1)
+        -> Nested loop left join  (cost=199402 rows=21) (actual time=1.89..1.98 rows=21 loops=1)
+            -> Index scan on s using IDX_SIGHTINGS_DATETIME (reverse)  (cost=0.0536 rows=21) (actual time=1.88..1.95 rows=21 loops=1)
+            -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.25 rows=1) (actual time=916e-6..942e-6 rows=1 loops=21)
+        -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=1 rows=1) (actual time=0.0171..0.0171 rows=1 loops=21)
+
+=== 10x-after / all / DATE_DESC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID  ORDER BY s.SIGHTING_DATETIME DESC, s.UFO_SIGHTING_ID DESC LIMIT ?
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Limit: 21 row(s)  (cost=688839 rows=21) (actual time=2.01..2.1 rows=21 loops=1)
+    -> Nested loop left join  (cost=688839 rows=21) (actual time=2.01..2.1 rows=21 loops=1)
+        -> Nested loop left join  (cost=489437 rows=21) (actual time=2.01..2.09 rows=21 loops=1)
+            -> Index scan on s using IDX_SIGHTINGS_DATETIME (reverse)  (cost=0.121 rows=21) (actual time=2..2.07 rows=21 loops=1)
+            -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.614 rows=1) (actual time=828e-6..855e-6 rows=1 loops=21)
+        -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=0.25 rows=1) (actual time=358e-6..384e-6 rows=1 loops=21)
+
+=== 10x-before / all / CITY_ASC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s 
+  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID  ORDER BY NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC LIMIT ?
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Limit: 21 row(s)  (actual time=4825..4825 rows=21 loops=1)
+    -> Sort: `(nullif(l.CITY,'') is null)`, l.CITY, s.UFO_SIGHTING_ID, limit input to 21 row(s) per chunk  (actual time=4825..4825 rows=21 loops=1)
+        -> Stream results  (cost=1.24e+6 rows=797598) (actual time=1.12..4107 rows=803420 loops=1)
+            -> Nested loop left join  (cost=1.24e+6 rows=797598) (actual time=1.1..3144 rows=803420 loops=1)
+                -> Nested loop left join  (cost=360934 rows=797598) (actual time=0.0495..2267 rows=803420 loops=1)
+                    -> Table scan on s  (cost=81775 rows=797598) (actual time=0.032..826 rows=803420 loops=1)
+                    -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.25 rows=1) (actual time=0.00162..0.00164 rows=1 loops=803420)
+                -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=1 rows=1) (actual time=910e-6..936e-6 rows=0.976 loops=803420)
+
+=== 10x-after / all / CITY_ASC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+       JOIN (SELECT s.UFO_SIGHTING_ID AS id FROM UFO_SIGHTINGS s LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID   ORDER BY NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC LIMIT ?) page
+         ON page.id = s.UFO_SIGHTING_ID
+       ORDER BY NULLIF(l.CITY, '') IS NULL, l.CITY ASC, s.UFO_SIGHTING_ID ASC
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Sort: `(nullif(l.CITY,'') is null)`, l.CITY, s.UFO_SIGHTING_ID  (actual time=1103..1103 rows=21 loops=1)
+    -> Stream results  (cost=32.4 rows=0) (actual time=1096..1103 rows=21 loops=1)
+        -> Nested loop left join  (cost=32.4 rows=0) (actual time=1096..1103 rows=21 loops=1)
+            -> Nested loop left join  (cost=27.2 rows=0) (actual time=1096..1103 rows=21 loops=1)
+                -> Nested loop inner join  (cost=14.6 rows=0) (actual time=1096..1103 rows=21 loops=1)
+                    -> Table scan on page  (cost=2.5..2.5 rows=0) (actual time=1096..1096 rows=21 loops=1)
+                        -> Materialize  (cost=0..0 rows=0) (actual time=1096..1096 rows=21 loops=1)
+                            -> Limit: 21 row(s)  (actual time=1096..1096 rows=21 loops=1)
+                                -> Sort: `(nullif(l.CITY,'') is null)`, l.CITY, s.UFO_SIGHTING_ID, limit input to 21 row(s) per chunk  (actual time=1096..1096 rows=21 loops=1)
+                                    -> Stream results  (cost=641498 rows=797598) (actual time=1.84..658 rows=803420 loops=1)
+                                        -> Nested loop left join  (cost=641498 rows=797598) (actual time=1.84..464 rows=803420 loops=1)
+                                            -> Covering index scan on s using IDX_SIGHTINGS_LOCATION  (cost=84387 rows=797598) (actual time=0.896..166 rows=803420 loops=1)
+                                            -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.598 rows=1) (actual time=194e-6..223e-6 rows=1 loops=803420)
+                    -> Single-row index lookup on s using PRIMARY (UFO_SIGHTING_ID=`page`.id)  (cost=0.58 rows=1) (actual time=0.362..0.362 rows=1 loops=21)
+                -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.603 rows=1) (actual time=0.00162..0.00164 rows=1 loops=21)
+            -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=0.255 rows=1) (actual time=944e-6..969e-6 rows=1 loops=21)
+
+=== 10x-before / all / SHAPE_ASC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s 
+  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID  ORDER BY NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC LIMIT ?
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Limit: 21 row(s)  (actual time=4792..4792 rows=21 loops=1)
+    -> Sort: `(nullif(sh.``NAME``,'') is null)`, sh.`NAME`, s.UFO_SIGHTING_ID, limit input to 21 row(s) per chunk  (actual time=4792..4792 rows=21 loops=1)
+        -> Stream results  (cost=1.24e+6 rows=797598) (actual time=0.812..4040 rows=803420 loops=1)
+            -> Nested loop left join  (cost=1.24e+6 rows=797598) (actual time=0.802..3142 rows=803420 loops=1)
+                -> Nested loop left join  (cost=360935 rows=797598) (actual time=0.0294..2274 rows=803420 loops=1)
+                    -> Table scan on s  (cost=81776 rows=797598) (actual time=0.0204..834 rows=803420 loops=1)
+                    -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.25 rows=1) (actual time=0.00161..0.00164 rows=1 loops=803420)
+                -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=1 rows=1) (actual time=906e-6..932e-6 rows=0.976 loops=803420)
+
+=== 10x-after / all / SHAPE_ASC / page 1 / page ===
+
+SQL:
+SELECT
+    s.UFO_SIGHTING_ID AS id,
+    s.SIGHTING_DATETIME AS datetime,
+    NULLIF(l.CITY, '') AS city,
+    l.STATE AS state,
+    l.COUNTRY AS country,
+    sh.NAME AS shape,
+    s.DURATION_SECONDS AS durationSeconds,
+    s.COMMENTS AS comments,
+    s.DATE_POSTED AS datePosted,
+    s.LATITUDE AS latitude,
+    s.LONGITUDE AS longitude,
+    s.IS_USER_SUBMITTED AS userSubmitted,
+    l.LOCATION_UNCERTAIN AS locationUncertain,
+    s.CREATED_BY_USER_ID AS createdByUserId FROM UFO_SIGHTINGS s LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+       JOIN (SELECT s.UFO_SIGHTING_ID AS id FROM UFO_SIGHTINGS s  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID  ORDER BY NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC LIMIT ?) page
+         ON page.id = s.UFO_SIGHTING_ID
+       ORDER BY NULLIF(sh.NAME, '') IS NULL, sh.NAME ASC, s.UFO_SIGHTING_ID ASC
+
+Parameters: [21]
+
+EXPLAIN ANALYZE:
+-> Sort: `(nullif(sh.``NAME``,'') is null)`, sh.`NAME`, s.UFO_SIGHTING_ID  (actual time=1066..1066 rows=21 loops=1)
+    -> Stream results  (cost=25.2 rows=0) (actual time=1063..1066 rows=21 loops=1)
+        -> Nested loop left join  (cost=25.2 rows=0) (actual time=1063..1066 rows=21 loops=1)
+            -> Nested loop left join  (cost=19.9 rows=0) (actual time=1063..1066 rows=21 loops=1)
+                -> Nested loop inner join  (cost=14.7 rows=0) (actual time=1063..1066 rows=21 loops=1)
+                    -> Table scan on page  (cost=2.5..2.5 rows=0) (actual time=1063..1063 rows=21 loops=1)
+                        -> Materialize  (cost=0..0 rows=0) (actual time=1063..1063 rows=21 loops=1)
+                            -> Limit: 21 row(s)  (actual time=1063..1063 rows=21 loops=1)
+                                -> Sort: `(nullif(sh.``NAME``,'') is null)`, sh.`NAME`, s.UFO_SIGHTING_ID, limit input to 21 row(s) per chunk  (actual time=1063..1063 rows=21 loops=1)
+                                    -> Stream results  (cost=363580 rows=797598) (actual time=4.81..577 rows=803420 loops=1)
+                                        -> Nested loop left join  (cost=363580 rows=797598) (actual time=4.81..393 rows=803420 loops=1)
+                                            -> Covering index scan on s using IDX_SIGHTINGS_SHAPE  (cost=84421 rows=797598) (actual time=4.8..170 rows=803420 loops=1)
+                                            -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=0.25 rows=1) (actual time=104e-6..131e-6 rows=0.976 loops=803420)
+                    -> Single-row index lookup on s using PRIMARY (UFO_SIGHTING_ID=`page`.id)  (cost=0.584 rows=1) (actual time=0.165..0.165 rows=1 loops=21)
+                -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.255 rows=1) (actual time=0.0017..0.00173 rows=1 loops=21)
+            -> Single-row index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=0.255 rows=1) (actual time=357e-6..384e-6 rows=1 loops=21)
+
+=== 10x-before / all / DATE_DESC / page 1 / shape-facet ===
+
+SQL:
+SELECT sh.NAME AS value, COUNT(*) AS count FROM UFO_SIGHTINGS s 
+  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+      
+      WHERE sh.NAME IS NOT NULL
+      GROUP BY sh.NAME ORDER BY sh.NAME ASC
+
+Parameters: []
+
+EXPLAIN ANALYZE:
+-> Group aggregate: count(0)  (cost=604629 rows=29) (actual time=136..10179 rows=29 loops=1)
+    -> Nested loop left join  (cost=535238 rows=693910) (actual time=2.96..10077 rows=784120 loops=1)
+        -> Nested loop inner join  (cost=292370 rows=693910) (actual time=2.95..8823 rows=784120 loops=1)
+            -> Filter: ((sh.`NAME` is not null) and (sh.SHAPE_ID is not null))  (cost=3.15 rows=26.1) (actual time=1.14..4.96 rows=29 loops=1)
+                -> Covering index scan on sh using UQ_SHAPES_NAME  (cost=3.15 rows=29) (actual time=1.14..4.92 rows=29 loops=1)
+            -> Index lookup on s using IDX_SIGHTINGS_SHAPE (SHAPE_ID=sh.SHAPE_ID)  (cost=8645 rows=26587) (actual time=34.7..303 rows=27039 loops=29)
+        -> Single-row covering index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.25 rows=1) (actual time=0.00142..0.00145 rows=1 loops=784120)
+
+=== 10x-after / all / DATE_DESC / page 1 / shape-facet ===
+
+SQL:
+SELECT sh.NAME AS value, COUNT(*) AS count
+      FROM UFO_SIGHTINGS s  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+      
+      WHERE sh.NAME IS NOT NULL
+      GROUP BY sh.NAME ORDER BY sh.NAME ASC
+
+Parameters: []
+
+EXPLAIN ANALYZE:
+-> Group aggregate: count(0)  (cost=139572 rows=29) (actual time=3.79..682 rows=29 loops=1)
+    -> Nested loop inner join  (cost=70181 rows=693910) (actual time=1.5..605 rows=784120 loops=1)
+        -> Filter: ((sh.`NAME` is not null) and (sh.SHAPE_ID is not null))  (cost=3.15 rows=26.1) (actual time=0.0181..0.0793 rows=29 loops=1)
+            -> Covering index scan on sh using UQ_SHAPES_NAME  (cost=3.15 rows=29) (actual time=0.0175..0.0566 rows=29 loops=1)
+        -> Covering index lookup on s using IDX_SIGHTINGS_SHAPE (SHAPE_ID=sh.SHAPE_ID)  (cost=132 rows=26587) (actual time=1.94..19.3 rows=27039 loops=29)
+
+=== 10x-before / all / DATE_DESC / page 1 / country-facet ===
+
+SQL:
+SELECT l.COUNTRY AS value, COUNT(*) AS count FROM UFO_SIGHTINGS s 
+  LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID
+  LEFT JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID
+      
+      WHERE l.COUNTRY IS NOT NULL
+      GROUP BY l.COUNTRY ORDER BY l.COUNTRY ASC
+
+Parameters: []
+
+EXPLAIN ANALYZE:
+-> Sort: l.COUNTRY  (actual time=4051..4051 rows=166 loops=1)
+    -> Table scan on <temporary>  (actual time=4051..4051 rows=166 loops=1)
+        -> Aggregate using temporary table  (actual time=4051..4051 rows=166 loops=1)
+            -> Nested loop left join  (cost=616580 rows=398786) (actual time=1.74..3618 rows=803420 loops=1)
+                -> Nested loop inner join  (cost=477004 rows=398786) (actual time=1.74..2789 rows=803420 loops=1)
+                    -> Table scan on s  (cost=83039 rows=797598) (actual time=1.73..1330 rows=803420 loops=1)
+                    -> Filter: (l.COUNTRY is not null)  (cost=0.394 rows=0.5) (actual time=0.00158..0.00167 rows=1 loops=803420)
+                        -> Single-row index lookup on l using PRIMARY (LOCATION_ID=s.LOCATION_ID)  (cost=0.394 rows=1) (actual time=0.00146..0.00149 rows=1 loops=803420)
+                -> Single-row covering index lookup on sh using PRIMARY (SHAPE_ID=s.SHAPE_ID)  (cost=0.25 rows=1) (actual time=855e-6..882e-6 rows=0.976 loops=803420)
+
+=== 10x-after / all / DATE_DESC / page 1 / country-facet ===
+
+SQL:
+SELECT l.COUNTRY AS value, COUNT(*) AS count
+      FROM UFO_SIGHTINGS s LEFT JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID 
+      
+      WHERE l.COUNTRY IS NOT NULL
+      GROUP BY l.COUNTRY ORDER BY l.COUNTRY ASC
+
+Parameters: []
+
+EXPLAIN ANALYZE:
+-> Group aggregate: count(0)  (cost=136620 rows=167) (actual time=7.05..854 rows=166 loops=1)
+    -> Nested loop inner join  (cost=78562 rows=580588) (actual time=0.782..794 rows=803420 loops=1)
+        -> Filter: ((l.COUNTRY is not null) and (l.LOCATION_ID is not null))  (cost=4612 rows=15948) (actual time=0.0199..20 rows=25620 loops=1)
+            -> Covering index range scan on l using IDX_LOCATIONS_COUNTRY over (NULL < COUNTRY)  (cost=4612 rows=15948) (actual time=0.0192..17.7 rows=25620 loops=1)
+        -> Covering index lookup on s using IDX_SIGHTINGS_LOCATION (LOCATION_ID=l.LOCATION_ID)  (cost=0.997 rows=36.4) (actual time=0.0196..0.0283 rows=31.4 loops=25620)
+
