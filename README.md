@@ -102,13 +102,14 @@ so Vite forwards requests to the correct backend port.
 
 ### Other commands
 
-| Command                | What it does                                               |
-| ---------------------- | ---------------------------------------------------------- |
-| `npm run build`        | Type-checks and builds the frontend and the backend.       |
-| `npm run lint`         | ESLint for the frontend and the backend.                   |
-| `npm run format:check` | Prettier check for the whole repository.                   |
-| `npm run test`         | Frontend and backend tests. No backend or database needed. |
-| `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
+| Command                 | What it does                                                  |
+| ----------------------- | ------------------------------------------------------------- |
+| `npm run build`         | Type-checks and builds the frontend and the backend.          |
+| `npm run lint`          | ESLint for the frontend and the backend.                      |
+| `npm run format:check`  | Prettier check for the whole repository.                      |
+| `npm run test`          | Frontend and backend tests. No backend or database needed.    |
+| `npm run test:e2e`      | Playwright tests in a real browser, with GraphQL mocked.      |
+| `npm run test:e2e:real` | A few Playwright tests against the real backend and database. |
 
 The API tests that run against the real database are described in
 [AGENTS.md](AGENTS.md#commands).
@@ -135,6 +136,32 @@ npm run test:e2e -- --headed
 
 CI runs them on every pull request and every push to `main`. When they fail there, the HTML report with
 screenshots and traces is attached to the run as `playwright-report`.
+
+#### Against the real backend
+
+Mocks can drift from the real API, and they answer at once however slow the
+real query is. So a few tests in `frontend/e2e-real/` use the real backend and
+database instead: search, a filter, sorting, load more, the detail page, a
+spelling suggestion and the map, and one test that submits a sighting, edits it
+and deletes it again. Any expectation that waits more than 5 seconds for the
+backend fails.
+
+```bash
+# Starts the backend (with backend/.env) and the Vite dev server, or reuses
+# them if they are running.
+npm run test:e2e:real
+
+# Against a site that is already running, such as the VM
+E2E_BASE_URL=http://your-vm.example.com/project2/ npm run test:e2e:real
+```
+
+The submit test leaves nothing behind. It uses places that are in the dataset
+already, deletes the sighting through the app, and deletes the anonymous user
+it created straight from the database, since no API can. For that it reads the
+database settings from `backend/.env`, or from the file `E2E_DB_ENV_FILE`
+names, and skips itself without them. The other tests only read. CI runs them
+all against the live site after every deploy
+(see [docs/ci-cd.md](docs/ci-cd.md#end-to-end-tests-against-the-live-site)).
 
 The tests for the Python import script are described in
 [docs/database.md](docs/database.md#testing-the-import).
@@ -408,7 +435,8 @@ is stored in MySQL. The backend and database run directly on the course virtual 
 We test components with Vitest and React Testing Library, and the GraphQL API
 with Node's built-in test runner, both against a faked database and against the
 real one. Playwright runs end-to-end tests in a real browser against mocked
-GraphQL and geocoding responses, so they need no backend, database or network. ESLint and Prettier keep the
+GraphQL and geocoding responses, so they need no backend, database or network,
+and a few more against the real backend and database. ESLint and Prettier keep the
 code consistent, and every pull request is reviewed by another group member
 before it is merged into main.
 
