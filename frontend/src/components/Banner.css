@@ -3,6 +3,9 @@
 }
 
 .banner__content {
+  /* The height of the profile link, the report link and the theme switch,
+     so the three line up. Smaller on phones, see the media queries. */
+  --banner-control: 42px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -62,12 +65,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: var(--banner-control);
+  height: var(--banner-control);
   box-sizing: border-box;
-  padding: 8px 12px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   color: var(--text-h);
   background: var(--code-bg);
   font-weight: 600;
@@ -86,8 +89,12 @@
 }
 
 /* A link, since it opens a page, styled as the header's main action. */
+/* Its height comes from the padding around one line of text, not from
+   flex, which would drop the space before "a sighting". */
 .banner__submit {
-  padding: 9px 16px;
+  display: inline-block;
+  padding-block: calc((var(--banner-control) - 1.3em) / 2);
+  padding-inline: 16px;
   border-radius: 12px;
   color: var(--on-accent);
   background: var(--accent);
@@ -150,7 +157,8 @@
 /* A pill with a moon on the left and a sun on the right. The thumb slides
    behind the icon of the mode in use. */
 .banner__theme {
-  --theme-icon: 34px;
+  /* The padding and border take 8 px of the shared height. */
+  --theme-icon: calc(var(--banner-control) - 8px);
   position: relative;
   display: inline-flex;
   border: 1px solid var(--border);
@@ -229,9 +237,13 @@
    a sighting" and still starts with the word that shows. The header can
    still wrap, so a wider font or larger text never pushes it off screen. */
 @media (max-width: 600px) {
+  .banner__content {
+    --banner-control: 36px;
+  }
+
   .banner__profile {
-    width: 40px;
-    padding: 8px;
+    width: var(--banner-control);
+    padding: 0;
   }
 
   .banner__profile-label {
@@ -254,7 +266,7 @@
   }
 
   .banner__submit {
-    padding: 8px 10px;
+    padding-inline: 10px;
   }
 
   .banner__submit-more {
@@ -269,17 +281,18 @@
     border: 0;
   }
 
-  /* 28 px stays above the 24 px minimum for touch targets. */
-  .banner__theme {
-    --theme-icon: 28px;
-  }
-
   .banner__theme-icon {
     padding: 6px;
   }
 }
 
+/* 32 px keeps the controls and the theme switch's 24 px icons at or above
+   the 24 px minimum for touch targets. */
 @media (max-width: 360px) {
+  .banner__content {
+    --banner-control: 32px;
+  }
+
   .banner__content,
   .banner__nav {
     gap: 6px;
@@ -290,10 +303,6 @@
   }
 
   .banner__submit {
-    padding: 8px;
-  }
-
-  .banner__theme {
-    --theme-icon: 24px;
+    padding-inline: 8px;
   }
 }
