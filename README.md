@@ -200,8 +200,9 @@ reported on today's date in other years, with the oldest three. Phones show
 them as short cards, with the year and place only.
 
 **List view.** Search results are shown as a list where each sighting has a
-small map picture, the location, date, shape, duration and comment. Phones
-leave the pictures out. The list loads 10 sightings at a time, and a "Load
+small map picture, the location, date, shape, duration and comment. The pin
+on the map picture has a small drawing of the reported shape. Phones leave
+the pictures out. The list loads 10 sightings at a time, and a "Load
 more" button fetches the next page. Long comments are cut at three lines; the
 full text is on the detail page. Clicking anywhere on a sighting opens its
 detail page.
@@ -227,7 +228,8 @@ or refreshes.
 
 **Adding sightings.** Users can report their own sightings with a form. The
 location is picked on a map, found by searching for a place name, or typed in
-as coordinates. The server validates the input, and the sighting is stored in
+as coordinates. If a place search finds nothing, the form suggests a
+corrected spelling ("Did you mean Trondheim, Norway?"). The server validates the input, and the sighting is stored in
 the database and shown alongside the ones from the dataset, with a "User
 submitted" label in the list and on its detail page.
 
@@ -240,7 +242,8 @@ page. There is no sign-up; see
 **Filtering.** Results can be filtered by one or more shapes, one or more
 countries and a date range, together with the search. The shape and country
 lists come from the API, and each option shows how many results it would
-give. Opening a group on the map that cannot be split further filters the
+give. Selected options come first, and options that would give no results
+are listed last, under a divider. Opening a group on the map that cannot be split further filters the
 list to that map area. Each active filter is shown as a chip that removes
 it, with a button that clears them all. Like the search and sort, the
 filters are kept in the URL and run in the database.
@@ -266,8 +269,10 @@ The schema is in `backend/src/schema.ts`.
   returns the current user with their sightings and favorites.
   `favoriteSighting(id)` and `unfavoriteSighting(id)` save and remove a
   favorite.
-- `shapes` and `countries` return the options for the filters, and `health`
-  returns "ok" when the server is up (used by the deploy check).
+- `shapes` and `countries` return the options for the filters, and
+  `placeSuggestion(search)` corrects a misspelled place for the report
+  form's place search.
+- `health` returns "ok" when the server is up (used by the deploy check).
 
 Pages use keyset cursors behind a "Load more" button, so for the date sorts
 every page is as fast as the first, and the count stops at 10,000 so it stays
