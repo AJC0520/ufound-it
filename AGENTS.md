@@ -109,8 +109,9 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
     schema.ts     GraphQL type definitions and resolvers
     validate-sighting.ts  Server-side validation for createSighting and updateSighting
     rate-limit.ts  Limits on submissions and new users per IP address
-    schema.test.ts, schema.db.test.ts  API tests (faked and real database)
-    db/           MySQL connection pool, and the sighting, user and favorite queries
+    schema-tests/  API tests against a faked database, one file per feature area, sharing helpers.ts
+    schema.db.test.ts  API tests against the real database
+    db/           MySQL connection pool, and the queries: sighting search, clusters, writes and the SQL they share (sighting-*.ts), on this day, locations, users and favorites
   db-design/      create-tables.sql, the database schema, and migrations/ for existing databases
   db-installation/  Script that installs MySQL on the VM
   data/           NUFORC CSV, the script that cleans and imports it, and the offline country lookup (Natural Earth borders)

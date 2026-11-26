@@ -5,8 +5,8 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './db/pool.ts'
 import { resolvers, typeDefs } from './schema.ts'
 
-// These tests run the real queries against a real
-// database, to check what schema.test.ts cannot: case-insensitive search and
+// These tests run the real queries against a real database, to check
+// what the tests in schema-tests/ cannot: case-insensitive search and
 // sorting and paging across the whole result set. They skip themselves when no database is configured, which
 // keeps `npm run test` working without MySQL (and in CI). To run them:
 //  npx tsx --env-file=.env --test src/schema.db.test.ts
