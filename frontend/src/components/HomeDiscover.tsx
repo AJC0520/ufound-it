@@ -12,7 +12,8 @@ import './HomeDiscover.css'
 const WIDE = '(min-width: 761px)'
 
 function countText(count: number | undefined) {
-  if (count === undefined) return ' '
+  // A plain space would collapse and leave the line with no height.
+  if (count === undefined) return ' '
   if (count === 0) return 'No sightings on this date yet.'
   return `${count.toLocaleString('en-US')} ${count === 1 ? 'sighting' : 'sightings'} reported on this date.`
 }
@@ -45,6 +46,17 @@ function HomeDiscover() {
       </div>
       {/* The height is kept while they load, so nothing below jumps. */}
       <ul className="discover__sightings" aria-busy={!data}>
+        {/* On phones, empty cards built like the real ones hold their place,
+            so the height matches whatever the font size is. Screen readers
+            skip them, and hear the list once it is no longer busy. */}
+        {!data &&
+          !wide &&
+          [0, 1, 2].map((index) => (
+            <li key={index} className="discover__placeholder" aria-hidden>
+              <span className="discover__year">{' '}</span>
+              <span className="discover__place">{' '}</span>
+            </li>
+          ))}
         {data?.onThisDay.sightings.map((sighting) => (
           <li key={sighting.id}>
             <span className="discover__year">

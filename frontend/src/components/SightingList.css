@@ -255,6 +255,14 @@
   padding: 32px 0;
 }
 
+/* A screen's height, so the footer starts out of view and is not pushed
+   down when the results come. A page of results is taller than this. */
+.sighting-results__message--loading {
+  min-height: 100vh;
+  box-sizing: border-box;
+  border-bottom-color: transparent;
+}
+
 .sighting-results__more {
   display: grid;
   justify-items: center;

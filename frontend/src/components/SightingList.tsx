@@ -126,7 +126,9 @@ function SightingList({
           </button>
         </div>
       ) : initialLoad ? (
-        <p className="sighting-results__message">Loading sightings…</p>
+        <p className="sighting-results__message sighting-results__message--loading">
+          Loading sightings…
+        </p>
       ) : sightings.length === 0 ? (
         <div className="sighting-results__message">{emptyMessage}</div>
       ) : (

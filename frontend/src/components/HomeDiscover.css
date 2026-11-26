@@ -54,7 +54,8 @@
   letter-spacing: -0.02em;
 }
 
-.discover__sightings h3 {
+.discover__sightings h3,
+.discover__place {
   margin: 2px 0 6px;
   font-size: 1rem;
   font-weight: 600;
@@ -95,11 +96,10 @@
 .discover--compact {
   margin-top: 8px;
 
+  /* The count has a line of its own, rather than next to the heading when
+     it fits. Whether it fits is only known once it has loaded, so it would
+     move what is below. */
   .discover__heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 8px;
     margin-bottom: 8px;
   }
 
@@ -117,12 +117,6 @@
     gap: 6px;
     align-content: start;
     min-height: 0;
-
-    /* Room for three cards while they load, and no more once they are in,
-       since a day can have fewer. */
-    &[aria-busy='true'] {
-      min-height: 120px;
-    }
   }
 
   .discover__sightings li {
@@ -137,7 +131,8 @@
     font-size: 1.1rem;
   }
 
-  .discover__sightings h3 {
+  .discover__sightings h3,
+  .discover__place {
     min-width: 0;
     margin: 0;
     overflow: hidden;

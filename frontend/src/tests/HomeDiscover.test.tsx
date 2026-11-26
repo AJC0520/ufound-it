@@ -86,3 +86,18 @@ for (const wide of [false, true]) {
     })
   })
 }
+
+describe('HomeDiscover while loading', () => {
+  it('holds the place of three cards on a phone, hidden from screen readers', async () => {
+    setWide(false)
+    renderDiscover(found)
+
+    const list = screen.getByRole('list', { busy: true })
+    expect(list.querySelectorAll('li')).toHaveLength(3)
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+
+    await screen.findByText('2 sightings reported on this date.')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(list.querySelectorAll('li')).toHaveLength(2)
+  })
+})
