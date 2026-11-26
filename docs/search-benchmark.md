@@ -14,6 +14,7 @@ nine, 26 November).
 | 26 November | Measured again after word-by-word search (#258)  | Found a regression for some words       |
 | 26 November | Read in date order for comment-only words (#291) | "hovering" page 2 from 1.7 s to 0.1 s   |
 | 26 November | Tried choosing how to search per filter          | Not merged, first pages got slower      |
+| 26 November | Count the filter options only when asked (#307)  | "light" page 1 from 17.3 s to 6.5 s     |
 
 ## Paging IDs first (#168)
 
@@ -63,6 +64,25 @@ It gave the same results, but measured as whole requests, first pages got
 | "hovering", date, p. 1 |   2.1 s |  6.4 s |
 
 So we did not merge it.
+
+## Counting the filter options only when asked (#307)
+
+The numbers next to each shape and country read every match, so they are
+the slowest part of a broad search. They used to run on every request,
+also when the query did not ask for them. Now they only run when it does,
+and then they start alongside the total, as before. Whole GraphQL
+requests for the first page, median, caches emptied first:
+
+| Search         | Data | With the counts | Without |
+| -------------- | ---- | --------------: | ------: |
+| "bright light" | 1x   |          1.41 s |  0.82 s |
+| "light"        | 1x   |          1.14 s |  0.37 s |
+| "hovering"     | 1x   |          0.30 s |  0.20 s |
+| "light"        | 10x  |          17.3 s |   6.5 s |
+| "hovering"     | 10x  |           2.3 s |  0.77 s |
+
+With the counts it takes as long as before. Asking for them in a request
+of their own lets the list show first (#308).
 
 ## What we learned
 

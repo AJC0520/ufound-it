@@ -416,7 +416,13 @@ async function benchmark(
           for (let page = 1; page <= laterPage; page++) {
             statements = []
             const started = performance.now()
-            const result = await findSightings({ ...args, after })
+            // The app asks for the filter counts, which only run when asked
+            // for, so the timing includes them as before (#307).
+            const result = await findSightings(
+              { ...args, after },
+              { startCounts: true },
+            )
+            await Promise.all([result.shapeCounts(), result.countryCounts()])
             const wallMs = performance.now() - started
             const count = {
               totalCount: result.totalCount,

@@ -56,9 +56,23 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
-  it('does not join the other dimension for unfiltered facet counts', async () => {
+  // Only run when the query asks for them (#307).
+  it('does not count the filter options when the query does not ask for them', async () => {
     fakeDatabase([])
     await run(SIGHTINGS)
+
+    assert.ok(calls.length > 0)
+    assert.ok(calls.every((call) => !call.sql.includes('GROUP BY')))
+  })
+
+  it('does not join the other dimension for unfiltered facet counts', async () => {
+    fakeDatabase([])
+    await run(`{
+      sightings {
+        shapeCounts { value }
+        countryCounts { value }
+      }
+    }`)
     const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
     const country = calls.find((call) =>
       call.sql.includes('GROUP BY l.COUNTRY'),
@@ -70,7 +84,10 @@ describe('sightings search', () => {
   it('keeps dimension joins needed by facet filters', async () => {
     fakeDatabase([])
     await run(`{
-      sightings(filter: { state: "ca", shape: ["light"] }) { totalCount }
+      sightings(filter: { state: "ca", shape: ["light"] }) {
+        shapeCounts { value }
+        countryCounts { value }
+      }
     }`)
     const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
     const country = calls.find((call) =>
@@ -571,7 +588,13 @@ describe('sightings area filter', () => {
   it('limits both the page and the count to the area', async () => {
     fakeDatabase([sightingRow(1)])
     await run(
-      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      `query ($filter: SightingFilter) {
+        sightings(filter: $filter) {
+          totalCount
+          shapeCounts { value }
+          countryCounts { value }
+        }
+      }`,
       { filter: { bounds: BOUNDS } },
     )
 

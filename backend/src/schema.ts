@@ -1,4 +1,4 @@
-import { GraphQLError } from 'graphql'
+import { GraphQLError, Kind, type GraphQLResolveInfo } from 'graphql'
 import {
   addFavorite,
   createFavoriteChecker,
@@ -342,6 +342,21 @@ async function validSighting(input: CreateSightingInput) {
   return result.value
 }
 
+/**
+ * Whether a sightings query asks for the filter counts, so they can start
+ * at once. A fragment might hold them, so it counts as asking.
+ */
+function asksForCounts(info: GraphQLResolveInfo) {
+  return info.fieldNodes.some((node) =>
+    node.selectionSet?.selections.some(
+      (selection) =>
+        selection.kind !== Kind.FIELD ||
+        selection.name.value === 'shapeCounts' ||
+        selection.name.value === 'countryCounts',
+    ),
+  )
+}
+
 export const resolvers = {
   Query: {
     health: () => 'ok',
@@ -351,7 +366,12 @@ export const resolvers = {
     countries: () => findCountries(),
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
-    sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
+    sightings: (
+      _parent: unknown,
+      args: SightingsArgs,
+      _context: unknown,
+      info: GraphQLResolveInfo,
+    ) => findSightings(args, { startCounts: asksForCounts(info) }),
     sightingClusters: (_parent: unknown, args: ClustersArgs) =>
       findSightingClusters(args),
     placeSuggestion: (_parent: unknown, args: { search: string }) =>
