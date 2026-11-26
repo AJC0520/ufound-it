@@ -23,6 +23,14 @@
   other search changes, a search for "hovering" went from 358 ms to 60 ms on
   the server (see [the API docs](api.md#search-uses-the-indexes)). Less time on
   the server means less CPU, and so less energy, per search.
+- **Index on the day of the year.** "On this day" asks for a date in any
+  year. Filtering on `MONTH()` and `DAY()` of the date can't use an index, so
+  each call read the whole table, and got slower with every new sighting.
+  Generated columns for the month and day, with an index, let MySQL read only
+  that day's sightings: 1,206 instead of 80,328 for July 4, and 0.4 ms instead
+  of 37 ms for the count. The answer is still cached for an hour, but the
+  cache is emptied whenever a sighting is created, edited or deleted, so many
+  calls still reach the database.
 - **Code splitting.** The detail, submit, profile and edit pages, the map view
   and the start page's animation are separate files, loaded when first
   needed, so someone who only searches never downloads the submit page.

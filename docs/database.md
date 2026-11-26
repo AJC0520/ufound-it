@@ -224,6 +224,7 @@ sudo mysql project_2_db < backend/db-design/migrations/005-add-location-uncertai
 sudo mysql project_2_db < backend/db-design/migrations/007-add-key-hash-index.sql
 sudo mysql project_2_db < backend/db-design/migrations/008-trim-users.sql
 sudo mysql project_2_db < backend/db-design/migrations/009-unique-locations-without-state.sql
+sudo mysql project_2_db < backend/db-design/migrations/010-add-month-day-index.sql
 ```
 
 - **008 is the exception to "before merging":** run it right **after** the

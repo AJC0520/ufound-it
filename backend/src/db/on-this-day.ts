@@ -3,8 +3,8 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './pool.ts'
 import { FROM, SELECT, toNode } from './sighting-sql.ts'
 
-// Finding a day of the year has to read every date, since an index on the full
-// date can't help. So the answer is kept for a while, one for each date.
+// The answer is kept for a while, one for each date. The query is cheap with
+// the month and day index, but the front page asks for it on every visit.
 const ON_THIS_DAY_TTL_MS = 60 * 60 * 1000
 const ON_THIS_DAY_SIGHTINGS = 3
 // February has 29, to include the leap years.
@@ -43,8 +43,9 @@ export async function findOnThisDay(
     return cached.value
   }
 
-  const onDate =
-    'MONTH(s.SIGHTING_DATETIME) = ? AND DAY(s.SIGHTING_DATETIME) = ?'
+  // The generated columns, not MONTH() and DAY() of the date, so MySQL can
+  // use IDX_SIGHTINGS_MONTH_DAY instead of reading the whole table.
+  const onDate = 's.SIGHTING_MONTH = ? AND s.SIGHTING_DAY = ?'
   const [[counts], [rows]] = await Promise.all([
     pool.query<(RowDataPacket & { total: number })[]>(
       `SELECT COUNT(*) AS total FROM UFO_SIGHTINGS s WHERE ${onDate}`,
