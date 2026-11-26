@@ -254,6 +254,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     setLocationMode,
     isUnitedStates,
     lookupStatus: lookup.status,
+    lookupMissing: lookup.missing,
     formRef,
     headingRef,
     updateValue,

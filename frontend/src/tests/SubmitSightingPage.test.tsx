@@ -22,6 +22,7 @@ import { localStorageAuthStorage } from '../graphql/auth-link'
 import { CREATE_SIGHTING_MUTATION } from '../graphql/mutations'
 import {
   ME_QUERY,
+  PLACE_SUGGESTION_QUERY,
   SHAPES_QUERY,
   SIGHTING_CLUSTERS_QUERY,
   SIGHTINGS_QUERY,
@@ -572,9 +573,17 @@ describe('SubmitSightingPage', () => {
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     })
 
-    it('says when nothing is found', async () => {
+    // Our backend's spelling suggestion for a search Nominatim found nothing for.
+    function suggestionMock(search: string, placeSuggestion: string | null) {
+      return {
+        request: { query: PLACE_SUGGESTION_QUERY, variables: { search } },
+        result: { data: { placeSuggestion } },
+      }
+    }
+
+    it('says when nothing is found and no spelling is close', async () => {
       searchPlaces.mockResolvedValue([])
-      renderPage([])
+      renderPage([suggestionMock('Xyzzy', null)])
       searchFor('Xyzzy')
 
       expect(
@@ -582,6 +591,51 @@ describe('SubmitSightingPage', () => {
           'No places found. Try another name, or click the map.',
         ),
       ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /Xyzzy/ }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('still says nothing was found when the suggestion fails', async () => {
+      searchPlaces.mockResolvedValue([])
+      renderPage([
+        {
+          request: {
+            query: PLACE_SUGGESTION_QUERY,
+            variables: { search: 'Xyzzy' },
+          },
+          error: new Error('Network error'),
+        },
+      ])
+      searchFor('Xyzzy')
+
+      expect(
+        await screen.findByText(
+          'No places found. Try another name, or click the map.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('suggests a spelling when nothing is found, and searches for it', async () => {
+      searchPlaces.mockResolvedValueOnce([])
+      renderPage([suggestionMock('Roswel', 'Roswell')])
+      const field = searchFor('Roswel')
+
+      const suggestion = await screen.findByRole('button', {
+        name: 'Roswell',
+      })
+      // In the status line, so screen readers hear it with the message.
+      expect(statusTexts()).toContain('No places found. Did you mean Roswell?')
+
+      fireEvent.click(suggestion)
+
+      expect(searchPlaces).toHaveBeenLastCalledWith(
+        'Roswell',
+        expect.any(AbortSignal),
+      )
+      expect(field).toHaveValue('Roswell')
+      expect(field).toHaveFocus()
+      expect(await findResults()).toHaveLength(2)
     })
 
     it('says when the search fails', async () => {
@@ -1150,6 +1204,38 @@ describe('SubmitSightingPage', () => {
       expect(screen.getByLabelText('City *')).toHaveValue('')
       expect(screen.getByLabelText('Country *')).toHaveValue('')
       expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
+    })
+
+    it('asks only for the city when the pin finds the country but not the city', async () => {
+      renderWithFakeDatabase()
+      reverseGeocode.mockResolvedValue({
+        city: null,
+        state: null,
+        country: 'no',
+      })
+
+      pin('Trondheim')
+
+      expect(
+        await screen.findByText("Couldn't find the city. Fill it in yourself."),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
+      expect(screen.getByLabelText('City *')).toHaveValue('')
+      // Marked for phones, where it is shown under the map.
+      expect(
+        screen.getByLabelText('City *').closest('.submit-sighting__field'),
+      ).toHaveClass('submit-sighting__place-field--missing')
+      expect(
+        screen.getByLabelText('Country *').closest('.submit-sighting__field'),
+      ).not.toHaveClass('submit-sighting__place-field--missing')
+
+      // Typing the city keeps the field, so it doesn't vanish mid-word.
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+      expect(
+        screen.getByLabelText('City *').closest('.submit-sighting__field'),
+      ).toHaveClass('submit-sighting__place-field--missing')
     })
 
     it('keeps the fields when the lookup fails', async () => {

@@ -84,6 +84,12 @@ cursors they share.
   of its sightings, not once for each.
 - `shapes` and `countries` return every shape and country code in the
   database, for the filter lists.
+- `placeSuggestion(search)` corrects misspelled city and country names in a
+  place search, such as "Trondheim, Norway" for "Trondhiem, Norway", or
+  returns null. The report form asks for it when its place search finds
+  nothing, since Nominatim only finds exact names. It only knows the places
+  that have sightings, and never suggests a shape (see
+  [Spelling suggestions](#spelling-suggestions)).
 - `onThisDay(month, day)` returns how many sightings there have been on a date
   in any year, and the oldest three with a description. The date comes from the
   client, since today depends on where the user is. Answers are kept for an
@@ -254,3 +260,9 @@ When a search finds nothing, the server compares each unknown word of four
 letters or more with the place, shape and country names in memory, allowing
 one or two typos ("lihgt" → "light"). The corrected search is only suggested
 if it finds something. Words in the comments are not corrected.
+
+`placeSuggestion` uses the same matching, but only with city and country
+names, so a place search for "circel" is not turned into the shape "circle".
+It keeps the rest of the text as typed, capitals and commas included, since
+the report form searches for it again. It reads nothing from the database,
+and text over 100 characters is not checked.

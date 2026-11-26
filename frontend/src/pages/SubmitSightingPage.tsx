@@ -209,6 +209,7 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
           onPlaceSelect={form.selectPlace}
           shownPlace={form.shownPlace}
           lookupStatus={form.lookupStatus}
+          lookupMissing={form.lookupMissing}
           isUnitedStates={form.isUnitedStates}
         />
         <FormField

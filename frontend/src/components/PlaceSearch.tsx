@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { usePlaceSearch } from '../hooks/use-place-search'
 import type { PlaceResult } from '../utils/place-search'
 
@@ -19,8 +19,16 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
   const hintId = `${id}-hint`
   const [query, setQuery] = useState('')
   const [chosen, setChosen] = useState<string>()
-  const { status, results, activeIndex, search, moveActive, close } =
-    usePlaceSearch()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const {
+    status,
+    results,
+    suggestion,
+    activeIndex,
+    search,
+    moveActive,
+    close,
+  } = usePlaceSearch()
   const open = status === 'done' && results.length > 0
 
   function choose(result: PlaceResult) {
@@ -29,9 +37,17 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
     close()
   }
 
-  function startSearch() {
+  function startSearch(text = query) {
     setChosen(undefined)
-    void search(query)
+    void search(text)
+  }
+
+  // The button goes away once the new search starts, so focus goes back
+  // to the field, where the arrow keys reach the results.
+  function searchSuggestion(corrected: string) {
+    setQuery(corrected)
+    startSearch(corrected)
+    inputRef.current?.focus()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -55,7 +71,7 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
   if (status === 'loading') message = 'Searching…'
   else if (status === 'failed') {
     message = "Couldn't search for places. Try again, or click the map."
-  } else if (status === 'done' && results.length === 0) {
+  } else if (status === 'done' && results.length === 0 && !suggestion) {
     message = 'No places found. Try another name, or click the map.'
   } else if (open) {
     message = `${results.length} ${results.length === 1 ? 'place' : 'places'} found.`
@@ -68,6 +84,7 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
       <label htmlFor={`${id}-input`}>Search for a place</label>
       <div className="place-search__row">
         <input
+          ref={inputRef}
           id={`${id}-input`}
           type="text"
           role="combobox"
@@ -85,7 +102,7 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <button type="button" onClick={startSearch}>
+        <button type="button" onClick={() => startSearch()}>
           Search
         </button>
       </div>
@@ -122,7 +139,23 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
         className={`submit-sighting__lookup${status === 'failed' ? ' submit-sighting__lookup--failed' : ''}`}
         role="status"
       >
-        {message}
+        {status === 'done' && results.length === 0 && suggestion ? (
+          <>
+            No places found. Did you mean{' '}
+            {/* A button, since it searches again rather than going
+                somewhere. */}
+            <button
+              type="button"
+              className="place-search__suggestion"
+              onClick={() => searchSuggestion(suggestion)}
+            >
+              {suggestion}
+            </button>
+            ?
+          </>
+        ) : (
+          message
+        )}
       </p>
     </div>
   )

@@ -266,6 +266,35 @@
   color: var(--error);
 }
 
+/* The corrected place name, in the same pill style as the main search's
+   "Did you mean …?". Two classes, so it wins over the form's buttons. */
+.submit-sighting .place-search__suggestion {
+  margin: 0 2px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--accent-bg-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 .submit-sighting__attribution a {
   color: var(--accent);
 }
@@ -386,6 +415,18 @@
   .submit-sighting__location-grid[data-mode='manual']
     .submit-sighting__map-side {
     display: none;
+  }
+
+  /* After a pin that found only part of the place, the missing field is
+     shown under the map, and every other field stays hidden.
+     LocationSection puts the fields after the map in the page then. */
+  .submit-sighting__location-grid[data-mode='map'][data-show-missing]
+    .submit-sighting__place-fields {
+    display: grid;
+
+    & > :not(.submit-sighting__place-field--missing) {
+      display: none;
+    }
   }
 }
 

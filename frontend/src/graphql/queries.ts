@@ -17,6 +17,20 @@ export const SHAPES_QUERY: TypedDocumentNode<{ shapes: string[] }> = gql`
 `
 
 /**
+ * A place search with misspelled city and country names corrected, or null.
+ * Only knows the places that have sightings, so it is asked when the place
+ * search finds nothing.
+ */
+export const PLACE_SUGGESTION_QUERY: TypedDocumentNode<
+  { placeSuggestion: string | null },
+  { search: string }
+> = gql`
+  query PlaceSuggestion($search: String!) {
+    placeSuggestion(search: $search)
+  }
+`
+
+/**
  * Asks the backend's placeholder health field, to check that the frontend
  * can reach it. The type parameters let useQuery know the shape of `data`.
  */
