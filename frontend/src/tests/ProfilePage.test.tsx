@@ -85,7 +85,6 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('ProfilePage', () => {
   it('removes a confirmed report while preserving the other report and restoring focus', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderProfile([
       loaded,
       {
@@ -100,6 +99,11 @@ describe('ProfilePage', () => {
       await screen.findByRole('button', {
         name: 'Delete sighting in Trondheim, Norway',
       }),
+    )
+    fireEvent.click(
+      within(
+        screen.getByRole('dialog', { name: 'Delete this sighting?' }),
+      ).getByRole('button', { name: 'Delete' }),
     )
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Your sighting was deleted.',
