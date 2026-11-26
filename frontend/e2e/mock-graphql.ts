@@ -279,7 +279,12 @@ export async function mockGraphql(page: Page) {
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
-              suggestion: null,
+              // One misspelling the backend would correct, for the
+              // "Did you mean …?" under the search box.
+              suggestion:
+                matches.length === 0 && search?.trim() === 'Roswll'
+                  ? 'Roswell'
+                  : null,
               shapeCounts: countOptions('shape'),
               countryCounts: countOptions('country'),
             },
@@ -344,6 +349,17 @@ export async function mockGraphql(page: Page) {
                 .slice(0, 3)
                 .map(forCurrentUser),
             },
+          },
+        },
+      })
+    }
+    // Like the backend, which only knows the places that have sightings.
+    if (operationName === 'PlaceSuggestion') {
+      const corrected: Record<string, string> = { Trondhiem: 'Trondheim' }
+      return route.fulfill({
+        json: {
+          data: {
+            placeSuggestion: corrected[String(variables.search)] ?? null,
           },
         },
       })

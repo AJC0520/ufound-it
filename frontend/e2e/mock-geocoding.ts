@@ -31,15 +31,22 @@ export interface MockSearchResult {
 }
 
 /**
- * Answers the submit form's place search with `results` for any query.
- * Returns the queries that were sent.
+ * Answers the submit form's place search with `results`, for any query or
+ * for each query (lowercased, as the app sends it). Returns the queries
+ * that were sent.
  */
-export async function mockPlaceSearch(page: Page, results: MockSearchResult[]) {
+export async function mockPlaceSearch(
+  page: Page,
+  results: MockSearchResult[] | ((query: string) => MockSearchResult[]),
+) {
   const queries: string[] = []
 
   await page.route('**/nominatim.openstreetmap.org/search?**', (route) => {
-    queries.push(new URL(route.request().url()).searchParams.get('q') ?? '')
-    return route.fulfill({ json: results })
+    const query = new URL(route.request().url()).searchParams.get('q') ?? ''
+    queries.push(query)
+    return route.fulfill({
+      json: typeof results === 'function' ? results(query) : results,
+    })
   })
 
   return queries

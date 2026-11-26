@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { mockPlaceSearch } from './mock-geocoding'
 import { mockGraphql } from './mock-graphql'
 import { submitReport } from './submit-report'
 
@@ -28,6 +29,17 @@ const pages: {
     path: './',
     ready: (page) =>
       expect(page.getByText('Showing 2 of 12 results')).toBeVisible(),
+  },
+  {
+    // The suggestion adds a button with its own colours under the search.
+    name: 'search page with a spelling suggestion',
+    path: './',
+    ready: async (page) => {
+      await page
+        .getByRole('searchbox', { name: 'Search sightings' })
+        .fill('Roswll')
+      await expect(page.getByRole('button', { name: 'Roswell' })).toBeVisible()
+    },
   },
   {
     name: 'search page as a map',
@@ -105,6 +117,20 @@ const pages: {
         page.getByRole('heading', { level: 1, name: 'Edit sighting' }),
       ).toBeVisible()
       await expect(page.getByLabel(/^City/)).toHaveValue('Trondheim')
+    },
+  },
+  {
+    // The suggestion adds a button with its own colours to the status line.
+    name: 'submit page with a place suggestion',
+    path: './#/submit',
+    ready: async (page) => {
+      await mockPlaceSearch(page, [])
+      const search = page.getByRole('combobox', { name: 'Search for a place' })
+      await search.fill('Trondhiem')
+      await search.press('Enter')
+      await expect(
+        page.getByRole('button', { name: 'Trondheim' }),
+      ).toBeVisible()
     },
   },
   {

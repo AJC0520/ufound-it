@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { SightingSortOption } from '../types/ufo-sighting'
 import './SearchBar.css'
 
@@ -18,6 +18,9 @@ interface SearchBarProps {
   onSortChange: (sort: SightingSortOption) => void
   /** Sorting only applies to the list, so the map hides it. */
   showSort?: boolean
+  /** A "Did you mean …?" for the search. It goes right under the search
+      box, also on phones, where the sort wraps below the box. */
+  suggestion?: ReactNode
 }
 
 function SearchBar({
@@ -26,6 +29,7 @@ function SearchBar({
   sort,
   onSortChange,
   showSort = true,
+  suggestion,
 }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   return (
@@ -60,6 +64,10 @@ function SearchBar({
             <X aria-hidden="true" size={18} />
           </button>
         )}
+      </div>
+      {/* Always there, so screen readers hear the suggestion when it comes. */}
+      <div className="search-bar__suggestion" aria-live="polite">
+        {suggestion}
       </div>
       {showSort && (
         <div className="search-bar__field">

@@ -1,7 +1,7 @@
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import { useInView } from '../hooks/use-in-view'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { prefersLessData, tilesAround } from '../utils/map-tile'
+import ShapePin from './ShapePin'
 import './MapThumbnail.css'
 
 // The window the thumbnail shows, which is the size the Leaflet maps in the
@@ -23,7 +23,8 @@ const PRELOAD_MARGIN = '200px'
 /**
  * A small map of where a sighting was, for the result list, with the place
  * in the centre. It is built from the few OpenStreetMap tiles around the
- * position, as plain images laid side by side behind a pin. The pictures
+ * position, as plain images laid side by side behind a pin that shows the
+ * reported shape. The pictures
  * are only loaded once the row is about to scroll into view.
  *
  * The detail page has the real, interactive map. This one is a picture and
@@ -81,14 +82,7 @@ function MapThumbnail({ sighting }: { sighting: UfoSighting }) {
               />
             ))}
           </div>
-          <img
-            className="map-thumbnail__pin"
-            src={markerIcon}
-            width={25}
-            height={41}
-            alt=""
-            draggable={false}
-          />
+          <ShapePin shape={sighting.shape} className="map-thumbnail__pin" />
         </>
       )}
     </div>

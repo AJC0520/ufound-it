@@ -53,12 +53,32 @@ export async function searchPlaces(
     signal,
   )
 
-  const results = data.map((item) => ({
-    id: String(item.place_id),
-    name: item.display_name,
-    position: [Number(item.lat), Number(item.lon)] as [number, number],
-    place: placeFromAddress(item.address ?? {}),
-  }))
+  const results = withoutDuplicateNames(
+    data.map((item) => ({
+      id: String(item.place_id),
+      name: item.display_name,
+      position: [Number(item.lat), Number(item.lon)] as [number, number],
+      place: placeFromAddress(item.address ?? {}),
+    })),
+  )
   cache.set(key, results)
   return results
+}
+
+/**
+ * One result per name, keeping the first one with a city. Nominatim can
+ * return the same place twice, such as Oslo as a county and as a
+ * municipality, both named "Oslo, Norway". Users can't tell them apart,
+ * and the county has no city, so picking it left the City field empty.
+ */
+function withoutDuplicateNames(results: PlaceResult[]) {
+  const byName = new Map<string, PlaceResult>()
+  for (const result of results) {
+    const kept = byName.get(result.name)
+    if (!kept || (!kept.place.city && result.place.city)) {
+      byName.set(result.name, result)
+    }
+  }
+  // A Map keeps the order names were first seen, so the order stays.
+  return [...byName.values()]
 }

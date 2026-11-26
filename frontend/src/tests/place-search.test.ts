@@ -65,6 +65,58 @@ describe('searchPlaces', () => {
     ])
   })
 
+  describe('places with the same name', () => {
+    // A real answer for "oslo": Oslo is both a county, whose address has no
+    // city, and a municipality with the same name.
+    const osloCounty = {
+      place_id: 1,
+      display_name: 'Oslo, Norway',
+      lat: '59.9133',
+      lon: '10.7389',
+      address: { county: 'Oslo', country_code: 'no' },
+    }
+    const osloMunicipality = {
+      place_id: 2,
+      display_name: 'Oslo, Norway',
+      lat: '59.9133',
+      lon: '10.7390',
+      address: { city: 'Oslo', municipality: 'Oslo', country_code: 'no' },
+    }
+
+    it('keeps one of them, the one with a city', async () => {
+      fetchMock.mockImplementation(() => answer([osloCounty, osloMunicipality]))
+
+      const results = await searchPlaces('oslo', signal)
+
+      expect(results).toHaveLength(1)
+      expect(results[0].id).toBe('2')
+      expect(results[0].place.city).toBe('Oslo')
+    })
+
+    it('keeps the first when both have a city, and the order of the rest', async () => {
+      fetchMock.mockImplementation(() =>
+        answer([
+          trondheim,
+          osloMunicipality,
+          { ...osloMunicipality, place_id: 3 },
+        ]),
+      )
+
+      const results = await searchPlaces('oslo', signal)
+
+      expect(results.map((result) => result.id)).toEqual(['123', '2'])
+    })
+
+    it('keeps a place without a city when it is the only one', async () => {
+      fetchMock.mockImplementation(() => answer([osloCounty]))
+
+      const [result] = await searchPlaces('oslo', signal)
+
+      // The user fills in the city, rather than us guessing it.
+      expect(result.place).toEqual({ city: null, state: null, country: 'no' })
+    })
+  })
+
   it('returns an empty list where nothing matches', async () => {
     fetchMock.mockImplementation(() => answer([]))
 

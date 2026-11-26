@@ -7,6 +7,7 @@ import {
   type FavoriteChecker,
 } from './db/favorites.ts'
 import { findOnThisDay } from './db/on-this-day.ts'
+import { correctPlaceSpelling } from './db/search-words.ts'
 import {
   findSightingClusters,
   type ClustersArgs,
@@ -211,6 +212,7 @@ export const typeDefs = `#graphql
     onThisDay(month: Int!, day: Int!): OnThisDay!
 
     shapes: [String!]!
+    "Country codes that have at least one sighting."
     countries: [String!]!
 
     "Returns null if the id does not exist."
@@ -237,6 +239,13 @@ export const typeDefs = `#graphql
       first: Int = 20
       after: String
     ): SightingConnection!
+
+    """
+    A place search with misspelled city and country names corrected, such as
+    "Trondheim" for "Trondhiem", or null if nothing is close. Only knows the
+    places in the database. For the place search on the report form.
+    """
+    placeSuggestion(search: String!): String
 
     "Returns the current user based on the Authorization header, or null if not authenticated."
     me: User
@@ -345,6 +354,8 @@ export const resolvers = {
     sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
     sightingClusters: (_parent: unknown, args: ClustersArgs) =>
       findSightingClusters(args),
+    placeSuggestion: (_parent: unknown, args: { search: string }) =>
+      correctPlaceSpelling(args.search),
     me: (_parent: unknown, _args: unknown, context: { user: User | null }) =>
       context.user ?? null,
   },
