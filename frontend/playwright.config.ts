@@ -6,6 +6,11 @@ const port = 5173
 // the Vite dev server is needed, not the backend or a database.
 export default defineConfig({
   testDir: './e2e',
+  // Spread single tests over the workers, not whole files. Otherwise
+  // accessibility.spec.ts, with a third of the tests, runs on one worker
+  // while the others wait, and the run took twice as long. Every test gets
+  // its own page and mocks, so the order doesn't matter.
+  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   // In CI, failures show up on the pull request ('github'), and the HTML
