@@ -136,11 +136,14 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
     longitude: 10.3951,
   })
 
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText(
-    'Your sighting has been added to the collection.',
+  // Saving opens the new sighting, with a message, and focus on its heading.
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: 'Trondheim, Norway',
+  })
+  await expect(heading).toBeFocused()
+  await expect(page.locator('#sighting-feedback')).toHaveText(
+    'Your sighting was added.',
   )
   const key = await page.evaluate(() => localStorage.getItem('auth_key'))
   expect(key).toBeTruthy()
@@ -149,11 +152,6 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
     { operationName: 'CreateSighting', authorization: `Bearer ${key}` },
   ])
 
-  await tabTo(page, page.getByRole('link', { name: 'View your sighting' }))
-  await page.keyboard.press('Enter')
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Trondheim, Norway' }),
-  ).toBeVisible()
   await expect(page.getByText('User submitted')).toBeVisible()
   await expect(
     page.getByText('A red sphere hovering over the Nidaros Cathedral.'),
@@ -496,9 +494,9 @@ test('errors from the server show next to the right field', async ({
   // The next request reaches the normal mock and is accepted.
   await fields.datetime.fill('2024-01-01T12:00')
   await fields.submit.click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
+  await expect(page.locator('#sighting-feedback')).toHaveText(
+    'Your sighting was added.',
+  )
 })
 
 test('the error summary links to each invalid field', async ({ page }) => {
@@ -553,9 +551,9 @@ test('a new report about an old event comes first under "Recently submitted"', a
   await fields.longitude.fill('11.07')
   await fields.description.fill('A light over Lake Mjøsa.')
   await fields.submit.click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
+  await expect(page.locator('#sighting-feedback')).toHaveText(
+    'Your sighting was added.',
+  )
 
   // Seen in 1995, so by the date it was seen it is among the oldest.
   await page.goto('./')
