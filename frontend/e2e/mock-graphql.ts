@@ -348,6 +348,17 @@ export async function mockGraphql(page: Page) {
         },
       })
     }
+    // Like the backend, which only knows the places that have sightings.
+    if (operationName === 'PlaceSuggestion') {
+      const corrected: Record<string, string> = { Trondhiem: 'Trondheim' }
+      return route.fulfill({
+        json: {
+          data: {
+            placeSuggestion: corrected[String(variables.search)] ?? null,
+          },
+        },
+      })
+    }
     if (operationName === 'Shapes') {
       return route.fulfill({
         json: { data: { shapes: distinctValues('shape') } },

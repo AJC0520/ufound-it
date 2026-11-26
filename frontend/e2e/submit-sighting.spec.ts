@@ -220,6 +220,45 @@ test('scrolling over the map scrolls the page, and Ctrl zooms the map', async ({
   await page.keyboard.up('Control')
 })
 
+test('a misspelt place gets a suggestion that finds it', async ({ page }) => {
+  // Like Nominatim, which only finds the exact name.
+  const queries = await mockPlaceSearch(page, (query) =>
+    query === 'trondheim'
+      ? [
+          {
+            place_id: 3,
+            display_name: 'Trondheim, Trøndelag, Norway',
+            lat: '63.4305',
+            lon: '10.3951',
+            address: { city: 'Trondheim', country_code: 'no' },
+          },
+        ]
+      : [],
+  )
+  const search = page.getByRole('combobox', { name: 'Search for a place' })
+
+  await tabTo(page, search)
+  await page.keyboard.type('Trondhiem')
+  await page.keyboard.press('Enter')
+
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'No places found. Did you mean Trondheim?' }),
+  ).toBeVisible()
+
+  // Reached with Tab and chosen with Enter, so it works without a mouse.
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Trondheim' })).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  await expect(search).toHaveValue('Trondheim')
+  await expect(search).toBeFocused()
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1)
+  expect(queries).toEqual(['trondhiem', 'trondheim'])
+})
+
 test('a place can be found and set with the keyboard alone', async ({
   page,
 }) => {

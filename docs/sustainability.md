@@ -85,6 +85,13 @@
   same policy: it searches only when the user presses Enter or the button,
   never while typing, shares the one request per second with the pin lookups
   and caches answers for the visit, ignoring case and extra spaces.
+- **Typos in the place search are fixed by our own server.** Nominatim
+  only finds exact names. When a search finds nothing, the form asks our
+  backend for a corrected spelling (`placeSuggestion`), which it finds in
+  memory: one small request, only after a failed search. We chose this over
+  Photon, a free OpenStreetMap search that handles typos itself, to avoid
+  depending on another outside service with no uptime guarantee. The cost
+  is that only places with sightings can be suggested.
 - **No third-party requests for the font.** The wordmark's font (Bricolage
   Grotesque ExtraBold) used to come from Google Fonts: two requests to two
   other domains, each needing its own connection (about 65 ms each in a test
