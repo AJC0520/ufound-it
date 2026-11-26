@@ -4,8 +4,13 @@ import { countryNameFromCode } from './countries'
 export function formatDate(date: string | null) {
   if (!date) return 'Unknown date'
 
+  // A date without a time, like "2001-05-03", is read as midnight UTC,
+  // which is the day before west of UTC. Adding a time makes it local,
+  // like the dates with a time.
+  const parsed = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00` : date,
+  )
   // Intl throws a RangeError for an invalid date.
-  const parsed = new Date(date)
   if (Number.isNaN(parsed.getTime())) return 'Unknown date'
 
   return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(parsed)

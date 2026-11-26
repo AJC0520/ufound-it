@@ -440,6 +440,16 @@ describe('SearchPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the date filters in the chips as the result list shows dates', async () => {
+    renderSearchPage('/?from=2001-05-03&to=2008-12-31')
+    expect(
+      await screen.findByRole('button', { name: 'Remove From: May 3, 2001' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove To: Dec 31, 2008' }),
+    ).toBeInTheDocument()
+  })
+
   it('shows and hides the filter fields from the Filters toggle', async () => {
     const user = userEvent.setup()
     renderSearchPage()
