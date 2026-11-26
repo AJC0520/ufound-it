@@ -62,7 +62,7 @@ describe('sightingClusters', () => {
     ])
   })
 
-  it('returns the location of the sighting nearest the group pin', async () => {
+  it('names a group after the busiest place in the country most of it is in', async () => {
     fakeClusters([
       {
         count: 398,
@@ -86,10 +86,28 @@ describe('sightingClusters', () => {
       country: 'us',
       exact: false,
     })
-    assert.match(calls[0].sql, /ROW_NUMBER\(\) OVER/)
-    assert.match(calls[0].sql, /ORDER BY POW\(m\.latitude - c\.latitude, 2\)/)
-    assert.match(calls[0].sql, /COS\(RADIANS\(c\.latitude\)\)/)
-    assert.match(calls[0].sql, /p\.pinRank = 1/)
+    const { sql } = calls[0]
+    assert.match(
+      sql,
+      /PARTITION BY p\.cellLatitude, p\.cellLongitude, pl\.COUNTRY/,
+    )
+    assert.match(
+      sql,
+      /ORDER BY locationId IS NULL, countryCount DESC, count DESC,\s+locationId/,
+    )
+    assert.match(sql, /p\.placeRank = 1/)
+  })
+
+  // Sorting every sighting by its distance to the group's centre took a
+  // zoomed-out view from 0.24 s to 4.2 s (#318).
+  it('reads the sightings once and sorts no single sightings', async () => {
+    fakeClusters([])
+    await run(CLUSTERS, { zoom: 3 })
+
+    const { sql } = calls[0]
+    assert.equal(sql.match(/FROM UFO_SIGHTINGS/g)?.length, 1)
+    assert.doesNotMatch(sql, /POW\(/)
+    assert.match(sql, /GROUP BY cellLatitude, cellLongitude, locationId/)
   })
 
   it('groups in cells that are 64 px wide at the zoom level', async () => {
@@ -206,7 +224,7 @@ describe('map groups after saving a sighting', () => {
     mock.method(pool, 'query', (sql: string) => {
       if (sql.includes('FROM SHAPES'))
         return Promise.resolve([[{ value: saved.shape }]])
-      if (!sql.includes('pinRank')) return Promise.resolve([[saved]])
+      if (!sql.includes('placeRank')) return Promise.resolve([[saved]])
       mapQueries += 1
       return Promise.resolve([
         [{ count: mapQueries, latitude: 60, longitude: 10 }],
