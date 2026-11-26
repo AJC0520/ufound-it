@@ -24,7 +24,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
-    // e2e/ holds Playwright tests, run with `npm run test:e2e`.
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    // e2e/ and e2e-real/ hold Playwright tests, run with `npm run test:e2e`
+    // and `npm run test:e2e:real`.
+    exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-real/**'],
   },
 })
