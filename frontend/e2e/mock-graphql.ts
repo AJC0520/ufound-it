@@ -279,7 +279,12 @@ export async function mockGraphql(page: Page) {
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
-              suggestion: null,
+              // One misspelling the backend would correct, for the
+              // "Did you mean …?" under the search box.
+              suggestion:
+                matches.length === 0 && search?.trim() === 'Roswll'
+                  ? 'Roswell'
+                  : null,
               shapeCounts: countOptions('shape'),
               countryCounts: countOptions('country'),
             },

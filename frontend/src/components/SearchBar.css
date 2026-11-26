@@ -5,6 +5,11 @@
   align-items: stretch;
 }
 
+/* Lets the suggestion know whether the sort fits next to the search. */
+form.search-bar {
+  container: search-bar / inline-size;
+}
+
 /* The label sits inside the box with its field, so the two read as one
    control. On wide screens the boxes join into one bar (SearchPage.css). */
 .search-bar__field {
@@ -117,6 +122,73 @@
 /* Fills its row when it wraps below the search on narrow screens. */
 .search-bar__field:not(.search-bar__field--grow) {
   flex: 1 1 160px;
+}
+
+/* "Did you mean …?" on a line of its own under the search box. When the
+   sort fits next to the box, it goes after the sort, so it is under both.
+   Otherwise it stays between them, right under the box. */
+.search-bar__suggestion {
+  flex-basis: 100%;
+  order: 1;
+
+  /* Empty until there is a suggestion. It still makes a line, so it takes
+     back the gap that line adds. */
+  &:empty {
+    margin-top: -12px;
+  }
+}
+
+/* The search box needs 280px and the sort 160px, with a 12px gap. */
+@container search-bar (width < 452px) {
+  .search-bar__suggestion {
+    order: 0;
+  }
+}
+
+.search-bar__suggestion p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+
+  svg {
+    flex: none;
+    margin-top: 3px;
+    color: var(--accent);
+  }
+
+  /* The corrected search, in the same pill style as the filter chips. */
+  button {
+    display: inline-block;
+    margin: 0 2px;
+    padding: 0 10px;
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    background: var(--accent-bg);
+    color: var(--accent-strong);
+    font: inherit;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: background-color 0.15s;
+
+    &:hover {
+      background: var(--accent-bg-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-bar__suggestion button {
+    transition: none;
+  }
 }
 
 /* Browsers with the customizable <select> (Chrome and Edge for now) get

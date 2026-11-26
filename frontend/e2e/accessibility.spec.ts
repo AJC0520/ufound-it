@@ -31,6 +31,17 @@ const pages: {
       expect(page.getByText('Showing 2 of 12 results')).toBeVisible(),
   },
   {
+    // The suggestion adds a button with its own colours under the search.
+    name: 'search page with a spelling suggestion',
+    path: './',
+    ready: async (page) => {
+      await page
+        .getByRole('searchbox', { name: 'Search sightings' })
+        .fill('Roswll')
+      await expect(page.getByRole('button', { name: 'Roswell' })).toBeVisible()
+    },
+  },
+  {
     name: 'search page as a map',
     path: './#/?view=map',
     ready: (page) =>

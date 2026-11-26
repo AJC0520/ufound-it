@@ -62,6 +62,31 @@ test.describe('on a phone', () => {
   })
 })
 
+// The search box, the sort and the filters wrap differently at each
+// width, and the suggestion must stay right under the search box.
+for (const width of [320, 800, 1280]) {
+  test(`shows the spelling suggestion under the search box at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await mockGraphql(page)
+    await page.goto('./')
+    await page
+      .getByRole('searchbox', { name: 'Search sightings' })
+      .fill('Roswll')
+
+    const suggestion = page.getByRole('button', { name: 'Roswell' })
+    await expect(suggestion).toBeVisible()
+    // Nothing between the box and the suggestion, only the usual gap.
+    const box = await page.locator('.search-bar__field--grow').boundingBox()
+    const line = await page.locator('.search-bar__suggestion').boundingBox()
+    const gap = (line?.y ?? 0) - (box?.y ?? 0) - (box?.height ?? 0)
+    expect(gap).toBeGreaterThanOrEqual(0)
+    expect(gap).toBeLessThanOrEqual(16)
+    await expect(suggestion).toBeInViewport()
+  })
+}
+
 test('shows the filter fields without a toggle on wide screens', async ({
   page,
 }) => {
