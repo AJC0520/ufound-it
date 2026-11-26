@@ -55,6 +55,8 @@ type Places = {
   shapes: { id: number; name: string }[]
   /** Every word in a city, shape or country name, and how many places use it. */
   words: Map<string, number>
+  /** The same without the shapes, for suggesting place names. */
+  placeWords: Map<string, number>
 }
 
 let placesCache: Promise<Places> | null = null
@@ -87,15 +89,16 @@ function loadPlaces() {
     }))
     const names = shapes.map((row) => ({ id: row.id, name: String(row.name) }))
 
-    const words = new Map<string, number>()
+    const placeWords = new Map<string, number>()
     for (const word of [
       ...places.flatMap(({ cityWords }) => cityWords),
-      ...names.map(({ name }) => name),
       ...COUNTRY_NAMES.flatMap(({ words }) => words),
     ]) {
-      words.set(word, (words.get(word) ?? 0) + 1)
+      placeWords.set(word, (placeWords.get(word) ?? 0) + 1)
     }
-    return { places, shapes: names, words }
+    const words = new Map(placeWords)
+    for (const { name } of names) words.set(name, (words.get(name) ?? 0) + 1)
+    return { places, shapes: names, words, placeWords }
   })
   // Try again on the next search instead of keeping the failure.
   placesCache.catch(() => (placesCache = null))
@@ -262,30 +265,61 @@ function editDistance(a: string, b: string, max: number) {
 }
 
 /**
+ * The known word closest to `word`, allowing one typo in short words and
+ * two in longer ones, or `word` itself if it is known or nothing is close.
+ */
+function closestWord(word: string, words: Map<string, number>) {
+  // Short words have too many neighbours to guess from.
+  if (word.length < 4 || words.has(word)) return word
+  const max = word.length < 6 ? 1 : 2
+  let best = { word, distance: Infinity, places: 0 }
+  for (const [candidate, places] of words) {
+    const distance = editDistance(word, candidate, max)
+    if (distance > max) continue
+    // The closest word, and of those the one most places share.
+    if (
+      distance < best.distance ||
+      (distance === best.distance && places > best.places)
+    ) {
+      best = { word: candidate, distance, places }
+    }
+  }
+  return best.word
+}
+
+/**
  * The search with misspelled place, shape and country names corrected,
  * such as "trondheim" for "tronheim", or null if no word changed.
  */
 export async function correctSpelling(search: string | null | undefined) {
   const { words } = await loadPlaces()
+  const original = searchWords(search ?? '')
+  const corrected = original.map((word) => closestWord(word, words))
+  return corrected.some((word, i) => word !== original[i])
+    ? corrected.join(' ')
+    : null
+}
+
+// Longer text is not a place name, and comparing it would only cost time.
+const MAX_PLACE_SEARCH_LENGTH = 100
+
+/**
+ * A place search with misspelled city and country names corrected, such as
+ * "Trondheim, Norway" for "Trondhiem, Norway", or null if no word changed.
+ * Unlike correctSpelling it keeps the rest of the text as typed, since it
+ * is searched for again as a place, and never suggests a shape.
+ */
+export async function correctPlaceSpelling(search: string) {
+  if (search.length > MAX_PLACE_SEARCH_LENGTH) return null
+  const { placeWords } = await loadPlaces()
   let changed = false
-  const corrected = searchWords(search ?? '').map((word) => {
-    // Short words have too many neighbours to guess from.
-    if (word.length < 4 || words.has(word)) return word
-    const max = word.length < 6 ? 1 : 2
-    let best = { word, distance: Infinity, places: 0 }
-    for (const [candidate, places] of words) {
-      const distance = editDistance(word, candidate, max)
-      if (distance > max) continue
-      // The closest word, and of those the one most places share.
-      if (
-        distance < best.distance ||
-        (distance === best.distance && places > best.places)
-      ) {
-        best = { word: candidate, distance, places }
-      }
-    }
-    if (best.word !== word) changed = true
-    return best.word
+  const corrected = search.replace(/[\p{L}\p{N}]+/gu, (typed) => {
+    const word = closestWord(typed.toLowerCase(), placeWords)
+    if (word === typed.toLowerCase()) return typed
+    changed = true
+    // "Trondhiem" becomes "Trondheim", not "trondheim".
+    const capital = typed[0] !== typed[0].toLowerCase()
+    return capital ? word[0].toUpperCase() + word.slice(1) : word
   })
-  return changed ? corrected.join(' ') : null
+  return changed ? corrected.trim() : null
 }
