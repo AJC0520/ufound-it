@@ -19,6 +19,7 @@ import ClusterList from './ClusterList'
 import ClusterMarker from './ClusterMarker'
 import {
   CtrlScrollZoom,
+  KeyboardZoom,
   FitWorld,
   ViewportWatcher,
   ViewReporter,
@@ -228,6 +229,7 @@ function SightingClusterMap({
           <MapLabel label="Map of sightings, grouped by area. Press the List button to read them." />
           <FitWorld world={WORLD} />
           <CtrlScrollZoom />
+          <KeyboardZoom />
           <ViewportWatcher onChange={setViewport} />
           <ViewReporter onChange={onViewChange} />
           {clusters.map((cluster) => (

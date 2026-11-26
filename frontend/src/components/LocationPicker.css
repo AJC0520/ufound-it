@@ -1,4 +1,5 @@
 .location-picker {
+  position: relative;
   height: 360px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -15,6 +16,47 @@
 .location-picker:has(.leaflet-container:focus-visible) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Above the tiles and the marker, below Leaflet's controls (z-index
+   1000), and never in the way of a click. */
+.location-picker__crosshair,
+.location-picker__hint {
+  display: none;
+  position: absolute;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.location-picker:has(.leaflet-container:focus-visible)
+  :is(.location-picker__crosshair, .location-picker__hint) {
+  display: block;
+}
+
+/* A plus with a dark edge, so it shows on both light and dark tiles. */
+.location-picker__crosshair {
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(var(--lime), var(--lime)) center / 2px 100% no-repeat,
+    linear-gradient(var(--lime), var(--lime)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 1px var(--night)) drop-shadow(0 0 1px var(--night));
+}
+
+.location-picker__hint {
+  left: 8px;
+  right: 8px;
+  bottom: 24px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--night);
+  color: var(--cream);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 @media (max-width: 640px) {

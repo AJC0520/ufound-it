@@ -90,6 +90,22 @@ run, so a failure here means looking at the site and maybe rolling back
 ([below](#rolling-back-a-bad-deploy)). The report is attached to the run as
 `playwright-report-live`.
 
+**Why not on pull requests.** The runner could start a pull request's backend
+against the live database and run the tests before the merge. We chose not to:
+
+- Code that nobody has reviewed yet would run with the production database
+  password. Now only reviewed code on `main` gets it.
+- Every push to a pull request would write to the production database, and
+  use up the hourly limits on new users and submissions.
+- Each backend caches filter counts for an hour, and only its own writes
+  clear the cache, so the live site's counts would be stale after every run.
+
+Instead, run `npm run test:e2e:real` locally before asking for review when a
+change touches the API, the database queries or the pages they feed (see
+[CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests)). With `backend/.env`
+pointing at the VM's database, it tests your branch's code against the same
+data.
+
 | Step                          | What it does                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Checkout, Node.js, `npm ci`   | The tests and Playwright, which the build artifact doesn't have.                                                  |

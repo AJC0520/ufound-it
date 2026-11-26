@@ -5,10 +5,10 @@ import {
   useMap,
   useMapEvents,
 } from 'react-leaflet'
-import { useEffect } from 'react'
+import { useEffect, useId } from 'react'
 import { markerIcon } from '../utils/marker-icon'
 import 'leaflet/dist/leaflet.css'
-import { CtrlScrollZoom } from './MapControls'
+import { CtrlScrollZoom, KeyboardZoom } from './MapControls'
 import MapLabel from './MapLabel'
 import './LocationPicker.css'
 
@@ -41,11 +41,40 @@ function MapClickHandler({
   return null
 }
 
+/**
+ * Lets keyboard users place the pin. The arrow keys move the map (Leaflet
+ * does that), and Enter or Space pins the middle of it, where the
+ * crosshair is shown while the map has keyboard focus.
+ */
+function KeyboardPin({
+  onPositionChange,
+}: Pick<LocationPickerProps, 'onPositionChange'>) {
+  const map = useMap()
+  useEffect(() => {
+    const container = map.getContainer()
+    function handleKeyDown(event: KeyboardEvent) {
+      // Only the map itself, not the zoom buttons or links inside it.
+      if (event.target !== container) return
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      // Space would otherwise scroll the page.
+      event.preventDefault()
+      // After panning past the date line the centre can lie outside
+      // -180 to 180, which the API rejects.
+      const { lat, lng } = map.getCenter().wrap()
+      onPositionChange([lat, lng])
+    }
+    container.addEventListener('keydown', handleKeyDown)
+    return () => container.removeEventListener('keydown', handleKeyDown)
+  }, [map, onPositionChange])
+  return null
+}
+
 function LocationPicker({
   position,
   onPositionChange,
   showPlace,
 }: LocationPickerProps) {
+  const hintId = useId()
   return (
     <div className="location-picker">
       <MapContainer
@@ -61,9 +90,14 @@ function LocationPicker({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapLabel label="Choose sighting location on map" />
+        <MapLabel
+          label="Choose sighting location on map"
+          describedBy={hintId}
+        />
         <CtrlScrollZoom />
+        <KeyboardZoom />
         <MapClickHandler onPositionChange={onPositionChange} />
+        <KeyboardPin onPositionChange={onPositionChange} />
         {showPlace && <MapMover target={showPlace} />}
         {/* Clicking the marker does nothing, so it is not made a button. */}
         {position && (
@@ -75,6 +109,14 @@ function LocationPicker({
           />
         )}
       </MapContainer>
+      {/* Both are shown only while the map has keyboard focus, see the CSS.
+          The hint is also the map's description for screen readers, which
+          read it even while it is hidden. */}
+      <div className="location-picker__crosshair" aria-hidden="true" />
+      <p id={hintId} className="location-picker__hint">
+        Move the map with the arrow keys and zoom with + and -, then press Enter
+        or Space to place the pin in the middle.
+      </p>
     </div>
   )
 }
