@@ -28,8 +28,30 @@ const COUNTRY_NAMES = [...LETTERS].flatMap((first) =>
   }),
 )
 
-/** Countries with a word in their name that starts with `word`. */
+// Codes and everyday names for the countries with the most sightings, since
+// the names above miss them: no word in "united states" starts with "usa",
+// and "uk" starts "ukraine". Only these codes are listed, not every code,
+// because most two-letter words are also U.S. states or Canadian provinces
+// ("ca", "de", "in", "nl"), and the state match covers those.
+const COUNTRY_ALIASES = new Map(
+  Object.entries({
+    us: ['us', 'usa', 'america'],
+    gb: ['uk', 'gb', 'britain', 'england', 'scotland', 'wales'],
+    au: ['au'],
+    mx: ['mx'],
+    nz: ['nz'],
+    nl: ['holland'],
+    de: ['deutschland'],
+  }).flatMap(([code, aliases]) => aliases.map((alias) => [alias, code])),
+)
+
+/**
+ * The country `word` is a listed name or code for, or else the countries
+ * with a word in their name that starts with `word`.
+ */
 function countryCodes(word: string) {
+  const alias = COUNTRY_ALIASES.get(word)
+  if (alias) return [alias]
   return COUNTRY_NAMES.filter(({ words }) =>
     words.some((name) => name.startsWith(word)),
   ).map(({ code }) => code)
@@ -93,6 +115,8 @@ function loadPlaces() {
     for (const word of [
       ...places.flatMap(({ cityWords }) => cityWords),
       ...COUNTRY_NAMES.flatMap(({ words }) => words),
+      // So "englnd" is corrected to "england".
+      ...COUNTRY_ALIASES.keys(),
     ]) {
       placeWords.set(word, (placeWords.get(word) ?? 0) + 1)
     }

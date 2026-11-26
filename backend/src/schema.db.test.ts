@@ -152,6 +152,35 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
     }
   })
 
+  // Countries the search finds for a word, with how many sightings each.
+  async function countries(search: string) {
+    const data = await execute<{
+      sightings: { countryCounts: { value: string; count: number }[] }
+    }>(
+      `query ($search: String) {
+        sightings(search: $search, first: 1) { countryCounts { value count } }
+      }`,
+      { search },
+    )
+    return new Map(
+      data.sightings.countryCounts.map(({ value, count }) => [value, count]),
+    )
+  }
+
+  for (const search of ['us', 'usa']) {
+    it(`finds the U.S. sightings for "${search}"`, async () => {
+      assert.ok((await countries(search)).get('us')! > 60000)
+    })
+  }
+
+  for (const search of ['gb', 'uk', 'england']) {
+    it(`finds the British sightings, not Ukraine, for "${search}"`, async () => {
+      const found = await countries(search)
+      assert.ok(found.get('gb')! > 2000)
+      assert.equal(found.get('ua'), undefined)
+    })
+  }
+
   it('suggests the right spelling of a place when nothing matches', async () => {
     const page = await sightings({ search: 'Tronheim', first: 1 })
     assert.equal(page.totalCount, 0)

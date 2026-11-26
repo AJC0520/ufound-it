@@ -40,6 +40,8 @@ export const PLACES = [
   { id: 2, city: 'new york city', state: 'ny', country: 'us' },
   { id: 3, city: 'st. louis', state: 'mo', country: 'us' },
   { id: 4, city: 'peterborough (canada)', state: 'on', country: 'ca' },
+  { id: 5, city: 'london', state: null, country: 'gb' },
+  { id: 6, city: 'kyiv', state: null, country: 'ua' },
 ]
 export const SHAPES = [
   { id: 1, name: 'light' },

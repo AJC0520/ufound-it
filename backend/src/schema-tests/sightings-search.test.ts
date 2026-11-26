@@ -272,6 +272,34 @@ describe('sightings search', () => {
     })
   }
 
+  // The country names alone miss these: "usa" starts no word in "united
+  // states", and "uk" starts "ukraine".
+  for (const [search, place, notPlace] of [
+    ['us', 2, 1],
+    ['usa', 2, 1],
+    ['america', 2, 1],
+    ['gb', 5, 6],
+    ['uk', 5, 6],
+    ['england', 5, 6],
+    ['britain', 5, 6],
+  ] as const) {
+    it(`matches "${search}" as a country name or code`, async () => {
+      fakeDatabase([])
+      await run(SIGHTINGS, { search })
+      const { params } = listCall()
+      assert.ok(params.includes(place))
+      assert.ok(!params.includes(notPlace))
+    })
+  }
+
+  it('still matches the start of a country name', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'ukr' })
+    const { params } = listCall()
+    assert.ok(params.includes(6))
+    assert.ok(!params.includes(5))
+  })
+
   it('loads the places once, not for every search', async () => {
     fakeDatabase([])
     placeLoads.count = 0

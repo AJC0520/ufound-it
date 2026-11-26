@@ -188,7 +188,8 @@ comment. Every word must match something, but each word on its own: in
 "fireball phoenix", "fireball" can be the shape and "phoenix" the city. Place
 and shape words match from the start of a word ("tri" finds triangle, "york"
 finds New York), country names work as well as codes ("norway" finds `no`),
-and comments match whole words ("ball" does not find "fireball"). Filler
+and so do everyday names and codes for the largest countries ("usa", "uk" and
+"england"), and comments match whole words ("ball" does not find "fireball"). Filler
 words like "the" are ignored. The search is case insensitive and waits until
 the user stops typing, so it does not send a request for every keystroke.
 When nothing matches, it suggests a spelling ("Did you mean trondheim?")
