@@ -57,14 +57,17 @@ erDiagram
 ```
 
 - **Locations and shapes have their own tables.** The 80,000 sightings share
-  about 24,000 places and 30 shapes, so each is stored once. The filter lists
+  about 33,000 places and 30 shapes, so each is stored once. The filter lists
   are read straight from these tables.
 - **Indexes match the queries.** The `SIGHTING_DATETIME` index serves the
   newest and oldest sorts, the `DATE_POSTED` index serves the "Recently
-  submitted" sort, and both serve keyset paging. The city, state, country and
-  shape indexes serve search and filters, the `FULLTEXT` index serves word
-  search (see [Search uses the indexes](api.md#search-uses-the-indexes)), and
-  the `LATITUDE`, `LONGITUDE` index serves the map and the map area filter,
+  submitted" sort, and both serve keyset paging. Search finds the matching
+  places and shapes in memory, then reads their sightings through the
+  `LOCATION_ID` and `SHAPE_ID` indexes. The state and country indexes serve
+  the filters, and search words that match over 1,000 places, such as "us".
+  The `FULLTEXT` index serves word search in the comments (see
+  [Search uses the indexes](api.md#search-uses-the-indexes)), and the
+  `LATITUDE`, `LONGITUDE` index serves the map and the map area filter,
   which ask for a box of positions.
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
   dataset. It is separate from `CREATED_BY_USER_ID`, since reports sent
