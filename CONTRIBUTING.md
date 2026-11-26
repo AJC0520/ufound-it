@@ -79,6 +79,10 @@ Closes #154
   - `npm run lint` runs with no errors or warnings
   - `npm run format:check` passes
   - `npm run test` passes, and `npm run test:e2e` for changes to the UI
+  - `npm run test:e2e:real` passes for changes to the API, the database
+    queries or the pages they feed. CI only runs these tests after the merge
+    is deployed, not on the pull request (see
+    [docs/ci-cd.md](docs/ci-cd.md#end-to-end-tests-against-the-live-site))
   - The change has been tested manually in the browser, at both desktop and mobile widths
 - Resolve merge conflicts on your own branch before requesting a new review, not on `main`.
 
