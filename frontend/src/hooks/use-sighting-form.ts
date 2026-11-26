@@ -24,6 +24,7 @@ import {
   type PlaceField,
 } from '../utils/sighting-form'
 import { useReverseGeocode } from './use-reverse-geocode'
+import { StorageBlockedError } from '../graphql/auth-link'
 import { useCreateAnonymousUser } from './use-auth'
 
 export type LocationMode = 'map' | 'manual'
@@ -58,6 +59,8 @@ export function useSightingForm(sighting?: UfoSighting) {
   const [errors, setErrors] = useState<FormErrors>({})
   const [saveFailed, setSaveFailed] = useState(false)
   const [rateLimited, setRateLimited] = useState<string | null>(null)
+  // Trying again won't help here, so the page asks to allow storage instead.
+  const [storageBlocked, setStorageBlocked] = useState(false)
   const [locationMode, setLocationMode] = useState<LocationMode>(
     sighting ? 'manual' : 'map',
   )
@@ -154,6 +157,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     if (loading || updating || submitting.current) return
     setSaveFailed(false)
     setRateLimited(null)
+    setStorageBlocked(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
     // The form shows country names, but the database stores codes.
@@ -227,7 +231,9 @@ export function useSightingForm(sighting?: UfoSighting) {
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       const limitMessage = rateLimitMessage(error)
-      if (fieldErrors) {
+      if (error instanceof StorageBlockedError) {
+        setStorageBlocked(true)
+      } else if (fieldErrors) {
         if (hasLocationError(fieldErrors)) setLocationMode('manual')
         focusFirstError.current = true
         setErrors(fieldErrors)
@@ -247,6 +253,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     errors,
     saveFailed,
     rateLimited,
+    storageBlocked,
     saving: loading || updating || creatingUser,
     locationMode,
     setLocationMode,

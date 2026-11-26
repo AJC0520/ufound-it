@@ -209,6 +209,12 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
             again.
           </p>
         )}
+        {form.storageBlocked && (
+          <p className="submit-sighting__summary" role="alert">
+            Your sighting could not be saved, because your browser blocks site
+            data for this site. Allow it to report sightings.
+          </p>
+        )}
         {form.rateLimited && (
           <p className="submit-sighting__summary" role="alert">
             Your sighting could not be saved. {form.rateLimited}
