@@ -66,9 +66,27 @@ describe('MapThumbnail', () => {
     }
     // Not a Leaflet map, which has its own tiles and scripts.
     expect(container.querySelector('.leaflet-container')).toBeNull()
-    const pin = container.querySelector<HTMLImageElement>('.map-thumbnail__pin')
-    expect(pin).toHaveAttribute('width', '25')
-    expect(pin).toHaveAttribute('height', '41')
+    const pin = container.querySelector('.map-thumbnail__pin')
+    expect(pin).toHaveAttribute('width', '30')
+    expect(pin).toHaveAttribute('height', '42')
+  })
+
+  it('draws the reported shape in the pin, with one drawing for the rest', () => {
+    const glyph = (shape: string | null) => {
+      const { container, unmount } = render(
+        <MapThumbnail sighting={{ ...sighting, shape }} />,
+      )
+      const html = container.querySelector('.shape-pin__glyph')!.innerHTML
+      unmount()
+      return html
+    }
+
+    expect(glyph('triangle')).not.toBe(glyph('disk'))
+    // Rare spellings share a drawing with the common one.
+    expect(glyph('delta')).toBe(glyph('triangle'))
+    // Shapes without their own drawing, and no shape, get a question mark.
+    expect(glyph('other')).toBe(glyph(null))
+    expect(glyph('Something new')).toBe(glyph(null))
   })
 
   it('places each tile by its offset from the corner of the window', () => {

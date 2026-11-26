@@ -35,8 +35,29 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -100%);
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.4));
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.45));
   pointer-events: none;
+}
+
+/* Accent green with white in light mode and lime with night blue in dark
+   mode, like the buttons, so the glyph has enough contrast in both. The
+   outline keeps the pin apart from green parks and forests on the map. */
+.shape-pin__body {
+  fill: var(--accent);
+  stroke: var(--on-accent);
+  stroke-width: 1.5;
+}
+
+.shape-pin__glyph {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shape-pin__glyph .shape-pin__fill {
+  fill: var(--on-accent);
 }
 
 /* The tiles cover a border on the picture itself, so the edge is drawn on
