@@ -82,11 +82,10 @@ test('fill in and submit the form with the keyboard', async ({ page }) => {
   // (month/day/year in the US, day.month.year in Norway) and uses a
   // 12-hour or 24-hour clock to match. A date with the same day and month,
   // and a morning time, gives the same value either way. Locales that put
-  // the year first, like Swedish, still differ.
+  // the year first, like Swedish, still differ. The year moves on to the
+  // time after four digits, since the field has a max (#300).
   await fields.datetime.focus()
-  await page.keyboard.type('03032003')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type('1045AM')
+  await page.keyboard.type('030320031045AM')
   await expect(fields.datetime).toHaveValue('2003-03-03T10:45')
 
   // A closed select picks the option that starts with what is typed.
@@ -400,6 +399,21 @@ test('a place can be found and set with the keyboard alone', async ({
   // The marker is on the map, and Enter did not submit the form.
   await expect(page.getByAltText('Selected location')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+// Without a max, the year took up to six digits, so typing a date in one
+// go put the hour into the year (#300).
+test('the year in the date takes four digits, then moves to the time', async ({
+  page,
+}) => {
+  await mockGraphql(page)
+  await page.goto('./#/submit')
+  const field = page.getByLabel('Date and time')
+  await field.focus()
+  // Day and month in either order, then the year and the time. The "P"
+  // picks PM where the time has AM and PM, and is ignored elsewhere.
+  await page.keyboard.type('031020260930P', { delay: 20 })
+  await expect(field).toHaveValue(/^2026-\d{2}-\d{2}T\d{2}:30$/)
 })
 
 test('empty required fields show errors next to each field', async ({

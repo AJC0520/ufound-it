@@ -15,6 +15,9 @@ export type DurationUnit = keyof typeof durationUnits
 const MAX_DURATION_SECONDS = 365 * 24 * 60 * 60
 const EARLIEST_YEAR = 1900
 
+/** The earliest date and time the form accepts, as the input's `min`. */
+export const EARLIEST_DATETIME = `${EARLIEST_YEAR}-01-01T00:00`
+
 export interface FormValues {
   datetime: string
   city: string
@@ -58,7 +61,7 @@ export function durationInSeconds(values: FormValues): number {
  * (YYYY-MM-DDTHH:mm). The input holds local time, so toISOString() (UTC)
  * would be off by the timezone offset.
  */
-function nowForInput(): string {
+export function nowForInput(): string {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return (
