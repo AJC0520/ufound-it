@@ -1,3 +1,5 @@
+import { X } from 'lucide-react'
+import { useRef } from 'react'
 import type { SightingSortOption } from '../types/ufo-sighting'
 import './SearchBar.css'
 
@@ -25,6 +27,7 @@ function SearchBar({
   onSortChange,
   showSort = true,
 }: SearchBarProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
   return (
     // Results update as the user types, so submitting must not reload the page.
     <form
@@ -35,12 +38,28 @@ function SearchBar({
       <div className="search-bar__field search-bar__field--grow">
         <label htmlFor="sighting-search">Search sightings</label>
         <input
+          ref={inputRef}
           id="sighting-search"
           type="search"
           placeholder="City, shape or description"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
         />
+        {/* Replaces the browser's own ×, which Tab skips. Focus goes back
+            to the field, since the button goes away with the text. */}
+        {query && (
+          <button
+            type="button"
+            className="search-bar__clear"
+            aria-label="Clear search"
+            onClick={() => {
+              onQueryChange('')
+              inputRef.current?.focus()
+            }}
+          >
+            <X aria-hidden="true" size={18} />
+          </button>
+        )}
       </div>
       {showSort && (
         <div className="search-bar__field">
