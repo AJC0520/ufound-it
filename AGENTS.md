@@ -3,9 +3,9 @@
 ## Project overview
 
 - **Name:** UFOund it
-- **What it is:** UFOund it, is a webapp that displays UFO sightings.
-- **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), approx 80,000 reports, approx 15mb.
-- **Current state:** The backend is an Apollo Server backed by MySQL on the VM. It has the queries `sightings`, `sighting`, `sightingClusters`, `onThisDay`, `shapes`, `countries`, `placeSuggestion`, `me` and `health`, and the mutations `createSighting`, `updateSighting`, `deleteSighting`, `favoriteSighting`, `unfavoriteSighting` and `createAnonymousUser`. The search page fetches sightings through Apollo Client, with search, filters (shape, country, date range, map area), sort and "load more" pagination done in the database, and shows them as a list or as grouped circles on a map. The front page shows "On this day". Users can report sightings through a form with a map and a place search. The UI follows the brand redesign (logo, Bricolage Grotesque wordmark, green accent) and has a light/dark mode switch. Each page shows its own loading and error states. Users are anonymous: the first report or favorite creates a user with a secret key kept in the browser, and the profile page lists their sightings, which they can edit and delete, and their favorites.
+- **What it is:** UFOund it is a web app for exploring reported UFO sightings.
+- **Dataset:** [NUFORC](https://nuforc.org/) UFO sightings, CSV in `backend/data/ufo_sightings_scrubbed.csv` (the Kaggle page is gone), about 80,000 reports, about 15 MB.
+- **Current state:** Feature complete. Search, filters, sort and paging run in MySQL behind an Apollo Server GraphQL API, shown as a list or a clustered map. Anonymous users can report, edit and delete sightings and save favorites. The features are described in `README.md` (Functionality) and the API in `docs/api.md`; read those rather than relying on a summary here.
 - **Course context:** NTNU IT2810 project. Must be reproducible, accessible and sustainable.
 
 ## Tech stack
@@ -32,18 +32,9 @@ npm install
 # Start frontend dev server (proxies /project2/graphql to the backend)
 npm run dev
 
-# Set up the database on the VM (once). Installs MySQL, creates the tables and
-# imports the dataset. Full steps are in docs/database.md.
-bash backend/db-installation/my-sql-download.sh
-
-# Install the offline country lookup dependency in a Python environment.
-python3 -m venv ~/.venvs/ufound-it-data
-source ~/.venvs/ufound-it-data/bin/activate
-python3 -m pip install -r backend/data/requirements.txt
-
-python3 backend/data/cleanAndInsertDatatoDb.py verify
-python3 backend/data/cleanAndInsertDatatoDb.py clean
-python3 backend/data/cleanAndInsertDatatoDb.py insert
+# Set up the database on the VM (once): install MySQL, create the tables and
+# import the dataset. The steps are in docs/database.md#setup-once-on-the-vm,
+# changes to an existing database in docs/database.md#database-migrations.
 
 # Start backend dev server (GraphQL on http://localhost:3001, restarts on save)
 npm run dev:backend
@@ -95,30 +86,31 @@ npm run test:e2e
 ```
 frontend/
   src/
-    components/   Reusable UI: header, Footer and front page (Banner, HomeSplash, HomeDiscover), search (SearchBar, SearchFilters, ViewToggle, SightingList, MapThumbnail), map view (SightingClusterMap, ClusterList, ClusterMarker, SightingPreview, MapControls), detail and form (SightingMap, LocationPicker, LocationSection, PlaceSearch, FormField, ErrorSummary), FavoriteButton, DeleteSightingButton, badges, SkipLink and BackLink
-    pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage, EditSightingPage, ProfilePage)
-    hooks/        Custom hooks (debounce, sighting search, single sighting, sighting form, favorites, anonymous user, map preview, in view, media query, place search, reverse geocoding, search page memory, document title, theme)
-    utils/        Pure helpers (formatting, countries, map tiles and cluster icons, retry, Nominatim place search and reverse geocoding, form helpers)
+    App.tsx       Routes; every page except the search page is lazy-loaded
+    components/   Reusable UI, one PascalCase file per component with its CSS next to it
+    pages/        Route-level components: search, detail, submit, edit and profile
+    hooks/        Custom hooks (data fetching, forms, favorites, auth, geocoding, theme, small UI helpers)
+    utils/        Pure helpers: formatting, countries, map tiles and icons, Nominatim, form rules
     types/        Shared TypeScript types
-    tests/        Vitest tests and the mock sightings they use as fixtures
-    graphql/      Apollo Client setup and pagination cache rules (client.ts), queries.ts and mutations.ts
+    tests/        Vitest tests, and mock-sightings.ts, the fixtures they and the e2e tests share
+    graphql/      Apollo Client setup and pagination cache rules (client.ts), the auth header (auth-link.ts), queries.ts and mutations.ts
   e2e/            Playwright tests, axe accessibility checks (accessibility.spec.ts) and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)
     schema.ts     GraphQL type definitions and resolvers
-    validate-sighting.ts  Server-side validation for createSighting and updateSighting
+    validate-sighting.ts  Server-side validation for createSighting and updateSighting, with country-codes.ts
     rate-limit.ts  Limits on submissions and new users per IP address
-    schema-tests/  API tests against a faked database, one file per feature area, sharing helpers.ts
-    schema.db.test.ts  API tests against the real database
-    db/           MySQL connection pool, and the queries: sighting search, clusters, writes and the SQL they share (sighting-*.ts), word matching and spelling suggestions for the search (search-words.ts), on this day, locations, users and favorites
+    db/           MySQL connection pool and the queries: sighting search, clusters, writes and their shared SQL (sighting-*.ts), word matching and spelling suggestions (search-words.ts), on this day, locations, users and favorites
+    benchmark-search.ts  Search scalability benchmark, see docs/search-benchmark.md
+    *.test.ts     Unit tests next to the code they test. schema-tests/ tests the API against a faked database, schema.db.test.ts against the real one
   db-design/      create-tables.sql, the database schema, and migrations/ for existing databases
   db-installation/  Script that installs MySQL on the VM
-  data/           NUFORC CSV, the script that cleans and imports it, and the offline country lookup (Natural Earth borders)
+  data/           NUFORC CSV, the script that cleans and imports it, its tests, and the offline country lookup (Natural Earth borders)
   dist/           Build output from `npm run build` (git-ignored)
 .github/workflows/  CI/CD (checks, then deploy on merge to main)
 deploy/           Apache, systemd and sudoers files for the VM
-docs/             api.md, database.md, sustainability.md, ai-usage.md, and ci-cd.md (CI, deploy, VM setup and rollback)
+docs/             api.md, database.md, ci-cd.md (CI, deploy, VM setup and rollback), sustainability.md, search-benchmark.md (with its results), ai-usage.md
 assets/           README banner
 ```
 
@@ -147,7 +139,7 @@ assets/           README banner
 ## Git and workflow
 
 - Work on feature branches. Never push directly to `main`.
-- One issue per branch, small and focused pull requests, linked to the issue (`Closes #123`).
+- One issue per branch, or several closely related ones (see CONTRIBUTING.md). Small and focused pull requests, linked to every issue they close (`Closes #123`).
 - Every pull request needs at least one review from another group member.
 - Commit message style: @CONTRIBUTING.md
 
@@ -183,5 +175,5 @@ Never:
 
 The course requires documentation of how AI is used. When AI tools contributed to a change:
 
-- Mention it in the pull request description (tool used, what it helped with, what was changed by hand).
+- Mention it in the pull request description (tool used, what it helped with, what was changed by hand).- Add notable examples, and mistakes the AI made, to `docs/ai-usage.md`.
 - AI output must always be reviewed and understood by the author before it is merged.

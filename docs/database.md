@@ -57,14 +57,17 @@ erDiagram
 ```
 
 - **Locations and shapes have their own tables.** The 80,000 sightings share
-  about 24,000 places and 30 shapes, so each is stored once. The filter lists
+  about 33,000 places and 30 shapes, so each is stored once. The filter lists
   are read straight from these tables.
 - **Indexes match the queries.** The `SIGHTING_DATETIME` index serves the
   newest and oldest sorts, the `DATE_POSTED` index serves the "Recently
-  submitted" sort, and both serve keyset paging. The city, state, country and
-  shape indexes serve search and filters, the `FULLTEXT` index serves word
-  search (see [Search uses the indexes](api.md#search-uses-the-indexes)), and
-  the `LATITUDE`, `LONGITUDE` index serves the map and the map area filter,
+  submitted" sort, and both serve keyset paging. Search finds the matching
+  places and shapes in memory, then reads their sightings through the
+  `LOCATION_ID` and `SHAPE_ID` indexes. The state and country indexes serve
+  the filters, and search words that match over 1,000 places, such as "us".
+  The `FULLTEXT` index serves word search in the comments (see
+  [Search uses the indexes](api.md#search-uses-the-indexes)), and the
+  `LATITUDE`, `LONGITUDE` index serves the map and the map area filter,
   which ask for a box of positions.
 - **`IS_USER_SUBMITTED`** tells reports from the app apart from the NUFORC
   dataset. It is separate from `CREATED_BY_USER_ID`, since reports sent
@@ -204,7 +207,14 @@ them anyway. CI does not run these tests.
 
 CI never changes the database. A change to an existing database is a file in
 `backend/db-design/migrations/`, run once by hand on the VM **before** merging
-the code that needs it. The app user cannot change tables, so it runs as root:
+the code that needs it. The app user cannot change tables, so they run as
+root. A new database does not need them: `create-tables.sql` already
+includes the schema changes, and a new import already does the
+[country enrichment](#country-enrichment) and sets `LOCATION_UNCERTAIN`.
+
+Run them in number order. 002 and 006 are Python scripts that change data,
+described below, so they are not in this list of the SQL ones; 006 needs
+the column 005 adds.
 
 ```bash
 sudo mysql project_2_db < backend/db-design/migrations/001-add-comments-fulltext.sql
@@ -216,21 +226,16 @@ sudo mysql project_2_db < backend/db-design/migrations/008-trim-users.sql
 sudo mysql project_2_db < backend/db-design/migrations/009-unique-locations-without-state.sql
 ```
 
-009 first merges locations that are the same place except for a missing
-state or country, by moving their sightings to the oldest of them, then
-changes the unique key so a missing value counts as `''`. Without it, two
-submissions for the same city with no state at the same time could each
-create a location.
-
-008 is the exception: run it right **after** the deploy of the code that
-needs it has finished. It renames `PASSWORD_HASH` to `KEY_HASH`, which the old
-code reads and the new code does not, so there is no order without a short
-gap. Until it has run, requests with a key fail, so a user cannot submit, edit
-or favorite, or see their profile.
-
-`create-tables.sql` already includes the schema migrations, and a new import
-already does the [country enrichment](#country-enrichment) and sets
-`LOCATION_UNCERTAIN`.
+- **008 is the exception to "before merging":** run it right **after** the
+  deploy of the code that needs it has finished. It renames `PASSWORD_HASH`
+  to `KEY_HASH`, which the old code reads and the new code does not, so
+  there is no order without a short gap. Until it has run, requests with a
+  key fail, so users cannot submit, edit, favorite or see their profile.
+- **009** merges locations that are the same place except for a missing
+  state or country, by moving their sightings to the oldest of them. Then it
+  changes the unique key so a missing value counts as `''`. Without it, two
+  submissions at the same time for the same city with no state could each
+  create a location.
 
 ### 002: Fill countries and clean city names
 
@@ -238,10 +243,10 @@ A data-only migration: `002-fill-countries.py` reads the **live database** and
 writes SQL that applies the same country lookup as a new import. CI does not
 run it.
 
-```bash
-# With the Python environment from the setup active
-python3 -m unittest discover -s backend/data -p 'test_*.py'
+With the Python environment from the setup active, run the
+[import tests](#testing-the-import) first.
 
+```bash
 # Back up first. Keep it private: it includes user data. Use a new
 # filename if one already exists.
 umask 077
@@ -281,23 +286,13 @@ with country `nz`. Reload the app to refresh its filter list. Keep the backup
 and audit CSV until it is verified, since rolling back the code does not undo
 data changes.
 
-**If you run this from a folder on the VM without `backend/`,** for example
-one that only has `data/`, `db-design/` and `db-installation/`, copy the files
-there from the repository root in PowerShell, then run the same steps from that
-folder with `backend/` left out of every path. Do not rerun the install script
-or import the dataset again. Use a folder in your own home directory, since
-other users' home directories are not readable, and not `/srv/ufound-it`,
-which only holds the built backend that CI deploys. Set your NTNU username and
-the path to that folder on the VM once at the top:
-
-```powershell
-$user = "<your-username>"
-$dir = "<path-to-project-on-the-vm>"
-$vm = "$user@your-vm.example.com"
-ssh $vm "mkdir -p $dir/db-design/migrations"
-scp backend/db-design/migrations/002-fill-countries.py "${vm}:$dir/db-design/migrations/"
-scp backend/data/country_lookup.py backend/data/requirements.txt backend/data/ne_10m_admin_0_countries.geojson backend/data/cleanAndInsertDatatoDb.py backend/data/test_cleanAndInsertDatatoDb.py "${vm}:$dir/data/"
-```
+**Without a full checkout on the VM,** copy `002-fill-countries.py` to
+`db-design/migrations/`, and `country_lookup.py`, `requirements.txt`,
+`ne_10m_admin_0_countries.geojson`, `cleanAndInsertDatatoDb.py` and
+`test_cleanAndInsertDatatoDb.py` to `data/`, in a folder in your own home
+directory (not `/srv/ufound-it`, which only holds the deployed backend).
+Then run the steps above from that folder, with `backend/` left out of
+every path. Do not run the install script or the import again.
 
 ### 005 and 006: Flag uncertain locations
 
@@ -308,10 +303,10 @@ the places whose city names another country (see
 [Where locations come from](#where-locations-come-from)). Run both before
 merging the code, since the API reads the column.
 
-```bash
-# With the Python environment from the setup active
-python3 -m unittest discover -s backend/data -p 'test_*.py'
+As for 002, activate the Python environment and run the
+[import tests](#testing-the-import) first.
 
+```bash
 umask 077
 sudo mysqldump --single-transaction project_2_db > ~/project_2_db-before-location-flags.sql
 
