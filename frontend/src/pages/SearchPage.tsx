@@ -1,3 +1,4 @@
+import { Lightbulb } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { FavoriteButton } from '../components/FavoriteButton'
 import HomeSplash from '../components/HomeSplash'
@@ -36,6 +37,7 @@ function SearchPage() {
     results,
     totalCount,
     totalCountCapped,
+    suggestion,
     loading,
     error,
     retry,
@@ -80,6 +82,30 @@ function SearchPage() {
           onChange={setFilter}
           onClear={clearFilters}
         />
+      </div>
+      {/* Always there, so screen readers hear the suggestion when it comes. */}
+      <div className="search-page__suggestion" aria-live="polite">
+        {suggestion && (
+          <p>
+            <Lightbulb aria-hidden="true" size={18} />
+            <span>
+              No sightings match “{search}”. Did you mean{' '}
+              {/* A button, since it changes the search on this page rather
+                  than going somewhere. It disappears once the new results
+                  come, so focus goes back to the search box. */}
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery(suggestion)
+                  document.getElementById('sighting-search')?.focus()
+                }}
+              >
+                {suggestion}
+              </button>
+              ?
+            </span>
+          </p>
+        )}
       </div>
       <ViewToggle view={view} onChange={setView} />
       {view === 'map' ? (

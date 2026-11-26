@@ -1,10 +1,10 @@
 import { GraphQLError } from 'graphql'
 import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './pool.ts'
+import { searchSql } from './search-words.ts'
 import {
   JOINS,
   buildFilters,
-  searchSql,
   toWhere,
   type SightingsArgs,
 } from './sighting-sql.ts'
@@ -112,7 +112,7 @@ function validateClusterArgs(args: ClustersArgs) {
 async function queryClusters(args: ClustersArgs) {
   const size = cellSize(args.zoom)
 
-  const search = args.search?.trim() ? searchSql(args.search) : null
+  const search = await searchSql(args.search)
   const filters = buildFilters(args)
   // Sightings without a position cannot be shown on a map.
   const conditions = [
@@ -138,7 +138,7 @@ async function queryClusters(args: ClustersArgs) {
               l.COUNTRY AS country,
               FLOOR(s.LATITUDE / ?) AS cellLatitude,
               FLOOR(s.LONGITUDE / ?) AS cellLongitude
-       FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${JOINS}
+       FROM UFO_SIGHTINGS s ${search?.join.sql ?? ''} ${JOINS}
        ${toWhere(conditions)}
      ),
      clusters AS (
@@ -175,7 +175,7 @@ async function queryClusters(args: ClustersArgs) {
        ON p.cellLatitude = c.cellLatitude
       AND p.cellLongitude = c.cellLongitude
       AND p.pinRank = 1`,
-    [size, size, ...(search?.params ?? []), ...params, CLUSTER_LIMIT],
+    [size, size, ...(search?.join.params ?? []), ...params, CLUSTER_LIMIT],
   )
 
   return rows.map((row) => ({

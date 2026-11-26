@@ -279,6 +279,7 @@ export async function mockGraphql(page: Page) {
               // The backend stops counting at 10,000, far more than the
               // fixtures, so the count is always exact here.
               totalCountCapped: false,
+              suggestion: null,
               shapeCounts: countOptions('shape'),
               countryCounts: countOptions('country'),
             },

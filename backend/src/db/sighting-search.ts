@@ -3,6 +3,12 @@ import { GraphQLError } from 'graphql'
 import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './pool.ts'
 import {
+  clearPlaces,
+  correctSpelling,
+  searchSql,
+  type Search,
+} from './search-words.ts'
+import {
   COUNT_LIMIT,
   FROM,
   JOINS,
@@ -15,7 +21,6 @@ import {
   encodeCursor,
   filterJoins,
   pageSize,
-  searchSql,
   toNode,
   toPage,
   toWhere,
@@ -26,16 +31,16 @@ export type { SightingsArgs }
 
 function facetQuery(
   column: 'sh.NAME' | 'l.COUNTRY',
-  search: ReturnType<typeof searchSql> | null,
+  search: Search | null,
   filters: ReturnType<typeof buildFilters>,
 ) {
   return {
     sql: `SELECT ${column} AS value, COUNT(*) AS count
       FROM UFO_SIGHTINGS s ${filterJoins(filters, column)}
-      ${search?.join ?? ''}
+      ${search?.join.sql ?? ''}
       ${toWhere([...filters.conditions, `${column} IS NOT NULL`])}
       GROUP BY ${column} ORDER BY ${column} ASC`,
-    params: [...(search?.params ?? []), ...filters.params],
+    params: [...(search?.join.params ?? []), ...filters.params],
   }
 }
 
@@ -49,9 +54,10 @@ const SIGHTING_FACET_TTL_MS = 60 * 60 * 1000
 const SIGHTING_FACET_CACHE_SIZE = 500
 const sightingFacetCache = new Map<string, SightingFacetCacheEntry>()
 
-/** Forgets cached counts after sighting data changes, and for tests. */
+/** Forgets cached counts and places after sighting data changes, and for tests. */
 export function clearSightingsFacetCache() {
   sightingFacetCache.clear()
+  clearPlaces()
 }
 
 async function findFacetCounts(
@@ -84,10 +90,38 @@ async function findFacetCounts(
   return values
 }
 
+/** Matches, counted up to one more than COUNT_LIMIT. */
+async function countMatches(
+  search: Search | null,
+  filters: ReturnType<typeof buildFilters>,
+) {
+  const [rows] = await pool.query<(RowDataPacket & { total: number })[]>(
+    `SELECT COUNT(*) AS total FROM (
+       SELECT 1 FROM UFO_SIGHTINGS s ${search?.join.sql ?? ''} ${filterJoins(filters)}
+       ${toWhere(filters.conditions)} LIMIT ?) counted`,
+    [...(search?.join.params ?? []), ...filters.params, COUNT_LIMIT + 1],
+  )
+  return Number(rows[0]?.total ?? 0)
+}
+
+/**
+ * A corrected spelling of a search that found nothing, only if it finds
+ * something with the same filters, so it never leads to another empty page.
+ */
+async function suggestSearch(
+  search: string | null | undefined,
+  filters: ReturnType<typeof buildFilters>,
+) {
+  const suggestion = await correctSpelling(search)
+  if (!suggestion) return null
+  const found = await countMatches(await searchSql(suggestion), filters)
+  return found > 0 ? suggestion : null
+}
+
 export async function findSightings(args: SightingsArgs) {
   const first = pageSize(args.first)
   const sort = args.sort ?? 'DATE_DESC'
-  const search = args.search?.trim() ? searchSql(args.search) : null
+  const search = await searchSql(args.search)
   const filters = buildFilters(args)
   const cursor = args.after ? decodeCursor(args.after, sort) : null
   // Keep the pre-optimization fingerprint so existing cursors remain valid.
@@ -114,21 +148,15 @@ export async function findSightings(args: SightingsArgs) {
     buildFilters(args, 'country'),
   )
   const [total, [shapeCounts, countryCounts]] = await Promise.all([
-    cursor?.total ??
-      pool
-        .query<(RowDataPacket & { total: number })[]>(
-          `SELECT COUNT(*) AS total FROM (
-           SELECT 1 FROM UFO_SIGHTINGS s ${search?.join ?? ''} ${filterJoins(filters)}
-           ${toWhere(filters.conditions)} LIMIT ?) counted`,
-          [...(search?.params ?? []), ...filters.params, COUNT_LIMIT + 1],
-        )
-        .then(([rows]) => Number(rows[0]?.total ?? 0)),
+    cursor?.total ?? countMatches(search, filters),
     Promise.all([
       findFacetCounts(shapeFacet, !cursor),
       findFacetCounts(countryFacet, !cursor),
     ]),
   ])
   const capped = total > COUNT_LIMIT
+  const suggestion =
+    total === 0 && !cursor ? await suggestSearch(args.search, filters) : null
 
   // With many matches, the date sorts read in date order and stop after a
   // page. City and shape cannot be read in order, so they use the join.
@@ -140,11 +168,11 @@ export async function findSightings(args: SightingsArgs) {
   const conditions: string[] = []
   const params: (string | number)[] = []
   if (search && capped && !SORT_KEYS[sort].missingLast) {
-    conditions.push(search.condition)
-    params.push(...search.params)
+    conditions.push(search.condition.sql)
+    params.push(...search.condition.params)
   } else if (search) {
-    from = `FROM UFO_SIGHTINGS s ${search.join} ${joins}`
-    params.push(...search.params)
+    from = `FROM UFO_SIGHTINGS s ${search.join.sql} ${joins}`
+    params.push(...search.join.params)
   }
   conditions.push(...filters.conditions)
   params.push(...filters.params)
@@ -175,6 +203,7 @@ export async function findSightings(args: SightingsArgs) {
     totalCountCapped: capped,
     shapeCounts,
     countryCounts,
+    suggestion,
   }
 }
 

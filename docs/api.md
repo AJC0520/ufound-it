@@ -11,7 +11,10 @@ cursors they share.
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns one page of
   sightings. It all runs in the database.
-  - **Search** looks in city, shape and comments.
+  - **Search** requires every word, each in the city, state, country,
+    shape or comments, so "oslo norway" works.
+  - **Suggestion:** a corrected spelling when the search finds nothing, such
+    as "trondheim" for "tronheim", or null.
   - **Filters:** shapes, countries, state, dates (`dateFrom`, `dateTo`) and
     `bounds`, an area on the map. A sighting must match one of the chosen
     shapes, one of the chosen countries, and every other filter.
@@ -197,22 +200,52 @@ edited or deleted.
 
 ## Search uses the indexes
 
-One `OR` across city, shape and comments makes
-MySQL read every row. Instead, each part finds its matches through its own
-index (the city and shape indexes and the `FULLTEXT` index on comments) and
-`UNION` joins them. That is fast when few sightings match. When very many
-match, it is faster to read in date order and stop after one page, so for the
-date sorts the server does that once the count shows more than 10,000. The
-city and shape sorts cannot read rows in order from an index, so they always
-use the `UNION`.
+One `OR` across city, shape and comments makes MySQL read every row, so
+each part uses its own index and `UNION` joins the matches. With more than
+10,000 matches and a date sort, reading in date order and stopping after one
+page is faster, so the server does that instead.
 
-Measured on the VM database, time on the server for a page and its count:
+Time on the VM database for a page and its count, with one `OR` and with
+the indexes:
 
-| Search                     | Before   | After  |
-| -------------------------- | -------- | ------ |
-| None (front page)          | 231 ms   | 32 ms  |
-| "light", newest first      | 336 ms   | 99 ms  |
-| "light", city A–Z          | 1,562 ms | 324 ms |
-| "hovering" (3,474 matches) | 358 ms   | 60 ms  |
-| "phoenix" (638 matches)    | 415 ms   | 8 ms   |
-| No matches                 | 1,559 ms | 0 ms   |
+| Search                     | One `OR` | Indexes |
+| -------------------------- | -------- | ------- |
+| None (front page)          | 231 ms   | 32 ms   |
+| "light", newest first      | 336 ms   | 99 ms   |
+| "light", city A–Z          | 1,562 ms | 324 ms  |
+| "hovering" (3,474 matches) | 358 ms   | 60 ms   |
+| "phoenix" (638 matches)    | 415 ms   | 8 ms    |
+| No matches                 | 1,559 ms | 0 ms    |
+
+### Searching word by word
+
+A sighting matches if every word is in its comments, or some word names its
+place or shape. One `FULLTEXT` search finds the first case, and one lookup
+per place or shape word finds the second. The server keeps the locations and
+shapes in memory and matches words against them itself, since finding "york"
+in "new york" with `'% york%'` cannot use an index.
+
+Whole request from a laptop against the VM database, median of nine runs,
+matches in brackets:
+
+| Search           | One phrase  | Word by word |
+| ---------------- | ----------- | ------------ |
+| "oslo"           | 10 ms (9)   | 12 ms (9)    |
+| "oslo norway"    | 9 ms (2)    | 14 ms (8)    |
+| "new york"       | 23 ms (663) | 61 ms (671)  |
+| "san fr"         | 29 ms (684) | 41 ms (225)  |
+| "fireball texas" | 15 ms (7)   | 75 ms (24)   |
+| "the ufo in NY"  | 167 ms      | 132 ms (237) |
+| "hovering"       | 117 ms      | 115 ms       |
+| "light"          | 424 ms      | 511 ms       |
+| "bright light"   | 244 ms      | 620 ms       |
+
+"bright light" costs more because it now also finds sightings of the shape
+"light" with "bright" in the comments.
+
+### Spelling suggestions
+
+When a search finds nothing, the server compares each unknown word of four
+letters or more with the place, shape and country names in memory, allowing
+one or two typos ("lihgt" → "light"). The corrected search is only suggested
+if it finds something. Words in the comments are not corrected.

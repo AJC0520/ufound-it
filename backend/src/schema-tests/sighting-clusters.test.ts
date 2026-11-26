@@ -4,6 +4,7 @@ import { pool } from '../db/pool.ts'
 import type { User } from '../db/users.ts'
 import {
   calls,
+  fakePlaces,
   resetBetweenTests,
   run,
   server,
@@ -24,6 +25,8 @@ describe('sightingClusters', () => {
   // which fakeDatabase takes for the list's count query.
   function fakeClusters(rows: unknown[]) {
     mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      const places = fakePlaces(sql)
+      if (places) return places
       calls.push({ sql, params })
       return Promise.resolve([rows])
     })
@@ -152,7 +155,7 @@ describe('sightingClusters', () => {
     assert.match(sql, /sh\.NAME IN \(\?\)/)
     assert.match(sql, /l\.COUNTRY IN \(\?\)/)
     assert.ok(params.includes('light') && params.includes('no'))
-    assert.ok(params.includes('oslo%'))
+    assert.ok(params.includes(1))
   })
 
   it('rejects a negative zoom', async () => {

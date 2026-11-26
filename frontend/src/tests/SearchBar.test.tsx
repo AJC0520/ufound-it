@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import SearchBar from '../components/SearchBar'
 
@@ -44,5 +45,41 @@ describe('SearchBar', () => {
     expect(onQueryChange).toHaveBeenCalledWith('triangle')
     expect(onSortChange).toHaveBeenCalledWith('shape-asc')
     expect(container.querySelector('form')).toBeInTheDocument()
+  })
+
+  it('clears the search with a keyboard-reachable button', async () => {
+    const user = userEvent.setup()
+    const onQueryChange = vi.fn()
+    render(
+      <SearchBar
+        query="Oslo"
+        onQueryChange={onQueryChange}
+        sort="date-desc"
+        onSortChange={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('searchbox'))
+    await user.tab()
+    const clear = screen.getByRole('button', { name: 'Clear search' })
+    expect(clear).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(onQueryChange).toHaveBeenCalledWith('')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('shows no clear button without a search', () => {
+    render(
+      <SearchBar
+        query=""
+        onQueryChange={vi.fn()}
+        sort="date-desc"
+        onSortChange={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Clear search' }),
+    ).not.toBeInTheDocument()
   })
 })

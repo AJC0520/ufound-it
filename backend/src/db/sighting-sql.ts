@@ -117,60 +117,6 @@ export function toNode(row: RowDataPacket) {
   }
 }
 
-// So % and _ typed in the search match themselves instead of anything.
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
-
-// MySQL's default InnoDB stopwords. They and words under 3 letters are not
-// in the FULLTEXT index, so requiring one would make the search find nothing.
-const STOPWORDS = new Set(
-  'a about an are as at be by com de en for from how i in is it la of on or that the this to was what when where who will with und www'.split(
-    ' ',
-  ),
-)
-
-// Requires every word ("+bright +light"). Only letters and digits are kept,
-// so characters like - * " are not read as boolean mode operators.
-function commentWords(search: string) {
-  const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-  return words
-    .filter((word) => word.length >= 3 && !STOPWORDS.has(word))
-    .map((word) => `+${word}`)
-    .join(' ')
-}
-
-/**
- * Sightings whose city or shape starts with the search, or whose comments
- * contain every word, written two ways. `join` finds the matches through
- * each index and joins them with UNION, which is fast when few match.
- * `condition` is one OR that MySQL checks row by row, which is fast when
- * many match, since reading in date order fills a page within a few rows.
- */
-export function searchSql(search: string) {
-  const prefix = `${escapeLike(search.trim())}%`
-  const words = commentWords(search)
-  const params = words ? [prefix, prefix, words] : [prefix, prefix]
-
-  const parts = [
-    `SELECT s.UFO_SIGHTING_ID AS id FROM UFO_SIGHTINGS s
-       JOIN LOCATIONS l ON l.LOCATION_ID = s.LOCATION_ID WHERE l.CITY LIKE ?`,
-    `SELECT s.UFO_SIGHTING_ID FROM UFO_SIGHTINGS s
-       JOIN SHAPES sh ON sh.SHAPE_ID = s.SHAPE_ID WHERE sh.NAME LIKE ?`,
-  ]
-  const alternatives = ['l.CITY LIKE ?', 'sh.NAME LIKE ?']
-  if (words) {
-    parts.push(
-      'SELECT UFO_SIGHTING_ID FROM UFO_SIGHTINGS WHERE MATCH(COMMENTS) AGAINST (? IN BOOLEAN MODE)',
-    )
-    alternatives.push('MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE)')
-  }
-
-  return {
-    join: `JOIN (${parts.join(' UNION ')}) matches ON matches.id = s.UFO_SIGHTING_ID`,
-    condition: `(${alternatives.join(' OR ')})`,
-    params,
-  }
-}
-
 export function buildFilters(
   { filter }: SightingsArgs,
   omit?: 'shape' | 'country',

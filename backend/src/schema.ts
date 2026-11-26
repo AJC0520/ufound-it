@@ -129,6 +129,12 @@ export const typeDefs = `#graphql
     totalCount: Int!
     "True if there are more than 10000 matches, so totalCount is a lower bound."
     totalCountCapped: Boolean!
+    """
+    When the search found nothing, the search with misspelled places and
+    shapes corrected, if that finds something, e.g. "trondheim" for
+    "tronheim". Otherwise null.
+    """
+    suggestion: String
   }
 
   "The number of matching sightings for a filter option."
@@ -220,7 +226,7 @@ export const typeDefs = `#graphql
       bounds: MapBounds
     ): [SightingCluster!]!
 
-    "\`search\` matches city, shape and comments. \`first\` is limited to 1-100."
+    "Every word in \`search\` must match the city, state, country, shape or comments. \`first\` is limited to 1-100."
     sightings(
       search: String
       filter: SightingFilter

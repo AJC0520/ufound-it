@@ -34,12 +34,38 @@ export function sightingRow(id: number) {
   }
 }
 
+// The places and shapes the search loads once to match words against.
+export const PLACES = [
+  { id: 1, city: 'oslo', state: null, country: 'no' },
+  { id: 2, city: 'new york city', state: 'ny', country: 'us' },
+  { id: 3, city: 'st. louis', state: 'mo', country: 'us' },
+  { id: 4, city: 'peterborough (canada)', state: 'on', country: 'ca' },
+]
+export const SHAPES = [
+  { id: 1, name: 'light' },
+  { id: 2, name: 'fireball' },
+]
+
+/** How many times the search has loaded the places. */
+export const placeLoads = { count: 0 }
+
+/** Answers the queries that load the places and shapes, if it is one. */
+export function fakePlaces(sql: string) {
+  if (sql.startsWith('SELECT LOCATION_ID AS id, CITY')) {
+    placeLoads.count++
+    return Promise.resolve([PLACES])
+  }
+  if (sql.startsWith('SELECT SHAPE_ID AS id')) return Promise.resolve([SHAPES])
+}
+
 export function fakeDatabase(
   rows: unknown[],
   total = rows.length,
   facets: { shapes?: unknown[]; countries?: unknown[] } = {},
 ) {
   mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+    const places = fakePlaces(sql)
+    if (places) return places
     calls.push({ sql, params })
     if (sql.includes('SELECT COUNT(*) AS total FROM'))
       return Promise.resolve([[{ total }]])

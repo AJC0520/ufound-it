@@ -163,6 +163,9 @@ function renderSearchPage(
           },
           totalCount: matches.length,
           totalCountCapped: false,
+          // Like the backend, a corrected spelling when nothing matches.
+          suggestion:
+            matches.length === 0 && search === 'osllo' ? 'oslo' : null,
           shapeCounts,
           countryCounts,
         },
@@ -518,6 +521,24 @@ describe('SearchPage', () => {
     expect(
       await screen.findByText(/No sightings match your search and filters/),
     ).toBeInTheDocument()
+  })
+
+  it('offers a corrected search when nothing matches, and runs it', async () => {
+    const user = userEvent.setup()
+    renderSearchPage('/?q=osllo')
+
+    expect(
+      await screen.findByText(/No sightings match “osllo”/),
+    ).toHaveTextContent('Did you mean oslo?')
+    await user.click(screen.getByRole('button', { name: 'oslo' }))
+
+    // Focus goes back to the search box, since the button is about to go.
+    expect(screen.getByRole('searchbox')).toHaveValue('oslo')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+    expect(
+      await screen.findByRole('link', { name: 'Oslo, Norway' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument()
   })
 
   it('can retry failed filter options without losing the results or URL filters', async () => {

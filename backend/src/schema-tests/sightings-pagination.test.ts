@@ -84,7 +84,7 @@ describe('sightings pagination', () => {
       const first = await run(SIGHTINGS, { search: 'light', first: 1 })
       let sightings = first.sightings
       const count = calls.find((call) => call.sql.includes('SELECT COUNT(*)'))!
-      assert.deepEqual(count.params, ['light%', 'light%', '+light', 10001])
+      assert.deepEqual(count.params, ['+light', 1, 10001])
 
       for (const rows of [[sightingRow(2), sightingRow(3)], []]) {
         const after = sightings.edges[0].cursor
