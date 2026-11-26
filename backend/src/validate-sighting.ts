@@ -1,3 +1,5 @@
+import { countryCodes } from './country-codes.ts'
+
 /** Arguments of the `createSighting` mutation, as GraphQL delivers them. */
 export interface CreateSightingInput {
   datetime: string
@@ -48,9 +50,15 @@ const LOCAL_DATETIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/
 /**
  * Checks a user-submitted sighting and collects every problem at once, so
  * the form can show all field errors together instead of one per submit.
+ * The rules are those of the report form, so a request sent past the form
+ * (with curl, say) cannot store anything the form would block.
+ *
+ * `knownShapes` are the shapes in the database. The form only offers
+ * those, and accepting others would add them to everyone's shape filter.
  */
 export function validateCreateSighting(
   input: CreateSightingInput,
+  knownShapes: readonly string[],
   now: Date = new Date(),
 ): ValidationResult {
   const errors: FieldError[] = []
@@ -83,12 +91,36 @@ export function validateCreateSighting(
   const shape = requireText('shape', MAX_SHAPE_LENGTH).toLowerCase()
   const comments = requireText('comments', MAX_COMMENTS_LENGTH)
 
+  // The form sends the code of a country from its list, never a name.
+  if (country !== '' && !countryCodes.has(country)) {
+    errors.push({
+      field: 'country',
+      message: 'country must be a two-letter ISO 3166-1 code, such as "no".',
+    })
+  }
+  if (
+    shape !== '' &&
+    shape.length <= MAX_SHAPE_LENGTH &&
+    !knownShapes.some((known) => known.toLowerCase() === shape)
+  ) {
+    errors.push({
+      field: 'shape',
+      message: 'shape must be one of the shapes listed by the shapes query.',
+    })
+  }
+
   // An empty state is treated as "no state", the same as in the imported data.
   const state = input.state?.trim().toLowerCase() || null
   if (state !== null && state.length > MAX_PLACE_LENGTH) {
     errors.push({
       field: 'state',
       message: `state must be at most ${MAX_PLACE_LENGTH} characters.`,
+    })
+  } else if (state !== null && country !== 'us') {
+    // The form only asks for a state in the United States.
+    errors.push({
+      field: 'state',
+      message: 'state can only be given when country is "us".',
     })
   }
 

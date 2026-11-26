@@ -23,13 +23,23 @@ async function findOrCreateReferences(
     sighting.country,
   )
 
-  const [shape] = await connection.query<ResultSetHeader>(
-    `INSERT INTO SHAPES (NAME) VALUES (?)
-       ON DUPLICATE KEY UPDATE SHAPE_ID = LAST_INSERT_ID(SHAPE_ID)`,
+  // Validation only lets through shapes that exist, so users never add
+  // new ones to the shape filter. A shape missing here means it was removed
+  // after the check, which is reported like any other invalid shape.
+  const [shapes] = await connection.query<RowDataPacket[]>(
+    'SELECT SHAPE_ID FROM SHAPES WHERE NAME = ?',
     [sighting.shape],
   )
+  if (shapes.length === 0) {
+    throw new GraphQLError('The sighting has invalid fields.', {
+      extensions: {
+        code: 'BAD_USER_INPUT',
+        fieldErrors: [{ field: 'shape', message: 'shape does not exist.' }],
+      },
+    })
+  }
 
-  return { locationId, shapeId: shape.insertId }
+  return { locationId, shapeId: shapes[0].SHAPE_ID as number }
 }
 
 export async function insertSighting(sighting: NewSighting, userId: number) {

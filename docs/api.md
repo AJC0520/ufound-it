@@ -46,8 +46,13 @@ cursors they share.
     since grouping reads every match and the first view is the same for
     everyone. They are cleared when a sighting is added, edited or deleted.
 - `createSighting(input)` stores a user-submitted sighting and returns it with
-  `userSubmitted: true`. The server checks required fields, text length,
-  coordinate ranges and that the date is real and not in the future. Invalid
+  `userSubmitted: true`. The server checks the same rules as the report form,
+  so nothing the form blocks can be stored by calling the API directly:
+  required fields, text length, coordinate and duration ranges, that the date
+  is real, from 1900 or later and not in the future, that `country` is an ISO
+  3166-1 code from the form's list, that `shape` is one the `shapes` query
+  returns (users cannot add new shapes), and that `state` is only given for
+  `us`. The rules are in `backend/src/validate-sighting.ts`. Invalid
   input fails with code `BAD_USER_INPUT` and a `fieldErrors` list, so the form
   can show each message next to its field. It needs a user key (see
   `createAnonymousUser`), and fails with `UNAUTHENTICATED` without one. It is
