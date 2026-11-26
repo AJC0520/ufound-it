@@ -120,7 +120,7 @@ async function suggestSearch(
 
 /**
  * A page of sightings. The filter counts read every match, so they are the
- * slowest part of a broad search, and only run when asked for (#307):
+ * slowest part of a broad search, and only run when asked for:
  * `shapeCounts` and `countryCounts` are functions, which GraphQL calls only
  * when the query has the field. With `startCounts` they start at once,
  * alongside the total, instead of after the page.

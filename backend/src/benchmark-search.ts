@@ -417,7 +417,7 @@ async function benchmark(
             statements = []
             const started = performance.now()
             // The app asks for the filter counts, which only run when asked
-            // for, so the timing includes them as before (#307).
+            // for, so the timing includes them as before.
             const result = await findSightings(
               { ...args, after },
               { startCounts: true },

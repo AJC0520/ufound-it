@@ -56,7 +56,7 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
-  // Only run when the query asks for them (#307).
+  // Only run when the query asks for them.
   it('does not count the filter options when the query does not ask for them', async () => {
     fakeDatabase([])
     await run(SIGHTINGS)
