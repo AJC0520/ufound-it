@@ -18,13 +18,15 @@ async function suggest(search: string) {
 describe('placeSuggestion', () => {
   for (const [search, suggestion] of [
     // The places in the fake database are Oslo, New York City, St. Louis
-    // and Peterborough.
+    // and Peterborough, London and Kyiv.
     ['Olso', 'Oslo'],
     ['osllo', 'oslo'],
     ['New Yrok', 'New York'],
     // Only the misspelled word changes, the rest stays as typed.
     ['Osllo, Norwya', 'Oslo, Norway'],
     ['St. Luois', 'St. Louis'],
+    // Everyday country names are known words too.
+    ['Englnd', 'England'],
   ] as const) {
     it(`suggests "${suggestion}" for "${search}"`, async () => {
       assert.equal(await suggest(search), suggestion)
