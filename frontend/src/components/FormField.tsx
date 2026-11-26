@@ -8,6 +8,7 @@ interface FormFieldProps {
   error?: string
   /** Short help under the control. It gets `${id}-hint`, for aria-describedby. */
   hint?: string
+  className?: string
   children: ReactNode
 }
 
@@ -18,10 +19,13 @@ export function FormField({
   required,
   error,
   hint,
+  className,
   children,
 }: FormFieldProps) {
   return (
-    <div className="submit-sighting__field">
+    <div
+      className={`submit-sighting__field${className ? ` ${className}` : ''}`}
+    >
       <label htmlFor={id}>
         {label}
         {required && (

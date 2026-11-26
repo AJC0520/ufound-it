@@ -1206,6 +1206,38 @@ describe('SubmitSightingPage', () => {
       expect(screen.queryByLabelText('State')).not.toBeInTheDocument()
     })
 
+    it('asks only for the city when the pin finds the country but not the city', async () => {
+      renderWithFakeDatabase()
+      reverseGeocode.mockResolvedValue({
+        city: null,
+        state: null,
+        country: 'no',
+      })
+
+      pin('Trondheim')
+
+      expect(
+        await screen.findByText("Couldn't find the city. Fill it in yourself."),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Country *')).toHaveValue('Norway')
+      expect(screen.getByLabelText('City *')).toHaveValue('')
+      // Marked for phones, where it is shown under the map.
+      expect(
+        screen.getByLabelText('City *').closest('.submit-sighting__field'),
+      ).toHaveClass('submit-sighting__place-field--missing')
+      expect(
+        screen.getByLabelText('Country *').closest('.submit-sighting__field'),
+      ).not.toHaveClass('submit-sighting__place-field--missing')
+
+      // Typing the city keeps the field, so it doesn't vanish mid-word.
+      fireEvent.change(screen.getByLabelText('City *'), {
+        target: { value: 'Byneset' },
+      })
+      expect(
+        screen.getByLabelText('City *').closest('.submit-sighting__field'),
+      ).toHaveClass('submit-sighting__place-field--missing')
+    })
+
     it('keeps the fields when the lookup fails', async () => {
       reverseGeocode.mockRejectedValue(new Error('Nominatim is down'))
       renderWithFakeDatabase()

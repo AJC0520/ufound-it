@@ -416,6 +416,18 @@
     .submit-sighting__map-side {
     display: none;
   }
+
+  /* After a pin that found only part of the place, the missing field is
+     shown under the map, and every other field stays hidden.
+     LocationSection puts the fields after the map in the page then. */
+  .submit-sighting__location-grid[data-mode='map'][data-show-missing]
+    .submit-sighting__place-fields {
+    display: grid;
+
+    & > :not(.submit-sighting__place-field--missing) {
+      display: none;
+    }
+  }
 }
 
 @media (max-width: 400px) {

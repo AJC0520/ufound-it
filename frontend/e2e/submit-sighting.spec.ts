@@ -191,6 +191,90 @@ test('pinning a location fills in the city, state and country', async ({
   )
 })
 
+test('a partial pin keeps the fields before the map on desktop', async ({
+  page,
+}) => {
+  await mockGeocoding(page, { country_code: 'no' })
+  const map = page.locator('.location-picker')
+
+  await map.click()
+
+  await expect(
+    page.getByRole('status').filter({ hasText: "Couldn't find the city" }),
+  ).toBeVisible()
+  // Every field shows on desktop, in the left column before the map.
+  await expect(form(page).latitude).toBeVisible()
+  const cityBeforeMap = await map.evaluate(
+    (mapElement) =>
+      !!(
+        mapElement.compareDocumentPosition(
+          document.getElementById('sighting-city')!,
+        ) & Node.DOCUMENT_POSITION_PRECEDING
+      ),
+  )
+  expect(cityBeforeMap).toBe(true)
+})
+
+// Phones show either the map or the fields, chosen with a toggle.
+test.describe('pinning on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 } })
+
+  test('shows the missing city under the map, without switching', async ({
+    page,
+  }) => {
+    // Nominatim found the country, but no city.
+    await mockGeocoding(page, { country_code: 'no' })
+    const fields = form(page)
+    const map = page.locator('.location-picker')
+
+    await map.click()
+
+    await expect(
+      page.getByRole('status').filter({ hasText: "Couldn't find the city" }),
+    ).toBeVisible()
+    await expect(fields.city).toBeVisible()
+    await expect(fields.country).toBeHidden()
+    await expect(fields.latitude).toBeHidden()
+    await expect(
+      page.getByRole('button', { name: 'Pick on map' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    // Under the map, where the user is looking.
+    const mapBox = (await map.boundingBox())!
+    const cityBox = (await fields.city.boundingBox())!
+    expect(cityBox.y).toBeGreaterThan(mapBox.y + mapBox.height)
+    // After the map in the page too, so Tab and screen readers reach it
+    // after the map, as it is shown.
+    const cityAfterMap = await map.evaluate(
+      (mapElement) =>
+        !!(
+          mapElement.compareDocumentPosition(
+            document.getElementById('sighting-city')!,
+          ) & Node.DOCUMENT_POSITION_FOLLOWING
+        ),
+    )
+    expect(cityAfterMap).toBe(true)
+
+    await fields.city.fill('Byneset')
+    await expect(fields.city).toBeVisible()
+  })
+
+  test('shows only the message when the pin finds nothing', async ({
+    page,
+  }) => {
+    // At sea, where Nominatim has no place.
+    await mockGeocoding(page, {})
+    const fields = form(page)
+
+    await page.locator('.location-picker').click()
+
+    await expect(
+      page.getByRole('status').filter({ hasText: "Couldn't find the place" }),
+    ).toBeVisible()
+    await expect(fields.city).toBeHidden()
+    await expect(fields.country).toBeHidden()
+  })
+})
+
 test('scrolling over the map scrolls the page, and Ctrl zooms the map', async ({
   page,
 }) => {
