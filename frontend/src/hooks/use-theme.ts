@@ -6,6 +6,9 @@ export type Theme = 'light' | 'dark'
 // choice before the page is first drawn.
 const STORAGE_KEY = 'theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
+// Each component using the hook has its own state, so the toggle tells
+// the others (like the logo in the footer) with this event.
+const CHANGE_EVENT = 'ufound-it:theme-change'
 
 function savedTheme(): Theme | null {
   // Reading storage throws where it is blocked, e.g. in some private
@@ -39,6 +42,13 @@ export function useTheme() {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
+  useEffect(() => {
+    const onChange = (event: Event) =>
+      setChosen((event as CustomEvent<Theme>).detail)
+    window.addEventListener(CHANGE_EVENT, onChange)
+    return () => window.removeEventListener(CHANGE_EVENT, onChange)
+  }, [])
+
   const theme = chosen ?? system
 
   function toggleTheme() {
@@ -50,7 +60,7 @@ export function useTheme() {
     } catch {
       // Not remembered after a reload, but it still applies now.
     }
-    setChosen(next)
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: next }))
   }
 
   return { theme, toggleTheme }

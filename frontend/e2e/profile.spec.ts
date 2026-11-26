@@ -28,7 +28,9 @@ for (const viewport of [
     const key = await page.evaluate(() => localStorage.getItem('auth_key'))
     expect(key).toBeTruthy()
 
-    const profile = page.getByRole('link', { name: 'Profile', exact: true })
+    const profile = page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Profile', exact: true })
     await profile.focus()
     await page.keyboard.press('Enter')
     await expect(profile).toHaveAttribute('aria-current', 'page')
@@ -194,7 +196,10 @@ for (const viewport of [
         operations.push(request.postDataJSON()?.operationName)
     })
     await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Profile', exact: true })
+      .click()
     const main = page.getByRole('main')
     await main
       .getByRole('link', {
@@ -327,7 +332,10 @@ for (const viewport of [
     await submitReport(page, 'Trondheim', '2024-03-10T21:15')
     await page.getByRole('button', { name: 'Submit another' }).click()
     await submitReport(page, 'Oslo', '2005-01-01T10:00')
-    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Profile', exact: true })
+      .click()
     const main = page.getByRole('main')
     const detailHref = await main
       .getByRole('link', { name: 'Trondheim, Norway', exact: true })

@@ -66,7 +66,10 @@ test('favorites from the list and the detail page, and finds them on the profile
 
   // On the profile, the most recently saved first, and still there after a
   // reload.
-  await page.getByRole('link', { name: 'Profile', exact: true }).click()
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: 'Profile', exact: true })
+    .click()
   const favorites = page.getByRole('region', { name: 'Favorites' })
   await expect(favorites.getByRole('heading', { level: 3 })).toHaveText([
     secondTitle,
@@ -100,7 +103,10 @@ test('removes a favorite from the profile with the keyboard, and focus stays on 
     'true',
   )
 
-  await page.getByRole('link', { name: 'Profile', exact: true }).click()
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: 'Profile', exact: true })
+    .click()
   const favorites = page.getByRole('region', { name: 'Favorites' })
   await expect(favorites.getByRole('heading', { level: 3 })).toHaveText([
     secondTitle,

@@ -7,7 +7,10 @@ import SearchFilters from '../components/SearchFilters'
 import SightingList from '../components/SightingList'
 import ViewToggle from '../components/ViewToggle'
 import { useDocumentTitle } from '../hooks/use-document-title'
-import { useSearchPageMemory } from '../hooks/use-search-page-memory'
+import {
+  SEARCH_CONTROLS_ID,
+  useSearchPageMemory,
+} from '../hooks/use-search-page-memory'
 import { useSightingSearch } from '../hooks/use-sighting-search'
 import './SearchPage.css'
 
@@ -67,7 +70,7 @@ function SearchPage() {
   return (
     <>
       <HomeSplash />
-      <div className="search-page__controls">
+      <div className="search-page__controls" id={SEARCH_CONTROLS_ID}>
         <SearchBar
           query={query}
           onQueryChange={setQuery}

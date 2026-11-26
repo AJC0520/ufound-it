@@ -15,6 +15,25 @@ const RESTORE_TIMEOUT_MS = 1500
 /** State for a link back to the search page that should restore it. */
 export const RETURN_STATE = { returning: true }
 
+/**
+ * State for a link that should show the search and filters, like the one
+ * in the footer. They sit under the splash, so the top of the page is not
+ * enough, and the link may be clicked far down the search page itself.
+ */
+export const SHOW_SEARCH_STATE = { showSearch: true }
+
+/** The id of the search and filter bar that SHOW_SEARCH_STATE scrolls to. */
+export const SEARCH_CONTROLS_ID = 'search-controls'
+
+function isShowingSearch(state: unknown) {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'showSearch' in state &&
+    state.showSearch === true
+  )
+}
+
 function isReturning(state: unknown) {
   return (
     typeof state === 'object' &&
@@ -96,6 +115,15 @@ export function useSearchPageMemory() {
     attempt()
     return stop
   }, [memory])
+
+  // Runs for every navigation, also within the search page, since each one
+  // has a new key. A layout effect, so the page never shows at the old spot.
+  useLayoutEffect(() => {
+    if (!isShowingSearch(location.state)) return
+    document
+      .getElementById(SEARCH_CONTROLS_ID)
+      ?.scrollIntoView({ block: 'start' })
+  }, [location.key, location.state])
 
   // A layout effect, so it runs before the next page replaces this one and
   // the browser cuts the scroll position down to the new page's height.

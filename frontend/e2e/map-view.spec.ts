@@ -489,7 +489,10 @@ test.describe('after saving a sighting', () => {
     await page.goBack()
     await expect(page.getByText('1 sighting in this area')).toBeVisible()
 
-    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Profile', exact: true })
+      .click()
     await page
       .getByRole('main')
       .getByRole('link', { name: 'Edit sighting in Trondheim, Norway' })
