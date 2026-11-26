@@ -69,10 +69,15 @@ export default function MultiChoiceFilter({
         >
           <span>{`${label} ${selectionLabel}`}</span>
         </button>
+        {/* Focusable, but not a tab stop. Clicking an option's name, which
+            can't take focus itself, would otherwise move focus to the page's
+            main element, outside the filter. The filter closes when focus
+            leaves it (SearchFilters.tsx), before the click selects anything. */}
         <fieldset
           id={`${id}-options`}
           aria-label={`${label} options`}
           hidden={!open}
+          tabIndex={-1}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               onOpenChange(false)
