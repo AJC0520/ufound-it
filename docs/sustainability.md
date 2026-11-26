@@ -125,6 +125,14 @@
 
   See [ci-cd.md](ci-cd.md) for the details.
 
+- **Real-database tests that don't walk the whole table.** The API tests
+  against the real database (`schema.db.test.ts`) run against the VM's
+  production MySQL. Two of them paged through all 80,328 sightings for two
+  sorts: about 1,600 sort queries with joins on the server that serves the
+  site, and 274 of the suite's 279 s. A test that pages through one
+  country's 77 sightings and compares them exactly with SQL already covered
+  the same thing, so they were removed. The suite now takes about 7 s.
+
 ## Measurements
 
 Measured on the deployed site, commit `08aaeb5`, on 14 November 2026. The

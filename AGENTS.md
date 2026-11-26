@@ -62,7 +62,8 @@ npm run format:check
 npm run test
 
 # Run the API tests against the real MySQL database (needs backend/.env).
-# They only read, and skip themselves when no database is configured.
+# They only read, take a few seconds, and skip themselves when no database is
+# configured. They also check that "On this day" uses its index.
 cd backend && npx tsx --env-file=.env --test src/schema.db.test.ts
 
 # Check that concurrent submissions create one location, also with no state.
