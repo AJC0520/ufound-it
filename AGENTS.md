@@ -112,7 +112,7 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
 .github/workflows/  CI/CD (checks, then deploy on merge to main)
 deploy/           Apache, systemd and sudoers files for the VM
 docs/             api.md, database.md, ci-cd.md (CI, deploy, VM setup and rollback), sustainability.md, search-benchmark.md (with its results), ai-usage.md
-assets/           README banner
+assets/           README banner and screenshots (WebP, 1024 px wide)
 ```
 
 ## Code style

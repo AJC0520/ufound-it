@@ -208,6 +208,8 @@ more" button fetches the next page. Long comments are cut at three lines; the
 full text is on the detail page. Clicking anywhere on a sighting opens its
 detail page.
 
+![The list view searching for "triangle": 8,612 results, each with a small map picture whose pin shows a triangle, the place, dates, shape, duration and comment. The first is a user-submitted sighting from Oslo.](assets/screenshot-list.webp)
+
 **Map view.** A Map button shows the same search and filters on a world map.
 Sightings that are close together are grouped into one circle with a count,
 and pressing a group zooms in on it. A group whose sightings are all at the
@@ -215,9 +217,13 @@ same spot opens them as a list instead, and a single sighting shows a
 preview card. A list of the largest groups in view under the map does the
 same for keyboard and screen reader users.
 
+![The map view of the whole world, with green circles showing how many sightings are in each area, from 36k in the eastern United States to single sightings in the oceans. 79,999 sightings in this area.](assets/screenshot-map.webp)
+
 **Detail view.** Each sighting has its own page with a larger map that can be
 dragged and zoomed, along with all the information about the report. The page
 has its own URL, so a sighting can be shared or bookmarked.
+
+![The detail page of a sighting in Phoenix, Arizona on 27 November 2013: the witness report "Amber-Orange triangle of 3 lights southeast of Phoenix, AZ.", shape, duration, report date and coordinates, next to a street map with a pin on Phoenix.](assets/screenshot-detail.webp)
 
 **Sorting.** Results can be sorted by newest or oldest first, by when the
 report was submitted ("Recently submitted"), or alphabetically by city or
@@ -233,6 +239,8 @@ as coordinates. If a place search finds nothing, the form suggests a
 corrected spelling ("Did you mean Trondheim, Norway?"). The server validates the input, and the sighting is stored in
 the database and shown alongside the ones from the dataset, with a "User
 submitted" label in the list and on its detail page.
+
+![The "Report a sighting" form, with fields for the date and time, shape and duration, and a section for where it happened with a place search.](assets/screenshot-submit.webp)
 
 **Your sightings and favorites.** The profile page lists the sightings you
 have reported from this browser, and the ones you have saved with the
