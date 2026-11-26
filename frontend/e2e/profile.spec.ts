@@ -23,7 +23,6 @@ for (const viewport of [
     })
 
     await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-    await page.getByRole('button', { name: 'Submit another' }).click()
     await submitReport(page, 'Oslo', '2005-01-01T10:00')
     const key = await page.evaluate(() => localStorage.getItem('auth_key'))
     expect(key).toBeTruthy()
@@ -116,7 +115,6 @@ test('a profile with more reports than fit on one page loads the rest with the k
   // The mock pages two at a time, so three reports need a second page.
   await submitReport(page, 'Trondheim', '2024-03-10T21:15')
   for (const city of ['Oslo', 'Bergen']) {
-    await page.getByRole('button', { name: 'Submit another' }).click()
     await submitReport(page, city, '2024-03-10T21:15')
   }
 
@@ -336,7 +334,6 @@ for (const viewport of [
         deleteRequests++
     })
     await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-    await page.getByRole('button', { name: 'Submit another' }).click()
     await submitReport(page, 'Oslo', '2005-01-01T10:00')
     await page
       .getByRole('banner')
@@ -414,7 +411,6 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await mockGraphql(page)
     await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-    await page.getByRole('link', { name: 'View your sighting' }).click()
     const main = page.getByRole('main')
     await expect(
       main.getByRole('heading', { level: 1, name: 'Trondheim, Norway' }),
@@ -448,7 +444,6 @@ test('a failed deletion keeps the detail page and can be retried', async ({
 }) => {
   await mockGraphql(page)
   await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-  await page.getByRole('link', { name: 'View your sighting' }).click()
   await answerOnce(page, 'DeleteSighting', {
     status: 503,
     json: { errors: [{ message: 'Unavailable' }] },
@@ -518,7 +513,6 @@ test('a failed edit keeps entered values and can be saved on retry', async ({
 }) => {
   await mockGraphql(page)
   await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-  await page.getByRole('link', { name: 'View your sighting' }).click()
   await page.getByRole('link', { name: 'Edit sighting', exact: true }).click()
   await expect(page.getByLabel('Description')).toHaveValue(
     'Profile report from Trondheim.',

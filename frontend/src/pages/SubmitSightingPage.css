@@ -322,18 +322,6 @@
   cursor: progress;
 }
 
-.submit-sighting__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.submit-sighting__actions button {
-  color: var(--text-h);
-  background: var(--border);
-}
-
 @media (min-width: 641px) {
   .submit-sighting__picked-summary {
     display: none;

@@ -1,10 +1,11 @@
 import { CombinedGraphQLErrors } from '@apollo/client'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Pencil } from 'lucide-react'
 import { FavoriteButton } from '../components/FavoriteButton'
 import BackLink from '../components/BackLink'
 import DeleteSightingButton from '../components/DeleteSightingButton'
+import FeedbackMessage from '../components/FeedbackMessage'
 import LocationUncertainBadge from '../components/LocationUncertainBadge'
 import SightingMap from '../components/SightingMap'
 import UserSubmittedBadge from '../components/UserSubmittedBadge'
@@ -38,12 +39,44 @@ function getFromSearch(state: unknown): string {
   return ''
 }
 
+/** Whether the report form sent the user here after saving a new report. */
+function wasJustAdded(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'sightingAdded' in state &&
+    state.sightingAdded === true
+  )
+}
+
 function SightingDetailPage() {
   const navigate = useNavigate()
   const { id = '' } = useParams()
   const { sighting, loading, error, retry } = useSighting(id)
   const location = useLocation()
   const backTo = { pathname: '/', search: getFromSearch(location.state) }
+
+  const [added, setAdded] = useState(() => wasJustAdded(location.state))
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // Focus moves to the heading once the sighting is shown, and the message
+  // describes the heading, so screen readers read both on arrival.
+  const focusWhenShown = useRef(added)
+  useEffect(() => {
+    if (!focusWhenShown.current || !sighting) return
+    focusWhenShown.current = false
+    headingRef.current?.focus()
+  }, [sighting])
+  // Forget the message, so a reload or Back does not show it again. Any
+  // other state, like the search to go back to, is kept.
+  useEffect(() => {
+    if (!wasJustAdded(location.state)) return
+    const rest: Record<string, unknown> = { ...location.state }
+    delete rest.sightingAdded
+    navigate(
+      { pathname: location.pathname, search: location.search },
+      { replace: true, state: Object.keys(rest).length ? rest : null },
+    )
+  }, [location.state, location.pathname, location.search, navigate])
 
   let title = 'Sighting not found'
   if (sighting) title = formatLocation(sighting)
@@ -81,6 +114,19 @@ function SightingDetailPage() {
       </p>
       <article className="sighting-detail" aria-busy={loading}>
         {backLink}
+        <div id="sighting-feedback" role="status">
+          {added && (
+            <FeedbackMessage
+              onClose={() => {
+                setAdded(false)
+                // The close button leaves with the message.
+                headingRef.current?.focus()
+              }}
+            >
+              Your sighting was added.
+            </FeedbackMessage>
+          )}
+        </div>
         {!sighting ? (
           <>
             <h1>{title}</h1>
@@ -114,7 +160,13 @@ function SightingDetailPage() {
             <div className="sighting-detail__layout">
               <div className="sighting-detail__text">
                 <header className="sighting-detail__header">
-                  <h1>{title}</h1>
+                  <h1
+                    ref={headingRef}
+                    tabIndex={-1}
+                    aria-describedby={added ? 'sighting-feedback' : undefined}
+                  >
+                    {title}
+                  </h1>
                   <div className="sighting-detail__meta">
                     <time dateTime={sighting.datetime ?? undefined}>
                       {formatDate(sighting.datetime)}

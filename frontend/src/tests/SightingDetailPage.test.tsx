@@ -103,6 +103,62 @@ describe('SightingDetailPage', () => {
     })
   }
 
+  it('says the sighting was added when the report form opens it (#304)', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found], { sightingAdded: true })
+
+    const message = screen.getByText('Your sighting was added.')
+    expect(message.closest('[role="status"]')).not.toBeNull()
+    // Focus moves to the heading once the sighting is shown, and the
+    // message describes it, so screen readers read both.
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: /San Marcos/,
+    })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(heading).toHaveAccessibleDescription('Your sighting was added.')
+  })
+
+  it('closes the message and moves focus to the heading', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found], { sightingAdded: true })
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: /San Marcos/,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+
+    expect(
+      screen.queryByText('Your sighting was added.'),
+    ).not.toBeInTheDocument()
+    expect(heading).toHaveFocus()
+    expect(heading).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('keeps the search to go back to when it forgets the message', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found], {
+      sightingAdded: true,
+      fromSearch: '?q=San+Marcos',
+    })
+    await screen.findByRole('heading', { level: 1, name: /San Marcos/ })
+
+    expect(
+      screen.getByRole('link', { name: 'Back to results' }),
+    ).toHaveAttribute('href', '/?q=San+Marcos')
+  })
+
+  it('shows no message when opened any other way', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderDetailPage('/sightings/1', [found])
+    await screen.findByRole('heading', { level: 1, name: /San Marcos/ })
+
+    expect(
+      screen.queryByRole('button', { name: 'Close message' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('renders sighting details and preserves the originating search link', async () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const { container } = renderDetailPage('/sightings/1', [found], {
