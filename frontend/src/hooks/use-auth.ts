@@ -1,4 +1,4 @@
-import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
+import { useApolloClient, useMutation } from '@apollo/client/react'
 import { CREATE_ANONYMOUS_USER_MUTATION } from '../graphql/mutations'
 import { ME_QUERY } from '../graphql/queries'
 import {
@@ -9,23 +9,6 @@ import {
 import type { CreateAnonymousUserPayload } from '../graphql/auth-link'
 
 let pendingUser: Promise<CreateAnonymousUserPayload | null> | undefined
-
-/**
- * Hook to get the current authenticated user.
- * Returns null if not authenticated.
- */
-export function useCurrentUser() {
-  const { data, loading, error } = useQuery(ME_QUERY, {
-    // Don't cache this query to ensure we always get the current user
-    fetchPolicy: 'network-only',
-  })
-
-  return {
-    user: data?.me ?? null,
-    loading,
-    error,
-  }
-}
 
 /**
  * Hook to create an anonymous user.

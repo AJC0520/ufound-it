@@ -1,59 +1,12 @@
 import { useQuery } from '@apollo/client/react'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
 import { formatCountry } from '../utils/format-sighting'
 import { SHAPE_HELP_FILTER } from '../utils/shape-help'
+import DateInput from './DateInput'
+import MultiChoiceFilter from './MultiChoiceFilter'
 import './SearchFilters.css'
-
-interface DateInputProps {
-  id: string
-  value: string
-  min?: string
-  max?: string
-  onCommit: (value: string) => void
-}
-
-/**
- * A date field that tolerates typing. While the user types, the browser
- * reports "" for an incomplete date and a valid date for a year like
- * "0002". Feeding either back into a controlled input wipes or rewrites
- * what is being typed, so the input is uncontrolled and only complete dates
- * (four-digit year) or a real clear reach the URL state.
- */
-function DateInput({ id, value, min, max, onCommit }: DateInputProps) {
-  const ref = useRef<HTMLInputElement>(null)
-
-  // Keeps the field in step with changes made elsewhere, such as removing
-  // the filter chip, without touching it while the user is mid-edit.
-  useEffect(() => {
-    const input = ref.current
-    if (input && input.value !== value && !input.validity.badInput) {
-      input.value = value
-    }
-  }, [value])
-
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const { value: next, validity } = event.currentTarget
-    if (next === '') {
-      if (!validity.badInput) onCommit('')
-      return
-    }
-    if (Number(next.slice(0, 4)) >= 1000) onCommit(next)
-  }
-
-  return (
-    <input
-      ref={ref}
-      id={id}
-      type="date"
-      defaultValue={value}
-      min={min}
-      max={max}
-      onChange={handleChange}
-    />
-  )
-}
 
 export interface SearchFiltersValue {
   shape: string[]
@@ -66,124 +19,12 @@ export interface SearchFiltersValue {
 
 type FilterKey = keyof SearchFiltersValue
 
-interface FilterOption {
-  value: string
-  label: string
-  count: number
-}
-
 interface SearchFiltersProps {
   filters: SearchFiltersValue
   shapeCounts: { value: string; count: number }[]
   countryCounts: { value: string; count: number }[]
   onChange: (key: FilterKey, value: string | string[]) => void
   onClear: () => void
-}
-
-interface MultiChoiceFilterProps {
-  id: string
-  label: string
-  options: FilterOption[]
-  selected: string[]
-  open: boolean
-  searchable?: boolean
-  hintId?: string
-  onChange: (selected: string[]) => void
-  onOpenChange: (open: boolean) => void
-}
-
-function MultiChoiceFilter({
-  id,
-  label,
-  options,
-  selected,
-  open,
-  searchable = false,
-  hintId,
-  onChange,
-  onOpenChange,
-}: MultiChoiceFilterProps) {
-  const [search, setSearch] = useState('')
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const selectionLabel = selected.length ? `${selected.length} selected` : 'All'
-  const visibleOptions = options.filter((option) =>
-    option.label
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase()),
-  )
-
-  function toggle(value: string) {
-    onChange(
-      selected.includes(value)
-        ? selected.filter((item) => item !== value)
-        : [...selected, value],
-    )
-  }
-
-  return (
-    <div
-      className="search-bar__field search-filters__choice"
-      role="group"
-      aria-labelledby={`${id}-label`}
-    >
-      <span id={`${id}-label`} className="search-filters__choice-label">
-        {label}
-      </span>
-      <div className="search-filters__multi-select">
-        <button
-          ref={triggerRef}
-          type="button"
-          id={id}
-          aria-expanded={open}
-          aria-controls={`${id}-options`}
-          aria-describedby={hintId}
-          onClick={() => onOpenChange(!open)}
-        >
-          <span>{`${label} ${selectionLabel}`}</span>
-        </button>
-        <fieldset
-          id={`${id}-options`}
-          aria-label={`${label} options`}
-          hidden={!open}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              onOpenChange(false)
-              triggerRef.current?.focus()
-            }
-          }}
-        >
-          <legend className="search-filters__visually-hidden">
-            Select {label.toLocaleLowerCase()}
-          </legend>
-          {searchable && (
-            <label className="search-filters__option-search">
-              Find {label.toLocaleLowerCase()}
-              <input
-                type="text"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-          )}
-          <div className="search-filters__options">
-            {visibleOptions.map((option) => (
-              <label className="search-filters__option" key={option.value}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(option.value)}
-                  onChange={() => toggle(option.value)}
-                />
-                <span>
-                  {option.label} ({option.count.toLocaleString()})
-                </span>
-              </label>
-            ))}
-            {visibleOptions.length === 0 && <p>No options found.</p>}
-          </div>
-        </fieldset>
-      </div>
-    </div>
-  )
 }
 
 export default function SearchFilters({

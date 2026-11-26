@@ -3,7 +3,7 @@ import { cpus, platform, release } from 'node:os'
 import { parseArgs } from 'node:util'
 import { mock } from 'node:test'
 import mysql, { type RowDataPacket } from 'mysql2/promise'
-import type { SightingsArgs } from './db/sightings.ts'
+import type { SightingsArgs } from './db/sighting-search.ts'
 
 const { values } = parseArgs({
   options: {
@@ -304,7 +304,7 @@ async function benchmark(
   process.env.DB_NAME = target
   const { pool } = await import('./db/pool.ts')
   const { findSightings, clearSightingsFacetCache } =
-    await import('./db/sightings.ts')
+    await import('./db/sighting-search.ts')
   const query = pool.query.bind(pool)
   const measurements: Measurement[] = []
   const skipped: {

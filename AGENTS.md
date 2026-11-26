@@ -95,7 +95,7 @@ npm run test:e2e
 ```
 frontend/
   src/
-    components/   Reusable UI: header and front page (Banner, HomeSplash, HomeDiscover), search (SearchBar, SearchFilters, ViewToggle, SightingList, MapThumbnail), map view (SightingClusterMap, ClusterList, ClusterMarker, SightingPreview, map-controls), detail and form (SightingMap, LocationPicker, LocationSection, PlaceSearch, FormField, ErrorSummary), FavoriteButton, DeleteSightingButton, badges, SkipLink and BackLink
+    components/   Reusable UI: header and front page (Banner, HomeSplash, HomeDiscover), search (SearchBar, SearchFilters, ViewToggle, SightingList, MapThumbnail), map view (SightingClusterMap, ClusterList, ClusterMarker, SightingPreview, MapControls), detail and form (SightingMap, LocationPicker, LocationSection, PlaceSearch, FormField, ErrorSummary), FavoriteButton, DeleteSightingButton, badges, SkipLink and BackLink
     pages/        Route-level components (SearchPage, SightingDetailPage, SubmitSightingPage, EditSightingPage, ProfilePage)
     hooks/        Custom hooks (debounce, sighting search, single sighting, sighting form, favorites, anonymous user, map preview, in view, media query, place search, reverse geocoding, search page memory, document title, theme)
     utils/        Pure helpers (formatting, countries, map tiles and cluster icons, retry, Nominatim place search and reverse geocoding, form helpers)
@@ -109,8 +109,9 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
     schema.ts     GraphQL type definitions and resolvers
     validate-sighting.ts  Server-side validation for createSighting and updateSighting
     rate-limit.ts  Limits on submissions and new users per IP address
-    schema.test.ts, schema.db.test.ts  API tests (faked and real database)
-    db/           MySQL connection pool, and the sighting, user and favorite queries
+    schema-tests/  API tests against a faked database, one file per feature area, sharing helpers.ts
+    schema.db.test.ts  API tests against the real database
+    db/           MySQL connection pool, and the queries: sighting search, clusters, writes and the SQL they share (sighting-*.ts), word matching and spelling suggestions for the search (search-words.ts), on this day, locations, users and favorites
   db-design/      create-tables.sql, the database schema, and migrations/ for existing databases
   db-installation/  Script that installs MySQL on the VM
   data/           NUFORC CSV, the script that cleans and imports it, and the offline country lookup (Natural Earth borders)
