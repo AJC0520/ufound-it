@@ -71,6 +71,9 @@
   is 3,499 bytes as sent uncompressed and 1,168 bytes gzipped, 67 % less, and every
   search, filter and "Load more" sends one. With compression enabled on
   `/project2/graphql`, the download size is halved, reducing bandwidth and latency.
+  Apollo Client asks for `application/graphql-response+json`, not
+  `application/json`, so Apache compresses both types. The deploy checks
+  that a request with Apollo's `Accept` header comes back gzipped.
 - **Dark mode.** Follows the system setting, with a toggle in the header. On
   OLED screens, used in many phones, dark pixels use less power, so the
   battery lasts longer. In dark mode the map tiles are darkened with a CSS
