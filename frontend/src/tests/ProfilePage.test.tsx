@@ -60,7 +60,10 @@ const favoritesResult = (
 
 // A test that is not about favorites has none. A test that is supplies its
 // own, which are used first.
-function renderProfile(mocks: MockedProviderProps['mocks']) {
+function renderProfile(
+  mocks: MockedProviderProps['mocks'],
+  entry: { pathname: string; state?: unknown } = { pathname: '/profile' },
+) {
   const noFavorites = {
     request: firstFavorites,
     result: favoritesResult([]),
@@ -71,7 +74,7 @@ function renderProfile(mocks: MockedProviderProps['mocks']) {
       mocks={[...(mocks ?? []), noFavorites]}
       cache={createCache()}
     >
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         <ProfilePage />
       </MemoryRouter>
     </MockedProvider>,
@@ -105,9 +108,11 @@ describe('ProfilePage', () => {
         screen.getByRole('dialog', { name: 'Delete this sighting?' }),
       ).getByRole('button', { name: 'Delete' }),
     )
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Your sighting was deleted.',
-    )
+    expect(
+      (await screen.findByText('Your sighting was deleted.')).closest(
+        '[role="status"]',
+      ),
+    ).not.toBeNull()
     expect(
       screen.queryByRole('link', { name: /^Trondheim, Norway$/ }),
     ).not.toBeInTheDocument()
@@ -117,6 +122,44 @@ describe('ProfilePage', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Profile' }),
     ).toHaveFocus()
+  })
+
+  it('says the sighting was updated when an edit sends the user here', async () => {
+    renderProfile([loaded], {
+      pathname: '/profile',
+      state: { sightingUpdated: true },
+    })
+    const heading = screen.getByRole('heading', { level: 1, name: 'Profile' })
+    const message = screen.getByText('Your sighting was updated.')
+    expect(message.closest('[role="status"]')).not.toBeNull()
+    // Focus moves to the heading, which the message describes, so screen
+    // readers read both on arrival.
+    expect(heading).toHaveFocus()
+    expect(heading).toHaveAccessibleDescription('Your sighting was updated.')
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+  })
+
+  it('closes the message and moves focus to the heading', async () => {
+    renderProfile([loaded], {
+      pathname: '/profile',
+      state: { sightingDeleted: true },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+    expect(
+      screen.queryByText('Your sighting was deleted.'),
+    ).not.toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 1, name: 'Profile' })
+    expect(heading).toHaveFocus()
+    expect(heading).not.toHaveAttribute('aria-describedby')
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+  })
+
+  it('shows no message when nothing was just changed', async () => {
+    renderProfile([loaded])
+    await screen.findByRole('link', { name: 'Trondheim, Norway' })
+    expect(
+      screen.queryByRole('button', { name: 'Close message' }),
+    ).not.toBeInTheDocument()
   })
 
   it('lists the submitted sightings in server order with detail links and semantic headings', async () => {

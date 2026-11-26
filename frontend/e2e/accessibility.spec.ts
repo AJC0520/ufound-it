@@ -120,6 +120,24 @@ const pages: {
     },
   },
   {
+    // Saving an edit ends on the profile with a message in its own colours.
+    name: 'profile page after an edit',
+    path: async (page) => {
+      await submitReport(page, 'Trondheim', '2024-03-10T21:15')
+      const sightingPath = await page
+        .getByRole('link', { name: 'View your sighting' })
+        .getAttribute('href')
+      return `./${sightingPath}/edit`
+    },
+    ready: async (page) => {
+      await expect(page.getByLabel(/^City/)).toHaveValue('Trondheim')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await expect(page.locator('#profile-feedback')).toHaveText(
+        'Your sighting was updated.',
+      )
+    },
+  },
+  {
     // The suggestion adds a button with its own colours to the status line.
     name: 'submit page with a place suggestion',
     path: './#/submit',

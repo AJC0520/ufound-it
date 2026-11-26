@@ -502,9 +502,9 @@ test.describe('after saving a sighting', () => {
     await page.getByLabel('Latitude').fill('51.51')
     await page.getByLabel('Longitude').fill('-0.13')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Sighting updated' }),
-    ).toBeVisible()
+    await expect(page.locator('#profile-feedback')).toHaveText(
+      'Your sighting was updated.',
+    )
     await page.goBack()
     await page.goBack()
 

@@ -48,26 +48,21 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
 
   useDocumentTitle(
     form.submittedId
-      ? editing
-        ? 'Sighting updated'
-        : 'Sighting submitted'
+      ? 'Sighting submitted'
       : editing
         ? 'Edit sighting'
         : 'Report a sighting',
   )
 
+  // Only a new report gets this page. A saved edit goes to the profile.
   if (form.submittedId) {
     return (
       <section className="submit-sighting">
         <BackLink to="/">Back to sightings</BackLink>
         <h1 ref={headingRef} tabIndex={-1}>
-          {editing ? 'Sighting updated' : 'Sighting submitted'}
+          Sighting submitted
         </h1>
-        <p role="status">
-          {editing
-            ? 'Your sighting has been updated.'
-            : 'Your sighting has been added to the collection.'}
-        </p>
+        <p role="status">Your sighting has been added to the collection.</p>
         <div className="submit-sighting__actions">
           <Link
             className="submit-sighting__button"
@@ -75,13 +70,9 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
           >
             View your sighting
           </Link>
-          {editing ? (
-            <Link to="/profile">Back to profile</Link>
-          ) : (
-            <button type="button" onClick={form.startOver}>
-              Submit another
-            </button>
-          )}
+          <button type="button" onClick={form.startOver}>
+            Submit another
+          </button>
         </div>
       </section>
     )
