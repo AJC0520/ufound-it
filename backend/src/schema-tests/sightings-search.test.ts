@@ -297,11 +297,27 @@ describe('sightings search', () => {
     const { sql, params } = listCall()
     assert.ok(
       sql.includes(
-        'WHERE ((s.SHAPE_ID IN (?)) OR MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
+        'WHERE ((s.SHAPE_ID IN (?)) OR (MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE)) + 0 > 0)',
       ),
     )
     assert.ok(!sql.includes('UNION'))
     assert.deepEqual(params, [1, '+light', 21])
+  })
+
+  // A bare MATCH would make MySQL read every match through the FULLTEXT
+  // index and sort them all, instead of reading in date order (#291).
+  it('reads in date order when many match a word that is only in comments', async () => {
+    fakeDatabase([], 20000)
+    await run(SIGHTINGS, { search: 'hovering' })
+
+    const { sql, params } = listCall()
+    assert.ok(
+      sql.includes(
+        'WHERE ((MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE)) + 0 > 0)',
+      ),
+    )
+    assert.ok(!sql.includes('UNION'))
+    assert.deepEqual(params, ['+hovering', 21])
   })
 
   it('uses the indexes when few match or the sort is not by date', async () => {

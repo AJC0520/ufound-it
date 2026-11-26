@@ -195,7 +195,24 @@ export async function searchSql(
   const anyField = matches.map(({ metadata, comments }) =>
     anyOf([metadata, comments].filter((part) => part !== null)),
   )
-  const condition = joinSql(anyField, ' AND ')
+  // When a word matches no place or shape, its condition is MATCH alone,
+  // and MySQL then fetches every match through the FULLTEXT index and sorts
+  // them all, instead of reading in date order and stopping after a page.
+  // At 10x that took "hovering" from 56 ms to 1.7 s. `+ 0 > 0` keeps the
+  // same rows, since a match has a relevance above 0, but hides MATCH from
+  // the index (#291).
+  const rowByRow = matches.map(({ metadata, comments }) =>
+    anyOf(
+      [
+        metadata,
+        comments && {
+          sql: `(${comments.sql}) + 0 > 0`,
+          params: comments.params,
+        },
+      ].filter((part) => part !== null),
+    ),
+  )
+  const condition = joinSql(rowByRow, ' AND ')
 
   // A word that can match nothing means no sighting has every word.
   // Otherwise every word has the comments or a place, so `parts` below is
