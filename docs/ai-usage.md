@@ -124,6 +124,19 @@ whatever the code did. It was removed before the commit. Many of our tests
 are written with AI, and a test like this gives false confidence, so we now
 ask what would make a test fail.
 
+**Measurements that looked too good
+([#332](https://github.com/AJC0520/ufound-it/issues/332)).**
+Claude Code measured the search page's layout shift with a Playwright
+script that delays each GraphQL answer. After the fix it reported 0 in
+every run, but its shell loop had passed all the delays as one argument,
+so nothing was delayed. Run again properly, the two causes in the issue
+were gone, and it found a third: the footer being pushed off the screen
+when the results load last. It then wrote an e2e test for the shift, but
+`npm run test:e2e` uses the Vite dev server, which adds the CSS after the
+first paint and shifts by itself. So the test measured Vite, not our
+page, and was dropped. Numbers from AI need the same check as its code:
+what would make them wrong?
+
 **Acting without asking.** Sometimes, while working with Claude Code in
 VS Code, it created a new branch without being asked. It was quick to undo,
 but it is the kind of step AGENTS.md says to ask about, and it shows that

@@ -16,9 +16,11 @@ const options = [
 function Filter({
   initialSelected = [],
   countsLoaded = true,
+  loading = false,
 }: {
   initialSelected?: string[]
   countsLoaded?: boolean
+  loading?: boolean
 }) {
   const [selected, setSelected] = useState(initialSelected)
   const [open, setOpen] = useState(false)
@@ -26,7 +28,8 @@ function Filter({
     <MultiChoiceFilter
       id="filter-country"
       label="Country"
-      options={options}
+      options={loading ? [] : options}
+      loading={loading}
       countsLoaded={countsLoaded}
       selected={selected}
       open={open}
@@ -44,6 +47,15 @@ function optionNames() {
 }
 
 describe('MultiChoiceFilter', () => {
+  it('says the options are loading, rather than that there are none', async () => {
+    const user = userEvent.setup()
+    render(<Filter loading countsLoaded={false} />)
+
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
+    expect(screen.getByText('Loading options...')).toBeVisible()
+    expect(screen.queryByText('No options found.')).not.toBeInTheDocument()
+  })
+
   it('shows only the selection on the button, named with the label', async () => {
     const user = userEvent.setup()
     render(<Filter />)

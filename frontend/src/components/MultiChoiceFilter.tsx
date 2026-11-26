@@ -13,6 +13,8 @@ interface MultiChoiceFilterProps {
   label: string
   /** Counts are left out until the first search has loaded them. */
   options: FilterOption[]
+  /** The options themselves are still loading. */
+  loading?: boolean
   countsLoaded: boolean
   selected: string[]
   open: boolean
@@ -26,6 +28,7 @@ export default function MultiChoiceFilter({
   id,
   label,
   options,
+  loading = false,
   countsLoaded,
   selected,
   open,
@@ -158,7 +161,8 @@ export default function MultiChoiceFilter({
                 {withoutResults.map(renderOption)}
               </div>
             )}
-            {matching.length === 0 && <p>No options found.</p>}
+            {loading && <p>Loading options...</p>}
+            {!loading && matching.length === 0 && <p>No options found.</p>}
           </div>
         </fieldset>
       </div>

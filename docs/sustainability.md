@@ -285,6 +285,16 @@ happens before or after the first paint depends on how fast the API
 answers, so it varies between runs. On 14 November it scored 94, before
 phones showed "On this day".
 
+[#332](https://github.com/AJC0520/ufound-it/issues/332) reserves the
+space instead. The count under "On this day" always has its line, and on
+phones three empty cards hold the cards' place until they arrive. The filter
+loading text is only read by screen readers, and the Shape and Country lists
+say "Loading options..." while they are empty. While the results load, their
+message is a screen high, so the footer is not pushed off the screen either.
+On a local build, three mobile runs went from a layout shift of 0.57, 0.06
+and 0.06 (scores 70, 93, 93) to 0.003 in each (92, 93, 88). The table above
+is from before the fix and is measured again once it is deployed.
+
 On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
 98 on desktop (456 KiB). The detail page scored 91 and 99, with 244 and
 366 KiB.
@@ -294,8 +304,8 @@ On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
 - Map tiles are still the largest single cost: a quarter of the search
   page's first visit on desktop, almost a third of the detail page, and
   almost all of the 563 kB for scrolling through 20 results.
-- The search page shifts on phones while it loads (see Lighthouse above).
-  Reserving the space for "On this day" and the loading line would fix it.
+- A search with fewer results than fill a screen still moves the footer up
+  once when they arrive, since a screen's height is kept free for them.
 - The JavaScript every page loads (161 kB gzipped) includes the search
   page, so someone who only opens a link to a detail page downloads it too.
 - A reload asks for every GraphQL query again (9.6 kB, 3.7 kB gzipped),

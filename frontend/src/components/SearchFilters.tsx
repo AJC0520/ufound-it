@@ -189,6 +189,7 @@ export default function SearchFilters({
             label="Shape"
             hintId="filter-shape-hint"
             options={shapes}
+            loading={loading}
             countsLoaded={shapeCounts !== undefined}
             selected={filters.shape}
             open={openFilter === 'shape'}
@@ -199,6 +200,7 @@ export default function SearchFilters({
             id="filter-country"
             label="Country"
             options={countries}
+            loading={loading}
             countsLoaded={countryCounts !== undefined}
             selected={filters.country}
             open={openFilter === 'country'}
@@ -226,9 +228,15 @@ export default function SearchFilters({
           </div>
         </div>
       </fieldset>
-      {(loading || error || active.length > 0) && (
+      {/* Only for screen readers. A visible line here would appear and then
+          disappear, moving the results. Sighted users see that the options
+          are loading when they open a list. The status is always there, so
+          screen readers notice when its text changes. */}
+      <p role="status" className="search-filters__visually-hidden">
+        {loading ? 'Loading filter options...' : ''}
+      </p>
+      {(error || active.length > 0) && (
         <div className="search-filters__status">
-          {loading && <p role="status">Loading filter options...</p>}
           {error && (
             <p role="alert">
               Could not load filter options.{' '}

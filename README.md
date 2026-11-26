@@ -479,8 +479,9 @@ The app only downloads and computes what the user sees:
 
 Measured on the deployed site on 26 November 2026, the first visit to the
 search page on desktop is 16 requests and 247 kB. Lighthouse Performance is
-100 on desktop and 73 on mobile, where the page shifts while it loads. Everything we do, all measurements and the
-known gaps are in
+100 on desktop and 73 on mobile, where the page shifted while it loaded.
+That is fixed, and on a local build the shift went from 0.57 to 0.003.
+Everything we do, all measurements and the known gaps are in
 [docs/sustainability.md](docs/sustainability.md).
 
 ## Technology Choices
