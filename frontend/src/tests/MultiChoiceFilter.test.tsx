@@ -1,0 +1,147 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { describe, expect, it } from 'vitest'
+import MultiChoiceFilter from '../components/MultiChoiceFilter'
+
+const options = [
+  { value: 'ca', label: 'Canada', count: 2 },
+  { value: 'gb', label: 'United Kingdom', count: 0 },
+  { value: 'no', label: 'Norway', count: 4 },
+  { value: 'se', label: 'Sweden', count: 0 },
+  { value: 'us', label: 'United States', count: 6 },
+]
+
+// Holds the selection and open state, like SearchFilters does.
+function Filter({
+  initialSelected = [],
+  countsLoaded = true,
+}: {
+  initialSelected?: string[]
+  countsLoaded?: boolean
+}) {
+  const [selected, setSelected] = useState(initialSelected)
+  const [open, setOpen] = useState(false)
+  return (
+    <MultiChoiceFilter
+      id="filter-country"
+      label="Country"
+      options={options}
+      countsLoaded={countsLoaded}
+      selected={selected}
+      open={open}
+      onChange={setSelected}
+      onOpenChange={setOpen}
+    />
+  )
+}
+
+function optionNames() {
+  const list = screen.getByRole('group', { name: 'Country options' })
+  return within(list)
+    .getAllByRole('checkbox')
+    .map((checkbox) => checkbox.closest('label')?.textContent)
+}
+
+describe('MultiChoiceFilter', () => {
+  it('shows only the selection on the button, named with the label', async () => {
+    const user = userEvent.setup()
+    render(<Filter />)
+
+    const button = screen.getByRole('button', { name: 'Country All' })
+    expect(button).toHaveTextContent(/^All$/)
+
+    await user.click(button)
+    await user.click(screen.getByRole('checkbox', { name: 'Norway (4)' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Canada (2)' }))
+    expect(
+      screen.getByRole('button', { name: 'Country 2 selected' }),
+    ).toHaveTextContent(/^2 selected$/)
+  })
+
+  it('lists options without results below the rest, under a heading', async () => {
+    const user = userEvent.setup()
+    render(<Filter />)
+
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
+
+    expect(optionNames()).toEqual([
+      'Canada (2)',
+      'Norway (4)',
+      'United States (6)',
+      'United Kingdom (0)',
+      'Sweden (0)',
+    ])
+    const empty = screen.getByRole('group', {
+      name: 'No results with your other filters',
+    })
+    expect(
+      within(empty)
+        .getAllByRole('checkbox')
+        .map((checkbox) => checkbox.closest('label')?.textContent),
+    ).toEqual(['United Kingdom (0)', 'Sweden (0)'])
+
+    // They can still be ticked, and stay where they are until it closes.
+    await user.click(screen.getByRole('checkbox', { name: 'Sweden (0)' }))
+    expect(
+      within(empty).getByRole('checkbox', { name: 'Sweden (0)' }),
+    ).toBeChecked()
+  })
+
+  it('keeps a selected option without results at the top', async () => {
+    const user = userEvent.setup()
+    render(<Filter initialSelected={['se']} />)
+
+    await user.click(screen.getByRole('button', { name: 'Country 1 selected' }))
+
+    expect(optionNames()[0]).toBe('Sweden (0)')
+    expect(
+      within(
+        screen.getByRole('group', {
+          name: 'No results with your other filters',
+        }),
+      ).queryByRole('checkbox', { name: /Sweden/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not set any apart until the counts have loaded', async () => {
+    const user = userEvent.setup()
+    render(<Filter countsLoaded={false} />)
+
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
+
+    expect(optionNames()).toHaveLength(options.length)
+    expect(
+      screen.queryByRole('group', {
+        name: 'No results with your other filters',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('lists selected options first when it opens, not while ticking', async () => {
+    const user = userEvent.setup()
+    render(<Filter initialSelected={['us']} />)
+
+    await user.click(screen.getByRole('button', { name: 'Country 1 selected' }))
+    expect(optionNames().slice(0, 3)).toEqual([
+      'United States (6)',
+      'Canada (2)',
+      'Norway (4)',
+    ])
+
+    await user.click(screen.getByRole('checkbox', { name: 'Norway (4)' }))
+    expect(optionNames().slice(0, 3)).toEqual([
+      'United States (6)',
+      'Canada (2)',
+      'Norway (4)',
+    ])
+
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Country 2 selected' }))
+    expect(optionNames().slice(0, 3)).toEqual([
+      'Norway (4)',
+      'United States (6)',
+      'Canada (2)',
+    ])
+  })
+})

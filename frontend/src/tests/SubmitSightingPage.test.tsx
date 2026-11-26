@@ -1015,7 +1015,7 @@ describe('SubmitSightingPage', () => {
       const user = userEvent.setup()
       renderWithFakeDatabase('/')
       // The filter options have been loaded and are now in Apollo's cache.
-      const countryFilter = screen.getByLabelText('Country')
+      const countryFilter = screen.getByRole('group', { name: 'Country' })
       await user.click(
         within(countryFilter).getByRole('button', { name: 'Country All' }),
       )
@@ -1035,14 +1035,20 @@ describe('SubmitSightingPage', () => {
       fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
 
       await user.click(
-        within(screen.getByLabelText('Country')).getByRole('button', {
-          name: 'Country All',
-        }),
+        within(screen.getByRole('group', { name: 'Country' })).getByRole(
+          'button',
+          {
+            name: 'Country All',
+          },
+        ),
       )
       expect(
-        await within(screen.getByLabelText('Country')).findByRole('checkbox', {
-          name: 'Sweden (1)',
-        }),
+        await within(screen.getByRole('group', { name: 'Country' })).findByRole(
+          'checkbox',
+          {
+            name: 'Sweden (1)',
+          },
+        ),
       ).toBeInTheDocument()
     })
   })

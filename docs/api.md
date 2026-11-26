@@ -82,8 +82,8 @@ cursors they share.
   `me.sightings`. `Sighting.favoritedByMe` says if the current user has saved
   one, and is `false` without a key. A response asks the database once for all
   of its sightings, not once for each.
-- `shapes` and `countries` return every shape and country code in the
-  database, for the filter lists.
+- `shapes` returns every shape in the database, and `countries` every
+  country code that has a sighting, for the filter lists.
 - `placeSuggestion(search)` corrects misspelled city and country names in a
   place search, such as "Trondheim, Norway" for "Trondhiem, Norway", or
   returns null. The report form asks for it when its place search finds

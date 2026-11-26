@@ -11,7 +11,9 @@ interface FilterOption {
 interface MultiChoiceFilterProps {
   id: string
   label: string
+  /** Counts are left out until the first search has loaded them. */
   options: FilterOption[]
+  countsLoaded: boolean
   selected: string[]
   open: boolean
   searchable?: boolean
@@ -24,6 +26,7 @@ export default function MultiChoiceFilter({
   id,
   label,
   options,
+  countsLoaded,
   selected,
   open,
   searchable = false,
@@ -33,11 +36,33 @@ export default function MultiChoiceFilter({
 }: MultiChoiceFilterProps) {
   const [search, setSearch] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
+  // What was selected when the list opened. Those options go first, and
+  // stay where they are until it closes, so an option doesn't jump away
+  // from the pointer or keyboard focus when it is (un)ticked.
+  const [pinned, setPinned] = useState<string[]>(selected)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setPinned(selected)
+  }
   const selectionLabel = selected.length ? `${selected.length} selected` : 'All'
-  const visibleOptions = options.filter((option) =>
-    option.label
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase()),
+  const query = search.trim().toLocaleLowerCase()
+  const matching = options
+    .filter((option) => option.label.toLocaleLowerCase().includes(query))
+    .sort(
+      (left, right) =>
+        Number(pinned.includes(right.value)) -
+        Number(pinned.includes(left.value)),
+    )
+  // Options with no results, given the other filters, go below the rest,
+  // since ticking them adds nothing. They stay tickable rather than
+  // disabled, so they can still be found and read with the keyboard.
+  const isEmpty = (option: FilterOption) => countsLoaded && option.count === 0
+  const withResults = matching.filter(
+    (option) => !isEmpty(option) || pinned.includes(option.value),
+  )
+  const withoutResults = matching.filter(
+    (option) => isEmpty(option) && !pinned.includes(option.value),
   )
 
   function toggle(value: string) {
@@ -45,6 +70,24 @@ export default function MultiChoiceFilter({
       selected.includes(value)
         ? selected.filter((item) => item !== value)
         : [...selected, value],
+    )
+  }
+
+  function renderOption(option: FilterOption) {
+    return (
+      <label
+        className={`search-filters__option${isEmpty(option) ? ' search-filters__option--empty' : ''}`}
+        key={option.value}
+      >
+        <input
+          type="checkbox"
+          checked={selected.includes(option.value)}
+          onChange={() => toggle(option.value)}
+        />
+        <span>
+          {option.label} ({option.count.toLocaleString()})
+        </span>
+      </label>
     )
   }
 
@@ -64,10 +107,13 @@ export default function MultiChoiceFilter({
           id={id}
           aria-expanded={open}
           aria-controls={`${id}-options`}
+          // The visible label above already names the filter, so the button
+          // only shows the selection, but screen readers still hear both.
+          aria-labelledby={`${id}-label ${id}-value`}
           aria-describedby={hintId}
           onClick={() => onOpenChange(!open)}
         >
-          <span>{`${label} ${selectionLabel}`}</span>
+          <span id={`${id}-value`}>{selectionLabel}</span>
         </button>
         {/* Focusable, but not a tab stop. Clicking an option's name, which
             can't take focus itself, would otherwise move focus to the page's
@@ -99,19 +145,20 @@ export default function MultiChoiceFilter({
             </label>
           )}
           <div className="search-filters__options">
-            {visibleOptions.map((option) => (
-              <label className="search-filters__option" key={option.value}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(option.value)}
-                  onChange={() => toggle(option.value)}
-                />
-                <span>
-                  {option.label} ({option.count.toLocaleString()})
-                </span>
-              </label>
-            ))}
-            {visibleOptions.length === 0 && <p>No options found.</p>}
+            {withResults.map(renderOption)}
+            {withoutResults.length > 0 && (
+              <div
+                className="search-filters__options-empty"
+                role="group"
+                aria-labelledby={`${id}-empty-label`}
+              >
+                <p id={`${id}-empty-label`}>
+                  No results with your other filters
+                </p>
+                {withoutResults.map(renderOption)}
+              </div>
+            )}
+            {matching.length === 0 && <p>No options found.</p>}
           </div>
         </fieldset>
       </div>

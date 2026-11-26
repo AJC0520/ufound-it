@@ -212,6 +212,7 @@ export const typeDefs = `#graphql
     onThisDay(month: Int!, day: Int!): OnThisDay!
 
     shapes: [String!]!
+    "Country codes that have at least one sighting."
     countries: [String!]!
 
     "Returns null if the id does not exist."

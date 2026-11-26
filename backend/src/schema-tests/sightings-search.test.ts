@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it, mock } from 'node:test'
 import { pool } from '../db/pool.ts'
+import { COUNTRIES_SQL } from '../db/sighting-search.ts'
 import {
   SIGHTINGS,
   calls,
@@ -20,29 +21,28 @@ describe('filter options', () => {
   const options = [
     {
       field: 'shapes',
-      column: 'NAME',
-      table: 'SHAPES',
+      sql: 'SELECT DISTINCT NAME AS value FROM SHAPES WHERE NAME IS NOT NULL ORDER BY NAME ASC',
       values: ['circle', 'light', 'triangle'],
     },
     {
       field: 'countries',
-      column: 'COUNTRY',
-      table: 'LOCATIONS',
+      sql: COUNTRIES_SQL,
       values: ['ca', 'fr', 'jp', 'no', 'nz', 'us'],
     },
   ]
 
-  for (const { field, column, table, values } of options) {
+  it('returns only countries that have a sighting', () => {
+    assert.match(COUNTRIES_SQL, /EXISTS \(SELECT 1 FROM UFO_SIGHTINGS s/)
+  })
+
+  for (const { field, sql, values } of options) {
     it(`returns ${field} selected distinctly, without nulls and sorted by the database`, async () => {
       fakeDatabase(values.map((value) => ({ value })))
       const data = await run(`{ ${field} }`)
 
       assert.deepEqual(data[field], values)
       assert.equal(calls.length, 1)
-      assert.equal(
-        calls[0].sql,
-        `SELECT DISTINCT ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL ORDER BY ${column} ASC`,
-      )
+      assert.equal(calls[0].sql, sql)
       assert.deepEqual(calls[0].params, [])
     })
 
