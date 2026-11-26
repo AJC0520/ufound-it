@@ -7,8 +7,12 @@ test('front page shows sightings', async ({ page }) => {
   await page.goto('./')
 
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sightings' }),
+    page.getByRole('heading', { level: 2, name: 'Sightings' }),
   ).toBeVisible()
+  // The splash heading is the page's only h1.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(
+    'Something up there?',
+  )
   await expect(
     page.getByText(
       `Showing ${MOCK_PAGE_SIZE} of ${mockSightings.length} results`,

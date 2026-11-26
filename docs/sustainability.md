@@ -65,10 +65,12 @@
   Data the browser already has is not sent again: going back from a detail
   page sends no requests at all, and a reload transfers 22 kB instead of
   324 kB.
-- **Compression.** Apache gzips the HTML, CSS and JavaScript files. The
-  JavaScript every page loads is 504 kB, but only 162 kB is sent, about 68 %
-  less data to transfer. GraphQL answers are not compressed yet (see the
-  known gaps).
+- **Compression.** Apache gzips the HTML, CSS and JavaScript files, and also GraphQL
+  responses. The JavaScript every page loads is 504 kB, but only 162 kB is sent, about 68 %
+  less data to transfer. GraphQL responses are also compressed: a page of 10 sightings
+  is 3,499 bytes as sent uncompressed and 1,168 bytes gzipped, 67 % less, and every
+  search, filter and "Load more" sends one. With compression enabled on
+  `/project2/graphql`, the download size is halved, reducing bandwidth and latency.
 - **Dark mode.** Follows the system setting, with a toggle in the header. On
   OLED screens, used in many phones, dark pixels use less power, so the
   battery lasts longer. In dark mode the map tiles are darkened with a CSS
@@ -263,12 +265,6 @@ search page on mobile also includes the `OnThisDay` request.
   630 kB for scrolling through 20 results.
 - The JavaScript every page loads (162 kB gzipped) includes the search
   page, so someone who only opens a link to a detail page downloads it too.
-- GraphQL answers are sent uncompressed, also when the browser asks for gzip.
-  Apache's `mod_deflate` on Ubuntu only compresses the types in its list, and
-  `application/json` isn't one of them. A page of 10 sightings is 3,499 bytes
-  as sent and 1,168 bytes gzipped, 67 % less, and every search, filter and
-  "Load more" sends one. Adding `application/json` to the list for
-  `/project2/graphql` would fix it.
 - A reload asks for every GraphQL query again (21 kB), since Apollo's cache
   is only kept in memory. That keeps the results fresh.
 - Apache adds `-gzip` to the ETag of a compressed `index.html`, but doesn't

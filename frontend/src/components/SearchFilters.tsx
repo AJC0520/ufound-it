@@ -141,7 +141,6 @@ export default function SearchFilters({
 
   function clear() {
     onClear()
-    focusField('shape')
   }
 
   // The messages are outside the fieldset, so on wide screens the fields

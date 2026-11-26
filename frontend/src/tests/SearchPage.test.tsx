@@ -450,6 +450,22 @@ describe('SearchPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('clears all filters without moving focus to shape', async () => {
+    const user = userEvent.setup()
+    renderSearchPage('/?country=no&shape=light&from=2008-01-01')
+    await screen.findByText('1 result')
+    const clear = screen.getByRole('button', { name: 'Clear filters' })
+    const shapeButton = screen.getByRole('button', { name: 'Shape 1 selected' })
+    clear.focus()
+    await user.click(clear)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('list', { name: 'Active filters' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(shapeButton).not.toHaveFocus()
+  })
+
   it('shows and hides the filter fields from the Filters toggle', async () => {
     const user = userEvent.setup()
     renderSearchPage()
@@ -793,7 +809,7 @@ describe('SearchPage', () => {
       ).toBeInTheDocument()
       // The map the user pressed is gone, so focus goes to the results.
       expect(
-        screen.getByRole('heading', { name: 'Sightings', level: 1 }),
+        screen.getByRole('heading', { name: 'Sightings', level: 2 }),
       ).toHaveFocus()
     })
 

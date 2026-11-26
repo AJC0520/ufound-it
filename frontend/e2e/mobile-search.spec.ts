@@ -18,7 +18,7 @@ test.describe('on a phone', () => {
   }) => {
     await expect(page.getByRole('button', { name: 'Country All' })).toBeHidden()
     await expect(
-      page.locator('.sighting-list__item h2 a').first(),
+      page.locator('.sighting-list__item h3 a').first(),
     ).toBeInViewport()
     // The list has no maps, so it loads no map tiles either.
     await expect(page.locator('.sighting-list .leaflet-container')).toHaveCount(

@@ -9,6 +9,7 @@ import {
 import { useMap, useMapEvents } from 'react-leaflet'
 import type { SightingClustersVariables } from '../graphql/queries'
 import type { MapView } from '../hooks/use-sighting-search'
+import './MapControls.css'
 
 export interface Viewport {
   zoom: number
@@ -99,7 +100,7 @@ export function CtrlScrollZoom() {
   // anyway, so it is hidden from it. The zoom buttons and the keyboard do
   // the same.
   return (
-    <div className="cluster-map__hint" aria-hidden="true" data-shown={hint}>
+    <div className="map-scroll-hint" aria-hidden="true" data-shown={hint}>
       Hold {isMac ? '⌘' : 'Ctrl'} and scroll to zoom the map
     </div>
   )

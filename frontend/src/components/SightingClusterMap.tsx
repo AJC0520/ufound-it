@@ -179,7 +179,9 @@ function SightingClusterMap({
   return (
     <section className="sighting-results" aria-labelledby="results-heading">
       <div className="sighting-results__header">
-        <h1 id="results-heading">Sightings</h1>
+        {/* An h2, since the map is only shown on the front page, under the
+            splash heading, which is the page's h1. */}
+        <h2 id="results-heading">Sightings</h2>
         <p aria-live="polite">{summary}</p>
       </div>
 
