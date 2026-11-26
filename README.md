@@ -478,9 +478,9 @@ The app only downloads and computes what the user sees:
   Nominatim, and CI caches and reuses what it has already done.
 - **Dark mode**, which uses less power on OLED screens.
 
-Measured on the deployed site on 14 November 2026, the first visit to the
-search page on desktop is 17 requests and 324 kB. Lighthouse Performance is
-94 on mobile and 100 on desktop. Everything we do, all measurements and the
+Measured on the deployed site on 26 November 2026, the first visit to the
+search page on desktop is 16 requests and 247 kB. Lighthouse Performance is
+100 on desktop and 73 on mobile, where the page shifts while it loads. Everything we do, all measurements and the
 known gaps are in
 [docs/sustainability.md](docs/sustainability.md).
 
