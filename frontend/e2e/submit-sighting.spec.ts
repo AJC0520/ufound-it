@@ -453,7 +453,7 @@ test('a place can be found and set with the keyboard alone', async ({
   ).toBeVisible()
   expect(queries).toEqual(['roswell'])
 
-  await panMap(page, 'ArrowDown')
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
 
   await expect(fields.city).toHaveValue('Roswell')
