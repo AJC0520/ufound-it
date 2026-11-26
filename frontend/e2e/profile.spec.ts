@@ -336,10 +336,13 @@ for (const viewport of [
       name: 'Delete sighting in Trondheim, Norway',
     })
     await expect(remove).toBeVisible()
-    page.once('dialog', (dialog) => dialog.dismiss())
+    const dialog = page.getByRole('dialog', { name: 'Delete this sighting?' })
     await remove.click()
-    await expect(main.getByRole('listitem')).toHaveCount(2)
-    expect(deleteRequests).toBe(0)
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText(
+      'Your sighting in Trondheim, Norway will be deleted.',
+    )
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
     const { violations } = await new AxeBuilder({ page })
       .withTags([
         'wcag2a',
@@ -360,8 +363,14 @@ for (const viewport of [
       path: `test-results/delete-profile-${viewport.label}.png`,
       fullPage: true,
     })
-    page.once('dialog', (dialog) => dialog.accept())
-    await remove.focus()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(remove).toBeFocused()
+    await expect(main.getByRole('listitem')).toHaveCount(2)
+    expect(deleteRequests).toBe(0)
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(main.getByRole('status')).toHaveText(
       'Your sighting was deleted.',
@@ -396,11 +405,13 @@ for (const viewport of [
     await expect(
       main.getByRole('heading', { level: 1, name: 'Trondheim, Norway' }),
     ).toBeVisible()
-    page.once('dialog', (dialog) => dialog.accept())
     await main
       .getByRole('button', { name: 'Delete sighting in Trondheim, Norway' })
-      .focus()
-    await page.keyboard.press('Enter')
+      .click()
+    await page
+      .getByRole('dialog', { name: 'Delete this sighting?' })
+      .getByRole('button', { name: 'Delete' })
+      .click()
     await expect(page).toHaveURL(/#\/profile$/)
     await expect(
       main.getByRole('heading', { level: 1, name: 'Profile' }),
@@ -431,16 +442,19 @@ test('a failed deletion keeps the detail page and can be retried', async ({
   const remove = page.getByRole('button', {
     name: 'Delete sighting in Trondheim, Norway',
   })
-  page.once('dialog', (dialog) => dialog.accept())
+  const confirm = page
+    .getByRole('dialog', { name: 'Delete this sighting?' })
+    .getByRole('button', { name: 'Delete' })
   await remove.click()
+  await confirm.click()
   await expect(page.getByRole('alert')).toContainText(
     'Could not delete your sighting.',
   )
   await expect(
     page.getByRole('heading', { level: 1, name: 'Trondheim, Norway' }),
   ).toBeVisible()
-  page.once('dialog', (dialog) => dialog.accept())
   await remove.click()
+  await confirm.click()
   await expect(page).toHaveURL(/#\/profile$/)
   await expect(
     page.getByRole('main').getByRole('link', { name: 'Report a sighting' }),

@@ -2,9 +2,15 @@ import {
   MockedProvider,
   type MockedProviderProps,
 } from '@apollo/client/testing/react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { GraphQLError } from 'graphql'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import DeleteSightingButton from '../components/DeleteSightingButton'
 import { createCache } from '../graphql/client'
 import { DELETE_SIGHTING_MUTATION } from '../graphql/mutations'
@@ -87,8 +93,25 @@ function renderDelete(
   return { cache, onDeleted }
 }
 
-beforeEach(() => vi.spyOn(window, 'confirm').mockReturnValue(true))
 afterEach(() => vi.restoreAllMocks())
+
+function deleteButton() {
+  return screen.getByRole('button', {
+    name: 'Delete sighting in Trondheim, Norway',
+  })
+}
+
+// A closed dialog is hidden, so it is found with hidden: true to check that
+// it is closed.
+function dialog() {
+  return screen.getByRole('dialog', { hidden: true })
+}
+
+// Opens the dialog and confirms in it, as a user would.
+function confirmDelete() {
+  fireEvent.click(deleteButton())
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }))
+}
 
 describe('DeleteSightingButton', () => {
   it("does not show a delete action for another user's sighting", () => {
@@ -96,18 +119,21 @@ describe('DeleteSightingButton', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('asks for confirmation before deleting and leaves all data intact on cancel', () => {
-    vi.mocked(window.confirm).mockReturnValue(false)
+  it('opens a dialog with Cancel focused and keeps all data on cancel', () => {
     const result = vi.fn(() => deleted.result)
     const { cache, onDeleted } = renderDelete([{ request, result }])
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Delete sighting in Trondheim, Norway',
-      }),
+    expect(dialog()).not.toHaveAttribute('open')
+    fireEvent.click(deleteButton())
+    expect(dialog()).toHaveAttribute('open')
+    expect(dialog()).toHaveAccessibleName('Delete this sighting?')
+    expect(dialog()).toHaveAccessibleDescription(
+      'Your sighting in Trondheim, Norway will be deleted. This cannot be undone.',
     )
-    expect(window.confirm).toHaveBeenCalledWith(
-      'Delete your sighting in Trondheim, Norway? This cannot be undone.',
-    )
+    const cancel = within(dialog()).getByRole('button', { name: 'Cancel' })
+    expect(cancel).toHaveFocus()
+    fireEvent.click(cancel)
+    expect(dialog()).not.toHaveAttribute('open')
+    expect(deleteButton()).toHaveFocus()
     expect(result).not.toHaveBeenCalled()
     expect(onDeleted).not.toHaveBeenCalled()
     expect(profileIds(cache)).toEqual([sighting.id, other.id])
@@ -115,11 +141,8 @@ describe('DeleteSightingButton', () => {
 
   it('removes only the deleted entity from profile/detail caches and invalidates search results', async () => {
     const { cache, onDeleted } = renderDelete([deleted])
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Delete sighting in Trondheim, Norway',
-      }),
-    )
+    confirmDelete()
+    expect(dialog()).not.toHaveAttribute('open')
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
     expect(profileIds(cache)).toEqual([other.id])
     expect(
@@ -139,15 +162,12 @@ describe('DeleteSightingButton', () => {
   it('sends one delete request for repeated clicks while the request is pending', async () => {
     const result = vi.fn(() => deleted.result)
     const { onDeleted } = renderDelete([{ request, result, delay: 50 }])
-    const button = screen.getByRole('button', {
-      name: 'Delete sighting in Trondheim, Norway',
-    })
-    fireEvent.click(button)
-    fireEvent.click(button)
-    expect(button).toHaveAttribute('aria-disabled', 'true')
+    confirmDelete()
+    fireEvent.click(deleteButton())
+    expect(deleteButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(dialog()).not.toHaveAttribute('open')
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
     expect(result).toHaveBeenCalledTimes(1)
-    expect(window.confirm).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the sighting and exposes a retryable error when the server rejects deletion', async () => {
@@ -164,16 +184,13 @@ describe('DeleteSightingButton', () => {
       },
       deleted,
     ])
-    const button = screen.getByRole('button', {
-      name: 'Delete sighting in Trondheim, Norway',
-    })
-    fireEvent.click(button)
+    confirmDelete()
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not delete your sighting.',
     )
     expect(profileIds(cache)).toEqual([sighting.id, other.id])
     expect(onDeleted).not.toHaveBeenCalled()
-    fireEvent.click(button)
+    confirmDelete()
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1))
   })
 })
