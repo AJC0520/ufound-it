@@ -610,8 +610,9 @@ describe('sightings area filter', () => {
     )
 
     assert.deepEqual(sightingClusters, [{ exact: false }])
-    assert.match(calls[0].sql, /MIN\(latitude\) = MAX\(latitude\)/)
-    assert.match(calls[0].sql, /MIN\(longitude\) = MAX\(longitude\)/)
+    // Each place's lowest and highest position, compared across the group.
+    assert.match(calls[0].sql, /MIN\(minLatitude\) = MAX\(maxLatitude\)/)
+    assert.match(calls[0].sql, /MIN\(minLongitude\) = MAX\(maxLongitude\)/)
   })
 })
 

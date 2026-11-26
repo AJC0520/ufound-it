@@ -181,7 +181,7 @@ export const typeDefs = `#graphql
     count: Int!
     "One of the sightings in it. If count is 1, it is the sighting."
     sightingId: ID!
-    "The place of the sighting nearest this group's average-position pin."
+    "The place with the most sightings in the group, in the country most of them are in."
     city: String
     state: String
     country: String
