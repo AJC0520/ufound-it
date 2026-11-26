@@ -4,7 +4,7 @@ import {
 } from '@apollo/client/testing/react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { GraphQLError } from 'graphql'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localStorageAuthStorage } from '../graphql/auth-link'
 import { createCache } from '../graphql/client'
@@ -65,6 +65,12 @@ const saved = {
   result: { data: { updateSighting: updated } },
 }
 
+/** Stands in for the profile, and shows the state the edit page sent. */
+function ProfileStub() {
+  const { state } = useLocation()
+  return <h1>Profile {JSON.stringify(state)}</h1>
+}
+
 function renderEdit(
   mocks: MockedProviderProps['mocks'],
   cache = createCache(),
@@ -83,6 +89,7 @@ function renderEdit(
       <MemoryRouter initialEntries={['/sightings/50/edit']}>
         <Routes>
           <Route path="/sightings/:id/edit" element={<EditSightingPage />} />
+          <Route path="/profile" element={<ProfileStub />} />
         </Routes>
       </MemoryRouter>
     </MockedProvider>,
@@ -134,9 +141,10 @@ describe('EditSightingPage', () => {
     })
     renderEdit([loaded, saved], cache)
     await changeReport()
+    // A saved edit ends on the profile, which shows the message.
     expect(
-      await screen.findByRole('heading', { name: 'Sighting updated' }),
-    ).toHaveFocus()
+      await screen.findByRole('heading', { name: /^Profile/ }),
+    ).toHaveTextContent('"sightingUpdated":true')
     expect(
       cache.readQuery({ query: SIGHTING_QUERY, variables: { id: '50' } })
         ?.sighting?.comments,
@@ -146,9 +154,6 @@ describe('EditSightingPage', () => {
         .city,
     ).toBe('oslo')
     expect(localStorageAuthStorage.getKey()).toBe('owner-test-key')
-    expect(
-      screen.getByRole('link', { name: 'Back to profile' }),
-    ).toHaveAttribute('href', '/profile')
   })
 
   it('drops the cached map groups so the edited sighting shows where it is now', async () => {
@@ -173,7 +178,7 @@ describe('EditSightingPage', () => {
     })
     renderEdit([loaded, saved], cache)
     await changeReport()
-    await screen.findByRole('heading', { name: 'Sighting updated' })
+    await screen.findByRole('heading', { name: /^Profile/ })
     expect(cache.readQuery(map)).toBeNull()
   })
 

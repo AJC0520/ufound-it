@@ -242,10 +242,15 @@ for (const viewport of [
     })
     await page.getByRole('button', { name: 'Save changes' }).focus()
     await page.keyboard.press('Enter')
+    // A saved edit ends on the profile with a message.
+    await expect(page).toHaveURL(/#\/profile$/)
     await expect(
-      main.getByRole('heading', { name: 'Sighting updated' }),
+      main.getByRole('heading', { level: 1, name: 'Profile' }),
     ).toBeFocused()
-    await main.getByRole('link', { name: 'View your sighting' }).click()
+    await expect(main.locator('#profile-feedback')).toHaveText(
+      'Your sighting was updated.',
+    )
+    await main.getByRole('link', { name: /^oslo, Norway$/i }).click()
     await expect(
       main.getByRole('heading', { level: 1, name: 'Oslo, Norway' }),
     ).toBeVisible()
@@ -256,13 +261,14 @@ for (const viewport of [
     await expect(page.getByLabel(/^City/)).toHaveValue('oslo')
     await page.getByLabel('Description').fill('Second edit from detail.')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(
-      main.getByRole('heading', { name: 'Sighting updated' }),
-    ).toBeVisible()
-    await main.getByRole('link', { name: 'Back to profile' }).click()
+    await expect(main.locator('#profile-feedback')).toHaveText(
+      'Your sighting was updated.',
+    )
     await expect(main.getByText('Second edit from detail.')).toBeVisible()
+    // The message is for arriving after the edit, not for every visit.
     await page.reload()
     await expect(main.getByText('Second edit from detail.')).toBeVisible()
+    await expect(main.locator('#profile-feedback')).toBeEmpty()
     await main.getByRole('link', { name: 'Back to sightings' }).click()
     await expect(
       main.getByRole('link', { name: /^oslo, Norway$/i }),
@@ -380,7 +386,7 @@ for (const viewport of [
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
-    await expect(main.getByRole('status')).toHaveText(
+    await expect(main.locator('#profile-feedback')).toHaveText(
       'Your sighting was deleted.',
     )
     await expect(
@@ -424,7 +430,7 @@ for (const viewport of [
     await expect(
       main.getByRole('heading', { level: 1, name: 'Profile' }),
     ).toBeFocused()
-    await expect(main.getByRole('status')).toHaveText(
+    await expect(main.locator('#profile-feedback')).toHaveText(
       'Your sighting was deleted.',
     )
     await expect(
@@ -530,7 +536,7 @@ test('a failed edit keeps entered values and can be saved on retry', async ({
     'Preserved after a failed save.',
   )
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Sighting updated' }),
-  ).toBeVisible()
+  await expect(page.locator('#profile-feedback')).toHaveText(
+    'Your sighting was updated.',
+  )
 })

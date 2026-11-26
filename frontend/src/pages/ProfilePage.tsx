@@ -2,10 +2,11 @@ import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
 import { Heart, Info, Pencil, Telescope } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import BackLink from '../components/BackLink'
 import DeleteSightingButton from '../components/DeleteSightingButton'
 import { UnfavoriteButton } from '../components/FavoriteButton'
+import FeedbackMessage from '../components/FeedbackMessage'
 import MapCredit from '../components/MapCredit'
 import SightingList from '../components/SightingList'
 import { localStorageAuthStorage } from '../graphql/auth-link'
@@ -72,19 +73,43 @@ function useLoadMore({
   }
 }
 
+type Feedback = 'updated' | 'deleted'
+
+const FEEDBACK_TEXT: Record<Feedback, string> = {
+  updated: 'Your sighting was updated.',
+  deleted: 'Your sighting was deleted.',
+}
+
+/** What the page that sent the user here says they just did, if anything. */
+function feedbackFrom(state: unknown): Feedback | null {
+  if (typeof state !== 'object' || state === null) return null
+  if ('sightingUpdated' in state && state.sightingUpdated === true) {
+    return 'updated'
+  }
+  if ('sightingDeleted' in state && state.sightingDeleted === true) {
+    return 'deleted'
+  }
+  return null
+}
+
 function ProfilePage() {
   useDocumentTitle('Profile')
   const location = useLocation()
-  const arrivedAfterDelete =
-    typeof location.state === 'object' &&
-    location.state !== null &&
-    'sightingDeleted' in location.state &&
-    location.state.sightingDeleted === true
-  const [deleted, setDeleted] = useState(arrivedAfterDelete)
+  const navigate = useNavigate()
+  const [feedback, setFeedback] = useState(() => feedbackFrom(location.state))
   const headingRef = useRef<HTMLHeadingElement>(null)
+  // Arriving with a message moves focus to the heading, which the message
+  // describes, so screen readers read both even where a live region that is
+  // on the page from the start is not read out. The state is then cleared,
+  // so a reload or Back does not show the message again.
   useEffect(() => {
-    if (arrivedAfterDelete) headingRef.current?.focus()
-  }, [arrivedAfterDelete])
+    if (!feedbackFrom(location.state)) return
+    headingRef.current?.focus()
+    navigate(
+      { pathname: location.pathname, search: location.search },
+      { replace: true, state: null },
+    )
+  }, [location.state, location.pathname, location.search, navigate])
   // The location of a favorite that could not be removed.
   const [unfavoriteFailed, setUnfavoriteFailed] = useState<string | null>(null)
   const hasKey = Boolean(localStorageAuthStorage.getKey())
@@ -127,14 +152,28 @@ function ProfilePage() {
     <section className="profile-page" aria-labelledby="profile-heading">
       <BackLink to="/">Back to sightings</BackLink>
       <header className="profile-page__header">
-        <h1 id="profile-heading" ref={headingRef} tabIndex={-1}>
+        <h1
+          id="profile-heading"
+          ref={headingRef}
+          tabIndex={-1}
+          aria-describedby={feedback ? 'profile-feedback' : undefined}
+        >
           Profile
         </h1>
-        {deleted && (
-          <p className="profile-page__status" role="status">
-            Your sighting was deleted.
-          </p>
-        )}
+        <div id="profile-feedback" role="status">
+          {feedback && (
+            <FeedbackMessage
+              variant={feedback === 'deleted' ? 'removed' : 'success'}
+              onClose={() => {
+                setFeedback(null)
+                // The close button leaves with the message.
+                headingRef.current?.focus()
+              }}
+            >
+              {FEEDBACK_TEXT[feedback]}
+            </FeedbackMessage>
+          )}
+        </div>
         <p className="profile-page__notice">
           <Info size={18} aria-hidden="true" />
           <span>
@@ -172,7 +211,7 @@ function ProfilePage() {
                 <DeleteSightingButton
                   sighting={sighting}
                   onDeleted={() => {
-                    setDeleted(true)
+                    setFeedback('deleted')
                     headingRef.current?.focus()
                   }}
                 />

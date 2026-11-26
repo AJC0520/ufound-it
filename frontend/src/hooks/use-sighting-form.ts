@@ -1,6 +1,7 @@
 import { useMutation } from '@apollo/client/react'
 import type { ApolloCache } from '@apollo/client'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router'
 import {
   CREATE_SIGHTING_MUTATION,
   UPDATE_SIGHTING_MUTATION,
@@ -70,6 +71,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     UPDATE_SIGHTING_MUTATION,
   )
   const { ensureUser, loading: creatingUser } = useCreateAnonymousUser()
+  const navigate = useNavigate()
   const submitting = useRef(false)
   // Only US sightings have a state. The imported data uses US state codes,
   // and other countries' regions don't fit that field.
@@ -201,21 +203,25 @@ export function useSightingForm(sighting?: UfoSighting) {
           },
         },
       }
-      let savedId: string
       if (sighting) {
         const { data } = await updateSighting({
           ...saveOptions,
           variables: { ...saveOptions.variables, id: sighting.id },
         })
         if (!data) throw new Error('updateSighting returned no data')
-        savedId = data.updateSighting.id
-      } else {
-        const { data } = await createSighting(saveOptions)
-        if (!data) throw new Error('createSighting returned no data')
-        savedId = data.createSighting.id
+        // An edit ends on the profile with a message, like a delete does.
+        // It replaces the form in the history, so Back does not open it
+        // again with the old values.
+        navigate('/profile', {
+          replace: true,
+          state: { sightingUpdated: true },
+        })
+        return
       }
+      const { data } = await createSighting(saveOptions)
+      if (!data) throw new Error('createSighting returned no data')
       focusHeading.current = true
-      setSubmittedId(savedId)
+      setSubmittedId(data.createSighting.id)
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       const limitMessage = rateLimitMessage(error)

@@ -5,12 +5,6 @@
   margin-bottom: 16px;
 }
 
-.profile-page__status {
-  margin: 0 0 12px;
-  color: var(--accent-strong);
-  font-weight: 600;
-}
-
 .profile-page__notice {
   display: flex;
   align-items: flex-start;
