@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react'
 import { useEffect, useRef, useState } from 'react'
 import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
-import { formatCountry } from '../utils/format-sighting'
+import { formatCountry, formatDate } from '../utils/format-sighting'
 import { SHAPE_HELP_FILTER } from '../utils/shape-help'
 import DateInput from './DateInput'
 import MultiChoiceFilter from './MultiChoiceFilter'
@@ -95,12 +95,18 @@ export default function SearchFilters({
           {
             key: 'from' as const,
             value: filters.from,
-            label: `From: ${filters.from}`,
+            label: `From: ${formatDate(filters.from)}`,
           },
         ]
       : []),
     ...(filters.to
-      ? [{ key: 'to' as const, value: filters.to, label: `To: ${filters.to}` }]
+      ? [
+          {
+            key: 'to' as const,
+            value: filters.to,
+            label: `To: ${formatDate(filters.to)}`,
+          },
+        ]
       : []),
     ...(filters.area
       ? [{ key: 'area' as const, value: filters.area, label: 'Map area' }]

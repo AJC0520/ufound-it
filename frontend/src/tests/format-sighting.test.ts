@@ -80,6 +80,11 @@ describe('sighting formatters', () => {
     )
   })
 
+  it('formats a date without a time as that day in any time zone', () => {
+    // Read as UTC, the date would be May 2 west of UTC.
+    expect(formatDate('2001-05-03')).toBe('May 3, 2001')
+  })
+
   it('formats coordinates with hemispheres and four decimals', () => {
     expect(formatCoordinates(59.9138688, 10.7522454)).toBe(
       '59.9139° N, 10.7522° E',
