@@ -85,7 +85,10 @@ export default function MultiChoiceFilter({
           onChange={() => toggle(option.value)}
         />
         <span>
-          {option.label} ({option.count.toLocaleString()})
+          {option.label}
+          {/* A count of 0 before the counts have loaded would say wrongly
+              that the option finds nothing. */}
+          {countsLoaded && ` (${option.count.toLocaleString()})`}
         </span>
       </label>
     )

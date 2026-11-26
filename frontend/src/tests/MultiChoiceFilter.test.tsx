@@ -111,6 +111,8 @@ describe('MultiChoiceFilter', () => {
     await user.click(screen.getByRole('button', { name: 'Country All' }))
 
     expect(optionNames()).toHaveLength(options.length)
+    // No "(0)" either, which would say the option finds nothing.
+    expect(optionNames().every((name) => !name?.includes('('))).toBe(true)
     expect(
       screen.queryByRole('group', {
         name: 'No results with your other filters',

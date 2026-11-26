@@ -53,18 +53,17 @@ test('submit a sighting, find it, edit it and delete it again', async ({
   await page.getByLabel('Longitude').fill('18.07')
   await page.getByLabel('Description').fill(`End-to-end test ${word}.`)
   await page.getByRole('button', { name: 'Submit sighting' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
-  const key = await page.evaluate(() => localStorage.getItem('auth_key'))
-  expect(key).toBeTruthy()
-  expect(await countSightingsOf(key!)).toBe(1)
-
-  await page.getByRole('link', { name: 'View your sighting' }).click()
-  // The backend stores places in lowercase, as the dataset has them.
+  // Saving opens the new sighting. The backend stores places in
+  // lowercase, as the dataset has them.
   await expect(
     main.getByRole('heading', { level: 1, name: 'stockholm, Sweden' }),
   ).toBeVisible()
+  await expect(main.locator('#sighting-feedback')).toHaveText(
+    'Your sighting was added.',
+  )
+  const key = await page.evaluate(() => localStorage.getItem('auth_key'))
+  expect(key).toBeTruthy()
+  expect(await countSightingsOf(key!)).toBe(1)
   await expect(main.getByText('User submitted')).toBeVisible()
   await expect(main.getByText(`End-to-end test ${word}.`)).toBeVisible()
 
