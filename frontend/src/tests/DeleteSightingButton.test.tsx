@@ -55,8 +55,6 @@ function cachedReports() {
       hasNextPage: false,
       endCursor: other.id,
     },
-    shapeCounts: [],
-    countryCounts: [],
     totalCount: 2,
     totalCountCapped: false,
     suggestion: null,

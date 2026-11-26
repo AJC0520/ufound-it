@@ -86,6 +86,8 @@ function renderSearchPage(
   } = {},
 ) {
   const requests: SightingsQueryVariables[] = []
+  // The filter counts are a query of their own.
+  const countRequests: SightingsQueryVariables[] = []
   let optionRequests = 0
   const link = new ApolloLink((operation) => {
     if (operation.operationName === 'FilterOptions') {
@@ -109,6 +111,35 @@ function renderSearchPage(
       }).pipe(delay(latencyMs))
     }
     const variables: SightingsQueryVariables = operation.variables
+    const shapeValues = [
+      ...new Set(
+        sightings
+          .map(({ shape }) => shape)
+          .filter((shape): shape is string => shape !== null),
+      ),
+    ]
+    const shapeCounts = shapeValues.map((value) => ({
+      value,
+      count: sightings.filter((sighting) => sighting.shape === value).length,
+    }))
+    const countryCounts = [
+      ...new Set(sightings.map(({ country }) => country).filter(Boolean)),
+    ].map((value) => ({
+      value,
+      count: sightings.filter((sighting) => sighting.country === value).length,
+    }))
+    if (operation.operationName === 'FilterCounts') {
+      countRequests.push(variables)
+      return of({
+        data: {
+          sightings: {
+            __typename: 'SightingConnection',
+            shapeCounts,
+            countryCounts,
+          },
+        },
+      }).pipe(delay(latencyMs))
+    }
     requests.push(variables)
     if (requests.length === failRequest) {
       return throwError(() => new Error('Network error'))
@@ -127,23 +158,6 @@ function renderSearchPage(
         (!filter?.dateTo || (date && date <= filter.dateTo))
       )
     })
-    const shapeValues = [
-      ...new Set(
-        sightings
-          .map(({ shape }) => shape)
-          .filter((shape): shape is string => shape !== null),
-      ),
-    ]
-    const shapeCounts = shapeValues.map((value) => ({
-      value,
-      count: sightings.filter((sighting) => sighting.shape === value).length,
-    }))
-    const countryCounts = [
-      ...new Set(sightings.map(({ country }) => country).filter(Boolean)),
-    ].map((value) => ({
-      value,
-      count: sightings.filter((sighting) => sighting.country === value).length,
-    }))
     const offset = Number(variables.after ?? 0)
     const page = matches.slice(offset, offset + FAKE_PAGE_SIZE)
     const edges = page.map((node, i) => ({
@@ -166,8 +180,6 @@ function renderSearchPage(
           // Like the backend, a corrected spelling when nothing matches.
           suggestion:
             matches.length === 0 && search === 'osllo' ? 'oslo' : null,
-          shapeCounts,
-          countryCounts,
         },
       },
     }).pipe(delay(latencyMs))
@@ -182,7 +194,11 @@ function renderSearchPage(
       </MemoryRouter>
     </ApolloProvider>,
   )
-  return requests
+  // The list's requests, with the count requests on the side. Not
+  // enumerable, so tests that compare the list's requests are unaffected.
+  return Object.defineProperty(requests, 'countRequests', {
+    value: countRequests,
+  }) as typeof requests & { countRequests: SightingsQueryVariables[] }
 }
 
 const DEBOUNCE_MS = 300
@@ -524,6 +540,55 @@ describe('SearchPage', () => {
     )
     await screen.findByText('6 results')
     expect(requests).toHaveLength(3)
+  })
+
+  // Counting reads every match, so the counts are a query of their own that
+  // only runs while a filter list is open.
+  describe('filter counts', () => {
+    it('shows the results without asking for the counts', async () => {
+      const requests = renderSearchPage('/?q=oslo')
+      await screen.findByRole('link', { name: 'Oslo, Norway' })
+
+      expect(requests.countRequests).toEqual([])
+    })
+
+    it('asks for them with the same search and filters when a list opens, not on load more', async () => {
+      const user = userEvent.setup()
+      const requests = renderSearchPage('/?country=us&sort=date-asc')
+      await screen.findByText('Showing 5 of 6 results')
+
+      await user.click(
+        screen.getByRole('button', { name: 'Country 1 selected' }),
+      )
+      expect(
+        await screen.findByRole('checkbox', { name: 'United States (6)' }),
+      ).toBeInTheDocument()
+      expect(requests.countRequests).toEqual([{ filter: { country: ['us'] } }])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+      await screen.findByText('6 results')
+      expect(requests.countRequests).toHaveLength(1)
+    })
+
+    it('updates them when a filter changes, and reuses them for the same search', async () => {
+      const user = userEvent.setup()
+      const requests = renderSearchPage('/?country=us')
+      await screen.findByText('Showing 5 of 6 results')
+      const country = () => screen.getByRole('button', { name: /^Country/ })
+
+      await user.click(country())
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'United States (6)' }),
+      )
+      await waitFor(() => expect(requests.countRequests).toHaveLength(2))
+      expect(requests.countRequests[1]).toEqual({})
+
+      // Closed and opened again for the same search: Apollo has them.
+      await user.click(country())
+      await user.click(country())
+      await screen.findByRole('checkbox', { name: 'United States (6)' })
+      expect(requests.countRequests).toHaveLength(2)
+    })
   })
 
   it('mentions filters when they exclude every sighting', async () => {

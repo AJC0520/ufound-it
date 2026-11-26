@@ -172,8 +172,6 @@ export interface SightingsQueryData {
   sightings: {
     edges: { cursor: string; node: UfoSighting }[]
     pageInfo: { hasNextPage: boolean; endCursor: string | null }
-    shapeCounts: { value: string; count: number }[]
-    countryCounts: { value: string; count: number }[]
     totalCount: number
     /** True if the server stopped counting, so there are more than totalCount. */
     totalCountCapped: boolean
@@ -205,6 +203,36 @@ export const FILTER_OPTIONS_QUERY: TypedDocumentNode<{
   query FilterOptions {
     shapes
     countries
+  }
+`
+
+export interface FilterCount {
+  value: string
+  count: number
+}
+
+/**
+ * How many sightings each shape and country would give, with the same search
+ * and filters as the list. Each list leaves out its own selection. A query
+ * of its own, since counting reads every match: the list does not wait for
+ * it, and it only runs while a filter list is open. It has no sort,
+ * so Apollo keeps it apart from the list's cached pages.
+ */
+export const FILTER_COUNTS_QUERY: TypedDocumentNode<
+  { sightings: { shapeCounts: FilterCount[]; countryCounts: FilterCount[] } },
+  { search?: string; filter?: SightingFilter }
+> = gql`
+  query FilterCounts($search: String, $filter: SightingFilter) {
+    sightings(search: $search, filter: $filter, first: 1) {
+      shapeCounts {
+        value
+        count
+      }
+      countryCounts {
+        value
+        count
+      }
+    }
   }
 `
 
@@ -253,14 +281,6 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       totalCount
       totalCountCapped
       suggestion
-      shapeCounts {
-        value
-        count
-      }
-      countryCounts {
-        value
-        count
-      }
     }
   }
   ${SIGHTING_FIELDS}

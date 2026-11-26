@@ -401,8 +401,6 @@ describe('SubmitSightingPage', () => {
         sightings: {
           edges: [],
           pageInfo: { hasNextPage: false, endCursor: null },
-          shapeCounts: [],
-          countryCounts: [],
           totalCount: 0,
           totalCountCapped: false,
           suggestion: null,
