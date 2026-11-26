@@ -1,4 +1,10 @@
-import { GraphQLError } from 'graphql'
+import { unwrapResolverError } from '@apollo/server/errors'
+import {
+  GraphQLError,
+  Kind,
+  type GraphQLFormattedError,
+  type GraphQLResolveInfo,
+} from 'graphql'
 import {
   addFavorite,
   createFavoriteChecker,
@@ -181,7 +187,7 @@ export const typeDefs = `#graphql
     count: Int!
     "One of the sightings in it. If count is 1, it is the sighting."
     sightingId: ID!
-    "The place of the sighting nearest this group's average-position pin."
+    "The place with the most sightings in the group, in the country most of them are in."
     city: String
     state: String
     country: String
@@ -342,6 +348,21 @@ async function validSighting(input: CreateSightingInput) {
   return result.value
 }
 
+/**
+ * Whether a sightings query asks for the filter counts, so they can start
+ * at once. A fragment might hold them, so it counts as asking.
+ */
+function asksForCounts(info: GraphQLResolveInfo) {
+  return info.fieldNodes.some((node) =>
+    node.selectionSet?.selections.some(
+      (selection) =>
+        selection.kind !== Kind.FIELD ||
+        selection.name.value === 'shapeCounts' ||
+        selection.name.value === 'countryCounts',
+    ),
+  )
+}
+
 export const resolvers = {
   Query: {
     health: () => 'ok',
@@ -351,7 +372,12 @@ export const resolvers = {
     countries: () => findCountries(),
     sighting: (_parent: unknown, args: { id: string }) =>
       findSightingById(args.id),
-    sightings: (_parent: unknown, args: SightingsArgs) => findSightings(args),
+    sightings: (
+      _parent: unknown,
+      args: SightingsArgs,
+      _context: unknown,
+      info: GraphQLResolveInfo,
+    ) => findSightings(args, { startCounts: asksForCounts(info) }),
     sightingClusters: (_parent: unknown, args: ClustersArgs) =>
       findSightingClusters(args),
     placeSuggestion: (_parent: unknown, args: { search: string }) =>
@@ -449,4 +475,29 @@ export const resolvers = {
       return { user, key }
     },
   },
+}
+
+/**
+ * Hides the message of errors we did not throw ourselves. A failed MySQL
+ * query reaches the client as INTERNAL_SERVER_ERROR, and its message, such
+ * as "Incorrect DATETIME value", can name tables and columns and means
+ * nothing to users. Errors with any other code are ours (BAD_USER_INPUT,
+ * FORBIDDEN, RATE_LIMITED and so on) or Apollo's (invalid queries), and
+ * are kept. The real error is logged, so it shows in the service log.
+ */
+export function formatError(
+  formattedError: GraphQLFormattedError,
+  error: unknown,
+): GraphQLFormattedError {
+  if (formattedError.extensions?.code !== 'INTERNAL_SERVER_ERROR') {
+    return formattedError
+  }
+  console.error(unwrapResolverError(error))
+  // A new object, so no stack trace or other extensions are sent along.
+  return {
+    message: 'Something went wrong on the server. Please try again later.',
+    locations: formattedError.locations,
+    path: formattedError.path,
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+  }
 }

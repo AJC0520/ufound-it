@@ -51,37 +51,9 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
   const shapesUnavailable =
     Boolean(shapesError) || shapeData?.shapes.length === 0
 
-  useDocumentTitle(
-    form.submittedId
-      ? 'Sighting submitted'
-      : editing
-        ? 'Edit sighting'
-        : 'Report a sighting',
-  )
-
-  // Only a new report gets this page. A saved edit goes to the profile.
-  if (form.submittedId) {
-    return (
-      <section className="submit-sighting">
-        <BackLink to="/">Back to sightings</BackLink>
-        <h1 ref={headingRef} tabIndex={-1}>
-          Sighting submitted
-        </h1>
-        <p role="status">Your sighting has been added to the collection.</p>
-        <div className="submit-sighting__actions">
-          <Link
-            className="submit-sighting__button"
-            to={`/sightings/${form.submittedId}`}
-          >
-            View your sighting
-          </Link>
-          <button type="button" onClick={form.startOver}>
-            Submit another
-          </button>
-        </div>
-      </section>
-    )
-  }
+  // Saving leaves this page: a new report opens its sighting, and an edit
+  // goes to the profile, each with a message.
+  useDocumentTitle(editing ? 'Edit sighting' : 'Report a sighting')
 
   return (
     <section className="submit-sighting">
@@ -235,6 +207,12 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
           <p className="submit-sighting__summary" role="alert">
             Your sighting could not be saved. Check your connection and try
             again.
+          </p>
+        )}
+        {form.storageBlocked && (
+          <p className="submit-sighting__summary" role="alert">
+            Your sighting could not be saved, because your browser blocks site
+            data for this site. Allow it to report sightings.
           </p>
         )}
         {form.rateLimited && (

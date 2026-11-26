@@ -3,8 +3,8 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './pool.ts'
 import { searchSql } from './search-words.ts'
 import {
-  JOINS,
   buildFilters,
+  filterJoins,
   toWhere,
   type SightingsArgs,
 } from './sighting-sql.ts'
@@ -27,9 +27,9 @@ export interface ClustersArgs {
 const CLUSTER_LIMIT = 1000
 const MAX_ZOOM = 18
 
-// Grouping reads every matching row, about 0.3 s for the whole dataset. The
-// map's first view is the same for every visitor, and the bounds are rounded
-// by the client, so answers are reused for a while. When the cache is full
+// Grouping reads every matching row, about 0.5 s for the whole world on the
+// VM. The map's first view is the same for every visitor, and the bounds are
+// rounded by the client, so answers are reused for a while. When the cache is full
 // it is emptied, which is simpler than choosing what to drop, and it only
 // costs the next few requests a trip to the database.
 const CLUSTER_TTL_MS = 10 * 60 * 1000
@@ -128,53 +128,74 @@ async function queryClusters(args: ClustersArgs) {
     params.push(bounds.south, bounds.north, bounds.west, bounds.east)
   }
 
+  // A group is named after the place with the most sightings in the country
+  // most of its sightings are in, such as Chicago rather than a small town
+  // next to it. Country first, since a big city across a border can have
+  // more sightings than any one town, while most of the group is spread
+  // over towns on this side: Minnesota was named Winnipeg without it.
+  // Choosing the state the same way would only change US names at zoom 4-5,
+  // and cost another 0.4 s. Finding the sighting nearest the group's centre,
+  // as before, meant sorting every matching sighting, and took a zoomed-out
+  // view from 0.24 s to 4.2 s (#318). Sightings without a place only name a
+  // group that has nothing else.
+  //
+  // The sightings are read once, into one row per place in each cell. The
+  // groups are added up from those rows, which are far fewer than the
+  // sightings, and so is the place each group is named after.
   const [rows] = await pool.query<RowDataPacket[]>(
-    `WITH matching AS (
-       SELECT s.UFO_SIGHTING_ID AS id,
-              s.LATITUDE AS latitude,
-              s.LONGITUDE AS longitude,
-              NULLIF(l.CITY, '') AS city,
-              l.STATE AS state,
-              l.COUNTRY AS country,
-              FLOOR(s.LATITUDE / ?) AS cellLatitude,
-              FLOOR(s.LONGITUDE / ?) AS cellLongitude
-       FROM UFO_SIGHTINGS s ${search?.join.sql ?? ''} ${JOINS}
+    `WITH places AS (
+       SELECT FLOOR(s.LATITUDE / ?) AS cellLatitude,
+              FLOOR(s.LONGITUDE / ?) AS cellLongitude,
+              s.LOCATION_ID AS locationId,
+              COUNT(*) AS count,
+              SUM(s.LATITUDE) AS latitudeSum,
+              SUM(s.LONGITUDE) AS longitudeSum,
+              MIN(s.UFO_SIGHTING_ID) AS sightingId,
+              MIN(s.LATITUDE) AS minLatitude,
+              MAX(s.LATITUDE) AS maxLatitude,
+              MIN(s.LONGITUDE) AS minLongitude,
+              MAX(s.LONGITUDE) AS maxLongitude
+       FROM UFO_SIGHTINGS s ${search?.join.sql ?? ''} ${filterJoins(filters)}
        ${toWhere(conditions)}
+       GROUP BY cellLatitude, cellLongitude, locationId
      ),
      clusters AS (
        SELECT cellLatitude, cellLongitude,
-              COUNT(*) AS count,
-              AVG(latitude) AS latitude,
-              AVG(longitude) AS longitude,
-              MIN(id) AS sightingId,
-              (MIN(latitude) = MAX(latitude)
-                AND MIN(longitude) = MAX(longitude)) AS exact
-       FROM matching
+              SUM(count) AS count,
+              SUM(latitudeSum) / SUM(count) AS latitude,
+              SUM(longitudeSum) / SUM(count) AS longitude,
+              MIN(sightingId) AS sightingId,
+              (MIN(minLatitude) = MAX(maxLatitude)
+                AND MIN(minLongitude) = MAX(maxLongitude)) AS exact
+       FROM places
        GROUP BY cellLatitude, cellLongitude
        LIMIT ?
      ),
-     rankedPins AS (
-       SELECT m.cellLatitude, m.cellLongitude, m.city, m.state, m.country,
+     placeTotals AS (
+       SELECT p.cellLatitude, p.cellLongitude, p.locationId, p.count,
+              SUM(p.count) OVER (
+                PARTITION BY p.cellLatitude, p.cellLongitude, pl.COUNTRY
+              ) AS countryCount
+       FROM places p
+       LEFT JOIN LOCATIONS pl ON pl.LOCATION_ID = p.locationId
+     ),
+     rankedPlaces AS (
+       SELECT cellLatitude, cellLongitude, locationId,
               ROW_NUMBER() OVER (
-                PARTITION BY m.cellLatitude, m.cellLongitude
-                ORDER BY POW(m.latitude - c.latitude, 2)
-                       + POW(
-                           (m.longitude - c.longitude) * COS(RADIANS(c.latitude)),
-                           2
-                         ), m.id
-              ) AS pinRank
-       FROM matching m
-       JOIN clusters c
-         ON c.cellLatitude = m.cellLatitude
-        AND c.cellLongitude = m.cellLongitude
+                PARTITION BY cellLatitude, cellLongitude
+                ORDER BY locationId IS NULL, countryCount DESC, count DESC,
+                         locationId
+              ) AS placeRank
+       FROM placeTotals
      )
      SELECT c.count, c.latitude, c.longitude, c.sightingId, c.exact,
-            p.city, p.state, p.country
+            NULLIF(l.CITY, '') AS city, l.STATE AS state, l.COUNTRY AS country
      FROM clusters c
-     JOIN rankedPins p
+     JOIN rankedPlaces p
        ON p.cellLatitude = c.cellLatitude
       AND p.cellLongitude = c.cellLongitude
-      AND p.pinRank = 1`,
+      AND p.placeRank = 1
+     LEFT JOIN LOCATIONS l ON l.LOCATION_ID = p.locationId`,
     [size, size, ...(search?.join.params ?? []), ...params, CLUSTER_LIMIT],
   )
 

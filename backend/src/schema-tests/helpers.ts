@@ -6,7 +6,7 @@ import { clearClusterCache } from '../db/sighting-clusters.ts'
 import { clearSightingsFacetCache } from '../db/sighting-search.ts'
 import type { User } from '../db/users.ts'
 import { clearRateLimits } from '../rate-limit.ts'
-import { resolvers, typeDefs } from '../schema.ts'
+import { formatError, resolvers, typeDefs } from '../schema.ts'
 
 // The queries run through the real schema and resolvers, but the database
 // is replaced by a fake so the tests need no MySQL. The fake records the
@@ -40,6 +40,8 @@ export const PLACES = [
   { id: 2, city: 'new york city', state: 'ny', country: 'us' },
   { id: 3, city: 'st. louis', state: 'mo', country: 'us' },
   { id: 4, city: 'peterborough (canada)', state: 'on', country: 'ca' },
+  { id: 5, city: 'london', state: null, country: 'gb' },
+  { id: 6, city: 'kyiv', state: null, country: 'ua' },
 ]
 export const SHAPES = [
   { id: 1, name: 'light' },
@@ -99,7 +101,7 @@ export function fakeWriteDatabase(rows: unknown[] = []) {
   fakeDatabase(rows, rows.length, { knownShapes })
 }
 
-export const server = new ApolloServer({ typeDefs, resolvers })
+export const server = new ApolloServer({ typeDefs, resolvers, formatError })
 
 export async function run(
   query: string,

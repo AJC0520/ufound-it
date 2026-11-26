@@ -12,6 +12,7 @@ const SightingDetailPage = lazy(() => import('./pages/SightingDetailPage'))
 const SubmitSightingPage = lazy(() => import('./pages/SubmitSightingPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const EditSightingPage = lazy(() => import('./pages/EditSightingPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 function App() {
   return (
@@ -28,6 +29,7 @@ function App() {
             <Route path="/submit" element={<SubmitSightingPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/sightings/:id/edit" element={<EditSightingPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </main>

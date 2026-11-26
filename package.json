@@ -17,6 +17,7 @@
     "test:watch": "npm run test:watch -w frontend",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "test:e2e": "npm run test:e2e -w frontend",
+    "test:e2e:real": "npm run test:e2e:real -w frontend",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

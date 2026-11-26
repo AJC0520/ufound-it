@@ -248,7 +248,8 @@ export async function mockGraphql(page: Page) {
       })
     }
 
-    if (operationName === 'Sightings') {
+    // The filter counts are a query of their own, on the same field.
+    if (operationName === 'Sightings' || operationName === 'FilterCounts') {
       const { search, filter, sort, after } =
         variables as SightingsQueryVariables
       const countOptions = (field: 'shape' | 'country') => {
@@ -263,6 +264,19 @@ export async function mockGraphql(page: Page) {
         return [...counts]
           .sort(([left], [right]) => left.localeCompare(right))
           .map(([value, count]) => ({ value, count }))
+      }
+      if (operationName === 'FilterCounts') {
+        return route.fulfill({
+          json: {
+            data: {
+              sightings: {
+                __typename: 'SightingConnection',
+                shapeCounts: countOptions('shape'),
+                countryCounts: countOptions('country'),
+              },
+            },
+          },
+        })
       }
       const matches = nodes
         .filter((node) => !search || matchesSearch(node, search))
@@ -285,8 +299,6 @@ export async function mockGraphql(page: Page) {
                 matches.length === 0 && search?.trim() === 'Roswll'
                   ? 'Roswell'
                   : null,
-              shapeCounts: countOptions('shape'),
-              countryCounts: countOptions('country'),
             },
           },
         },

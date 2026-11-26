@@ -12,6 +12,7 @@ import {
   resetBetweenTests,
   resetCalls,
   run,
+  server,
   sightingRow,
 } from './helpers.ts'
 
@@ -56,9 +57,23 @@ describe('filter options', () => {
 })
 
 describe('sightings search', () => {
-  it('does not join the other dimension for unfiltered facet counts', async () => {
+  // Only run when the query asks for them.
+  it('does not count the filter options when the query does not ask for them', async () => {
     fakeDatabase([])
     await run(SIGHTINGS)
+
+    assert.ok(calls.length > 0)
+    assert.ok(calls.every((call) => !call.sql.includes('GROUP BY')))
+  })
+
+  it('does not join the other dimension for unfiltered facet counts', async () => {
+    fakeDatabase([])
+    await run(`{
+      sightings {
+        shapeCounts { value }
+        countryCounts { value }
+      }
+    }`)
     const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
     const country = calls.find((call) =>
       call.sql.includes('GROUP BY l.COUNTRY'),
@@ -70,7 +85,10 @@ describe('sightings search', () => {
   it('keeps dimension joins needed by facet filters', async () => {
     fakeDatabase([])
     await run(`{
-      sightings(filter: { state: "ca", shape: ["light"] }) { totalCount }
+      sightings(filter: { state: "ca", shape: ["light"] }) {
+        shapeCounts { value }
+        countryCounts { value }
+      }
     }`)
     const shape = calls.find((call) => call.sql.includes('GROUP BY sh.NAME'))!
     const country = calls.find((call) =>
@@ -271,6 +289,34 @@ describe('sightings search', () => {
       assert.ok(listCall().params.includes(place))
     })
   }
+
+  // The country names alone miss these: "usa" starts no word in "united
+  // states", and "uk" starts "ukraine".
+  for (const [search, place, notPlace] of [
+    ['us', 2, 1],
+    ['usa', 2, 1],
+    ['america', 2, 1],
+    ['gb', 5, 6],
+    ['uk', 5, 6],
+    ['england', 5, 6],
+    ['britain', 5, 6],
+  ] as const) {
+    it(`matches "${search}" as a country name or code`, async () => {
+      fakeDatabase([])
+      await run(SIGHTINGS, { search })
+      const { params } = listCall()
+      assert.ok(params.includes(place))
+      assert.ok(!params.includes(notPlace))
+    })
+  }
+
+  it('still matches the start of a country name', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'ukr' })
+    const { params } = listCall()
+    assert.ok(params.includes(6))
+    assert.ok(!params.includes(5))
+  })
 
   it('loads the places once, not for every search', async () => {
     fakeDatabase([])
@@ -543,7 +589,13 @@ describe('sightings area filter', () => {
   it('limits both the page and the count to the area', async () => {
     fakeDatabase([sightingRow(1)])
     await run(
-      `query ($filter: SightingFilter) { sightings(filter: $filter) { totalCount } }`,
+      `query ($filter: SightingFilter) {
+        sightings(filter: $filter) {
+          totalCount
+          shapeCounts { value }
+          countryCounts { value }
+        }
+      }`,
       { filter: { bounds: BOUNDS } },
     )
 
@@ -582,8 +634,9 @@ describe('sightings area filter', () => {
     )
 
     assert.deepEqual(sightingClusters, [{ exact: false }])
-    assert.match(calls[0].sql, /MIN\(latitude\) = MAX\(latitude\)/)
-    assert.match(calls[0].sql, /MIN\(longitude\) = MAX\(longitude\)/)
+    // Each place's lowest and highest position, compared across the group.
+    assert.match(calls[0].sql, /MIN\(minLatitude\) = MAX\(maxLatitude\)/)
+    assert.match(calls[0].sql, /MIN\(minLongitude\) = MAX\(maxLongitude\)/)
   })
 })
 
@@ -610,5 +663,51 @@ describe('sighting', () => {
 
     assert.equal(sighting, null)
     assert.equal(calls.length, 0)
+  })
+})
+
+// A date that is not a real day used to reach MySQL and fail there as an
+// internal error (#309).
+describe('date filter', () => {
+  const queries = {
+    sightings: `query ($filter: SightingFilter) {
+      sightings(filter: $filter) { totalCount }
+    }`,
+    sightingClusters: `query ($filter: SightingFilter) {
+      sightingClusters(filter: $filter, zoom: 3) { count }
+    }`,
+  }
+
+  for (const [name, query] of Object.entries(queries)) {
+    for (const field of ['dateFrom', 'dateTo']) {
+      for (const value of ['not-a-date', '2020-02-30', '2005-1-31', '']) {
+        it(`${name} rejects ${field} ${JSON.stringify(value)} as the user's error`, async () => {
+          fakeDatabase([])
+          const response = await server.executeOperation({
+            query,
+            variables: { filter: { [field]: value } },
+          })
+          assert.equal(response.body.kind, 'single')
+          const [error] = response.body.singleResult.errors ?? []
+          assert.equal(error?.extensions?.code, 'BAD_USER_INPUT')
+          assert.match(
+            error.message,
+            new RegExp(`^${field} must be a real date`),
+          )
+          assert.equal(calls.length, 0)
+        })
+      }
+    }
+  }
+
+  it('accepts real dates, including a leap day', async () => {
+    fakeDatabase([])
+    await run(queries.sightings, {
+      filter: { dateFrom: '2020-02-29', dateTo: '2020-12-31' },
+    })
+
+    const count = calls.find((call) => call.sql.includes('AS total'))!
+    assert.ok(count.params.includes('2020-02-29'))
+    assert.ok(count.params.includes('2020-12-31'))
   })
 })

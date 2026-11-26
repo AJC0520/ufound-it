@@ -103,14 +103,15 @@ so Vite forwards requests to the correct backend port.
 
 ### Other commands
 
-| Command                 | What it does                                               |
-| ----------------------- | ---------------------------------------------------------- |
-| `npm run build`         | Type-checks and builds the frontend and the backend.       |
-| `npm run lint`          | ESLint for the frontend and the backend.                   |
-| `npm run format:check`  | Prettier check for the whole repository.                   |
-| `npm run test`          | Frontend and backend tests. No backend or database needed. |
-| `npm run test:e2e`      | Playwright tests in a real browser, with GraphQL mocked.   |
-| `npm run test:coverage` | The tests, with how much of the code they run (below).     |
+| Command                 | What it does                                                  |
+| ----------------------- | ------------------------------------------------------------- |
+| `npm run build`         | Type-checks and builds the frontend and the backend.          |
+| `npm run lint`          | ESLint for the frontend and the backend.                      |
+| `npm run format:check`  | Prettier check for the whole repository.                      |
+| `npm run test`          | Frontend and backend tests. No backend or database needed.    |
+| `npm run test:e2e`      | Playwright tests in a real browser, with GraphQL mocked.      |
+| `npm run test:e2e:real` | A few Playwright tests against the real backend and database. |
+| `npm run test:coverage` | The tests, with how much of the code they run (below).        |
 
 The API tests that run against the real database are described in
 [AGENTS.md](AGENTS.md#commands).
@@ -137,6 +138,32 @@ npm run test:e2e -- --headed
 
 CI runs them on every pull request and every push to `main`. When they fail there, the HTML report with
 screenshots and traces is attached to the run as `playwright-report`.
+
+#### Against the real backend
+
+Mocks can drift from the real API, and they answer at once however slow the
+real query is. So a few tests in `frontend/e2e-real/` use the real backend and
+database instead: search, a filter, sorting, load more, the detail page, a
+spelling suggestion and the map, and one test that submits a sighting, edits it
+and deletes it again. Any expectation that waits more than 5 seconds for the
+backend fails.
+
+```bash
+# Starts the backend (with backend/.env) and the Vite dev server, or reuses
+# them if they are running.
+npm run test:e2e:real
+
+# Against a site that is already running, such as the VM
+E2E_BASE_URL=http://your-vm.example.com/project2/ npm run test:e2e:real
+```
+
+The submit test leaves nothing behind. It uses places that are in the dataset
+already, deletes the sighting through the app, and deletes the anonymous user
+it created straight from the database, since no API can. For that it reads the
+database settings from `backend/.env`, or from the file `E2E_DB_ENV_FILE`
+names, and skips itself without them. The other tests only read. CI runs them
+all against the live site after every deploy
+(see [docs/ci-cd.md](docs/ci-cd.md#end-to-end-tests-against-the-live-site)).
 
 ### Test coverage
 
@@ -213,7 +240,8 @@ comment. Every word must match something, but each word on its own: in
 "fireball phoenix", "fireball" can be the shape and "phoenix" the city. Place
 and shape words match from the start of a word ("tri" finds triangle, "york"
 finds New York), country names work as well as codes ("norway" finds `no`),
-and comments match whole words ("ball" does not find "fireball"). Filler
+and so do everyday names and codes for the largest countries ("usa", "uk" and
+"england"), and comments match whole words ("ball" does not find "fireball"). Filler
 words like "the" are ignored. The search is case insensitive and waits until
 the user stops typing, so it does not send a request for every keystroke.
 When nothing matches, it suggests a spelling ("Did you mean trondheim?")
@@ -475,22 +503,23 @@ course VM. The main choices:
 
 ### Libraries
 
-| Library                           | What it does                                                          |
-| --------------------------------- | --------------------------------------------------------------------- |
-| React, React DOM                  | The user interface                                                    |
-| React Router                      | Pages and the URL (search, detail, submit, edit, profile)             |
-| Apollo Client, graphql, RxJS      | GraphQL requests and the cache. Apollo Client needs RxJS              |
-| Leaflet, react-leaflet            | The interactive maps, as React components                             |
-| lucide-react                      | Icons. Only the icons used are bundled                                |
-| Apollo Server, graphql            | The GraphQL server                                                    |
-| mysql2                            | The backend's MySQL connection pool and queries                       |
-| Shapely (Python)                  | Finds countries from coordinates when importing the dataset           |
-| Vite, TypeScript, tsx             | Builds the frontend, checks types, runs the backend in development    |
-| Vitest, Testing Library, jsdom    | Component and hook tests, without a browser                           |
-| Node's test runner                | Backend API tests, against a faked and against the real database      |
-| Playwright                        | End-to-end tests in a real browser, with GraphQL and Nominatim mocked |
-| axe-core (`@axe-core/playwright`) | Checks every page against WCAG 2.2 AA in the end-to-end tests         |
-| ESLint, Prettier                  | Linting and formatting, also in CI                                    |
+| Library                           | What it does                                                            |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| React, React DOM                  | The user interface                                                      |
+| React Router                      | Pages and the URL (search, detail, submit, edit, profile)               |
+| Apollo Client, graphql, RxJS      | GraphQL requests and the cache. Apollo Client needs RxJS                |
+| Leaflet, react-leaflet            | The interactive maps, as React components                               |
+| lucide-react                      | Icons. Only the icons used are bundled                                  |
+| Apollo Server, graphql            | The GraphQL server                                                      |
+| mysql2                            | The backend's MySQL connection pool and queries                         |
+| Shapely (Python)                  | Finds countries from coordinates when importing the dataset             |
+| Vite, TypeScript, tsx             | Builds the frontend, checks types, runs the backend in development      |
+| Vitest, Testing Library, jsdom    | Component and hook tests, without a browser                             |
+| `@vitest/coverage-v8`             | How much of the frontend code the tests run                             |
+| Node's test runner                | Backend API tests, against a faked and against the real database        |
+| Playwright                        | End-to-end tests in a real browser, mocked and against the real backend |
+| axe-core (`@axe-core/playwright`) | Checks every page against WCAG 2.2 AA in the end-to-end tests           |
+| ESLint, Prettier                  | Linting and formatting, also in CI                                      |
 
 Every pull request is checked by CI and reviewed by another group member
 before it is merged into main.

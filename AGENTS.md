@@ -83,6 +83,15 @@ npm run test:watch
 # (Nominatim) is mocked too, so no backend, database or network is needed.
 # Install the browser once first: npx -w frontend playwright install chromium
 npm run test:e2e
+
+# Run the few e2e tests in frontend/e2e-real/ against the real backend and
+# database, with no mocks. Starts the backend and Vite, or reuses them. The
+# submit/edit/delete test cleans up after itself, deleting its anonymous user
+# straight from the database with the settings in backend/.env, and skips
+# itself without them. CI runs them against the live site after each deploy.
+npm run test:e2e:real
+# Against a running site instead
+E2E_BASE_URL=http://your-vm.example.com/project2/ npm run test:e2e:real
 ```
 
 ## Folder structure
@@ -99,6 +108,7 @@ frontend/
     tests/        Vitest tests, and mock-sightings.ts, the fixtures they and the e2e tests share
     graphql/      Apollo Client setup and pagination cache rules (client.ts), the auth header (auth-link.ts), queries.ts and mutations.ts
   e2e/            Playwright tests, axe accessibility checks (accessibility.spec.ts) and the mocks they share (mock-graphql.ts, mock-geocoding.ts)
+  e2e-real/       Playwright tests against the real backend and database (playwright.real.config.ts), and the database cleanup they need
 backend/          Node + TypeScript GraphQL server (Apollo Server 5)
   src/
     index.ts      Starts the server on PORT (default 3001)

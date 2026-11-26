@@ -4,8 +4,13 @@ import {
   FAVORITE_SIGHTING_MUTATION,
   UNFAVORITE_SIGHTING_MUTATION,
 } from '../graphql/mutations'
-import { localStorageAuthStorage } from '../graphql/auth-link'
+import {
+  localStorageAuthStorage,
+  StorageBlockedError,
+} from '../graphql/auth-link'
 import { useCreateAnonymousUser } from './use-auth'
+
+export type FavoriteFailure = 'storage-blocked' | 'request'
 
 /**
  * Saves or removes a favorite of one sighting.
@@ -13,8 +18,9 @@ import { useCreateAnonymousUser } from './use-auth'
  * The cache is updated before the server has answered, with the state the
  * answer is expected to have. Every list and page that shows the sighting
  * changes at once, without asking for it again, and Apollo puts the old
- * state back if the request fails. `failed` is then true, so the button can
- * say so.
+ * state back if the request fails. `failure` then says why, so the button
+ * can say so: `'storage-blocked'` when the browser can't keep a user key,
+ * which trying again won't fix, and `'request'` for anything else.
  *
  * A browser that has no key yet gets a user first, which is the user's first
  * favorite. That one waits for the new user, and the next ones do not.
@@ -30,7 +36,7 @@ export function useFavorite(
   const [favorite] = useMutation(FAVORITE_SIGHTING_MUTATION)
   const [unfavorite] = useMutation(UNFAVORITE_SIGHTING_MUTATION)
   const { ensureUser } = useCreateAnonymousUser()
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<FavoriteFailure | null>(null)
   // Two requests for the same sighting could arrive in the wrong order, so a
   // press while one is on its way is ignored.
   const busy = useRef(false)
@@ -38,7 +44,7 @@ export function useFavorite(
   async function setFavorited(saved: boolean) {
     if (busy.current) return
     busy.current = true
-    setFailed(false)
+    setFailure(null)
     try {
       // Only a browser without a key waits. With one, the cache is updated
       // in the press itself.
@@ -59,13 +65,15 @@ export function useFavorite(
           optimisticResponse: { unfavoriteSighting: sighting },
         })
       }
-    } catch {
-      setFailed(true)
+    } catch (error) {
+      setFailure(
+        error instanceof StorageBlockedError ? 'storage-blocked' : 'request',
+      )
       onError?.()
     } finally {
       busy.current = false
     }
   }
 
-  return { setFavorited, failed }
+  return { setFavorited, failure }
 }

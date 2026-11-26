@@ -24,6 +24,7 @@ import {
   type PlaceField,
 } from '../utils/sighting-form'
 import { useReverseGeocode } from './use-reverse-geocode'
+import { StorageBlockedError } from '../graphql/auth-link'
 import { useCreateAnonymousUser } from './use-auth'
 
 export type LocationMode = 'map' | 'manual'
@@ -56,9 +57,10 @@ export function useSightingForm(sighting?: UfoSighting) {
       : initialValues,
   )
   const [errors, setErrors] = useState<FormErrors>({})
-  const [submittedId, setSubmittedId] = useState<string>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [rateLimited, setRateLimited] = useState<string | null>(null)
+  // Trying again won't help here, so the page asks to allow storage instead.
+  const [storageBlocked, setStorageBlocked] = useState(false)
   const [locationMode, setLocationMode] = useState<LocationMode>(
     sighting ? 'manual' : 'map',
   )
@@ -79,8 +81,8 @@ export function useSightingForm(sighting?: UfoSighting) {
 
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  // Edits focus their heading when loaded; later moves follow user actions.
   const focusFirstError = useRef(false)
+  // Edits focus their heading when loaded; later moves follow user actions.
   const focusHeading = useRef(Boolean(sighting))
 
   // After a failed submit, screen readers hear the first invalid field
@@ -94,13 +96,11 @@ export function useSightingForm(sighting?: UfoSighting) {
       ?.focus()
   }, [errors])
 
-  // Switching between the form and the confirmation removes the focused
-  // button, so focus goes to the new heading instead of the page body.
   useEffect(() => {
     if (!focusHeading.current) return
     focusHeading.current = false
     headingRef.current?.focus()
-  }, [submittedId])
+  }, [])
 
   function updateValue(field: keyof FormValues, value: string) {
     setValues((previous) => ({ ...previous, [field]: value }))
@@ -157,6 +157,7 @@ export function useSightingForm(sighting?: UfoSighting) {
     if (loading || updating || submitting.current) return
     setSaveFailed(false)
     setRateLimited(null)
+    setStorageBlocked(false)
     const nextErrors = validate(values)
     setErrors(nextErrors)
     // The form shows country names, but the database stores codes.
@@ -220,12 +221,19 @@ export function useSightingForm(sighting?: UfoSighting) {
       }
       const { data } = await createSighting(saveOptions)
       if (!data) throw new Error('createSighting returned no data')
-      focusHeading.current = true
-      setSubmittedId(data.createSighting.id)
+      // A new report opens the sighting it made, with a message. It also
+      // replaces the form in the history, so Back goes to where the user
+      // came from instead of an empty form.
+      navigate(`/sightings/${data.createSighting.id}`, {
+        replace: true,
+        state: { sightingAdded: true },
+      })
     } catch (error) {
       const fieldErrors = serverFieldErrors(error)
       const limitMessage = rateLimitMessage(error)
-      if (fieldErrors) {
+      if (error instanceof StorageBlockedError) {
+        setStorageBlocked(true)
+      } else if (fieldErrors) {
         if (hasLocationError(fieldErrors)) setLocationMode('manual')
         focusFirstError.current = true
         setErrors(fieldErrors)
@@ -239,22 +247,13 @@ export function useSightingForm(sighting?: UfoSighting) {
     }
   }
 
-  function startOver() {
-    setValues(initialValues)
-    lookup.reset()
-    setLocationMode('map')
-    setShownPlace(null)
-    focusHeading.current = true
-    setSubmittedId(undefined)
-  }
-
   return {
     values,
     setValues,
     errors,
-    submittedId,
     saveFailed,
     rateLimited,
+    storageBlocked,
     saving: loading || updating || creatingUser,
     locationMode,
     setLocationMode,
@@ -269,6 +268,5 @@ export function useSightingForm(sighting?: UfoSighting) {
     selectPlace,
     shownPlace,
     handleSubmit,
-    startOver,
   }
 }

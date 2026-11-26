@@ -2,8 +2,10 @@ import { useApolloClient, useMutation } from '@apollo/client/react'
 import { CREATE_ANONYMOUS_USER_MUTATION } from '../graphql/mutations'
 import { ME_QUERY } from '../graphql/queries'
 import {
+  canStoreAuthKey,
   clearAuthKey,
   localStorageAuthStorage,
+  StorageBlockedError,
   storeAuthKey,
 } from '../graphql/auth-link'
 import type { CreateAnonymousUserPayload } from '../graphql/auth-link'
@@ -45,6 +47,7 @@ export function useCreateAnonymousUser() {
         if (data?.me) return null
         clearAuthKey()
       }
+      if (!canStoreAuthKey()) throw new StorageBlockedError()
       pendingUser ??= create().finally(() => {
         pendingUser = undefined
       })

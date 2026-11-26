@@ -102,14 +102,23 @@ const pages: {
       ).toBeVisible(),
   },
   {
+    // Submitting opens the new sighting with a message in its own colours.
+    name: 'detail page after a new report',
+    path: './#/submit',
+    ready: async (page) => {
+      await submitReport(page, 'Trondheim', '2024-03-10T21:15')
+    },
+  },
+  {
     // Only the browser that submitted a sighting can edit it, so this
     // submits one first and opens the edit page of the new report.
     name: 'edit page',
     path: async (page) => {
-      await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-      const sightingPath = await page
-        .getByRole('link', { name: 'View your sighting' })
-        .getAttribute('href')
+      const sightingPath = await submitReport(
+        page,
+        'Trondheim',
+        '2024-03-10T21:15',
+      )
       return `./${sightingPath}/edit`
     },
     ready: async (page) => {
@@ -123,10 +132,11 @@ const pages: {
     // Saving an edit ends on the profile with a message in its own colours.
     name: 'profile page after an edit',
     path: async (page) => {
-      await submitReport(page, 'Trondheim', '2024-03-10T21:15')
-      const sightingPath = await page
-        .getByRole('link', { name: 'View your sighting' })
-        .getAttribute('href')
+      const sightingPath = await submitReport(
+        page,
+        'Trondheim',
+        '2024-03-10T21:15',
+      )
       return `./${sightingPath}/edit`
     },
     ready: async (page) => {
@@ -136,6 +146,14 @@ const pages: {
         'Your sighting was updated.',
       )
     },
+  },
+  {
+    name: 'page not found',
+    path: './#/no-such-page',
+    ready: (page) =>
+      expect(
+        page.getByRole('heading', { level: 1, name: 'Page not found' }),
+      ).toBeVisible(),
   },
   {
     // The suggestion adds a button with its own colours to the status line.

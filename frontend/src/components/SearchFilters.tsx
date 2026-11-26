@@ -1,6 +1,10 @@
 import { useQuery } from '@apollo/client/react'
 import { useEffect, useRef, useState } from 'react'
-import { FILTER_OPTIONS_QUERY } from '../graphql/queries'
+import {
+  FILTER_COUNTS_QUERY,
+  FILTER_OPTIONS_QUERY,
+  type SightingFilter,
+} from '../graphql/queries'
 import { createRetry } from '../utils/create-retry'
 import { formatCountry, formatDate } from '../utils/format-sighting'
 import { SHAPE_HELP_FILTER } from '../utils/shape-help'
@@ -21,17 +25,15 @@ type FilterKey = keyof SearchFiltersValue
 
 interface SearchFiltersProps {
   filters: SearchFiltersValue
-  /** Undefined until the first search has loaded. */
-  shapeCounts?: { value: string; count: number }[]
-  countryCounts?: { value: string; count: number }[]
+  /** The list's search and filters, as the API takes them, for the counts. */
+  searchArgs: { search?: string; filter?: SightingFilter }
   onChange: (key: FilterKey, value: string | string[]) => void
   onClear: () => void
 }
 
 export default function SearchFilters({
   filters,
-  shapeCounts,
-  countryCounts,
+  searchArgs,
   onChange,
   onClear,
 }: SearchFiltersProps) {
@@ -40,6 +42,20 @@ export default function SearchFilters({
   const [open, setOpen] = useState(false)
   const [openFilter, setOpenFilter] = useState<'shape' | 'country' | null>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+
+  // Counting reads every match, so it is the slowest part of a search. The
+  // counts are only asked for while a list is open, which most searches
+  // never need, and the results never wait for them. While new
+  // counts load, the last ones stay, so an open list does not flicker when
+  // an option is ticked. Before any have loaded, the options show no
+  // numbers.
+  const counts = useQuery(FILTER_COUNTS_QUERY, {
+    variables: searchArgs,
+    skip: openFilter === null,
+  })
+  const shownCounts = (counts.data ?? counts.previousData)?.sightings
+  const shapeCounts = shownCounts?.shapeCounts
+  const countryCounts = shownCounts?.countryCounts
 
   useEffect(() => {
     if (!openFilter) return
