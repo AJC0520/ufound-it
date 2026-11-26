@@ -14,23 +14,62 @@ export interface AuthStorage {
 
 /**
  * Default implementation using localStorage.
+ *
+ * Some privacy settings block storage, and then every call throws. The auth
+ * link reads the key on every request, so an uncaught error would break all
+ * of them, even a plain search. Without storage the browser just has no
+ * key: searching works, and canStoreAuthKey() tells the pages that saving a
+ * favorite or a report can't.
  */
 export const localStorageAuthStorage: AuthStorage = {
   getKey() {
-    return typeof window !== 'undefined'
-      ? window.localStorage.getItem(STORAGE_KEY)
-      : null
+    try {
+      return window.localStorage.getItem(STORAGE_KEY)
+    } catch {
+      return null
+    }
   },
   setKey(key: string) {
-    if (typeof window !== 'undefined') {
+    try {
       window.localStorage.setItem(STORAGE_KEY, key)
+    } catch {
+      // Not saved, so the next request goes without a key.
     }
   },
   clear() {
-    if (typeof window !== 'undefined') {
+    try {
       window.localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Nothing can be stored, so there is nothing to remove.
     }
   },
+}
+
+/**
+ * Whether a key can be stored in this browser. A new user's key that can't
+ * be stored is lost at once, so the user would be made for nothing and the
+ * next request would be turned down anyway.
+ */
+export function canStoreAuthKey() {
+  try {
+    const probe = `${STORAGE_KEY}_probe`
+    window.localStorage.setItem(probe, '1')
+    window.localStorage.removeItem(probe)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Thrown instead of making a user when canStoreAuthKey() is false, so pages
+ * can tell the user to allow storage rather than to try again.
+ */
+export class StorageBlockedError extends Error {
+  constructor() {
+    super('The browser blocks storage, so a user key cannot be kept.')
+    this.name = 'StorageBlockedError'
+  }
 }
 
 /**

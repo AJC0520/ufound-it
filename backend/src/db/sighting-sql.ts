@@ -117,6 +117,28 @@ export function toNode(row: RowDataPacket) {
   }
 }
 
+/**
+ * A date filter, if it is a real day written as YYYY-MM-DD. Anything else,
+ * like "not-a-date", 2020-02-30 or an empty string, would reach MySQL and
+ * fail there as an internal error, so it fails here as the user's.
+ */
+function checkedDate(field: 'dateFrom' | 'dateTo', value: string) {
+  const date = new Date(`${value}T00:00:00Z`)
+  // A day that does not exist moves into the next month, so it no longer
+  // reads the same.
+  const isRealDay =
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().startsWith(value)
+  if (!isRealDay) {
+    throw new GraphQLError(
+      `${field} must be a real date written as YYYY-MM-DD, such as 2005-01-31.`,
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    )
+  }
+  return value
+}
+
 export function buildFilters(
   { filter }: SightingsArgs,
   omit?: 'shape' | 'country',
@@ -138,14 +160,14 @@ export function buildFilters(
     conditions.push('l.STATE = ?')
     params.push(filter.state)
   }
-  if (filter?.dateFrom) {
+  if (filter?.dateFrom != null) {
     conditions.push('s.SIGHTING_DATETIME >= ?')
-    params.push(filter.dateFrom)
+    params.push(checkedDate('dateFrom', filter.dateFrom))
   }
-  if (filter?.dateTo) {
+  if (filter?.dateTo != null) {
     // dateTo is inclusive, so compare with the start of the next day.
     conditions.push('s.SIGHTING_DATETIME < DATE_ADD(?, INTERVAL 1 DAY)')
-    params.push(filter.dateTo)
+    params.push(checkedDate('dateTo', filter.dateTo))
   }
   if (filter?.bounds) {
     const { south, west, north, east } = filter.bounds

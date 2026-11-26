@@ -7,6 +7,13 @@ creating, editing and deleting, `sighting-sql.ts` for the SQL and cursors
 they share, and `search-words.ts` for matching search words and suggesting
 spellings.
 
+**Errors.** The errors the API throws itself have a code, such as
+`BAD_USER_INPUT`, `FORBIDDEN` or `RATE_LIMITED`, and a message meant for
+users. Any other error, such as a failed database query, reaches the client
+as `INTERNAL_SERVER_ERROR` with a general message, since the original can
+name tables and columns. `formatError` in `schema.ts` does this, and logs the
+original error, so it shows in `journalctl -u ufound-it-backend` on the VM.
+
 ## Operations
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
@@ -19,6 +26,11 @@ spellings.
   - **Filters:** shapes, countries, state, dates (`dateFrom`, `dateTo`) and
     `bounds`, an area on the map. A sighting must match one of the chosen
     shapes, one of the chosen countries, and every other filter.
+  - **Dates** are real days written as `YYYY-MM-DD`, and both ends are
+    included. Anything else, such as `not-a-date`, `2020-02-30` or an empty
+    string, fails with `BAD_USER_INPUT` and a message that names the field.
+    Leave a date out, or send `null`, for no limit. The same goes for
+    `sightingClusters`.
   - **Sort:** newest (`DATE_DESC`, default), oldest (`DATE_ASC`), recently
     submitted (`POSTED_DESC`), city (`CITY_ASC`) or shape (`SHAPE_ASC`).
   - **Paging:** `first` is the page size, 20 by default and at most 100.
@@ -38,11 +50,16 @@ spellings.
   - `exact` is true when every sighting in the group is at the same spot,
     often the centre of a town. Zooming in can't split those, so the app
     shows them as a list instead.
-  - `city`, `state` and `country` are those of the sighting nearest the
-    group's position. The app names the group by how far in the map is
-    zoomed: the continent, then the country, the U.S. state, and the city
-    when close in. Continents are looked up from the country code in the
-    app, so this sends no geocoding requests.
+  - `city`, `state` and `country` are those of the place with the most
+    sightings in the group, in the country most of them are in. So a group
+    around Chicago is named Chicago, and a group mostly in Minnesota is not
+    named after Winnipeg just across the border. The app names the group by
+    how far in the map is zoomed: the continent, then the country, the U.S.
+    state, and the city when close in. Continents are looked up from the
+    country code in the app, so this sends no geocoding requests.
+  - A zoomed-out view takes under a second. Finding the sighting nearest
+    each group's centre instead, as the app did before, meant sorting every
+    sighting and took 4.2 s.
   - At most 1,000 groups are returned. Answers are kept for ten minutes,
     since grouping reads every match and the first view is the same for
     everyone. They are cleared when a sighting is added, edited or deleted.

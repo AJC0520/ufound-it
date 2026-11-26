@@ -292,7 +292,10 @@ export interface SightingCluster {
   count: number
   /** One of the sightings in it. If `count` is 1, it is the sighting. */
   sightingId: string
-  /** Place of the sighting nearest the average-position pin, when available. */
+  /**
+   * The place with the most sightings in the group, in the country most of
+   * them are in, when available.
+   */
   city: string | null
   state: string | null
   country: string | null

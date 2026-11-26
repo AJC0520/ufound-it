@@ -5,7 +5,8 @@ import { expect, type Page } from '@playwright/test'
  * owns the new report. Pages only the owner can open, like editing, need
  * one. Expects mockGraphql to be set up on the page. With `fromBanner` the
  * form is opened from the header link instead of loading the page again,
- * so Apollo keeps what it has cached.
+ * so Apollo keeps what it has cached. Ends on the new sighting's page, and
+ * returns where it is, such as `#/sightings/user-13`.
  */
 export async function submitReport(
   page: Page,
@@ -38,7 +39,11 @@ export async function submitReport(
   await page.getByLabel('Longitude').fill('10.39')
   await page.getByLabel('Description').fill(`Profile report from ${city}.`)
   await page.getByRole('button', { name: 'Submit sighting' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sighting submitted' }),
-  ).toBeVisible()
+  // Saving opens the new sighting with a message (#304).
+  await expect(page.locator('#sighting-feedback')).toHaveText(
+    'Your sighting was added.',
+  )
+  await expect(page).toHaveURL(/#\/sightings\/[^/]+$/)
+  // Where the new sighting is, such as #/sightings/90001.
+  return new URL(page.url()).hash
 }

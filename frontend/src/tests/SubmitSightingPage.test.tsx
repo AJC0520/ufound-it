@@ -13,7 +13,14 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import {
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from 'react-router'
 import { delay, of } from 'rxjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Banner from '../components/Banner'
@@ -133,6 +140,26 @@ const testUser = {
 // A key made before the backend switched to SHA-256: it matches no user.
 const OLD_KEY = 'old-pbkdf2-test-key'
 
+/**
+ * Stands in for the detail page the form opens after saving, and shows the
+ * state it sent. Its link goes back to the list, like the page it replaces.
+ */
+function NewSightingStub() {
+  const { id } = useParams()
+  const { state } = useLocation()
+  return (
+    <>
+      <h1>New sighting {id}</h1>
+      <p data-testid="navigation-state">{JSON.stringify(state)}</p>
+      <Link to="/">Back to sightings</Link>
+    </>
+  )
+}
+
+/** Waits for the form to open the new sighting. */
+const findNewSighting = () =>
+  screen.findByRole('heading', { name: /^New sighting / })
+
 function renderPage(
   mocks: MockedProviderProps['mocks'],
   cache?: InMemoryCache,
@@ -153,8 +180,11 @@ function renderPage(
       mocks={[shapesMock, meMock, ...(mocks ?? [])]}
       cache={cache}
     >
-      <MemoryRouter>
-        <SubmitSightingPage />
+      <MemoryRouter initialEntries={['/submit']}>
+        <Routes>
+          <Route path="/submit" element={<SubmitSightingPage />} />
+          <Route path="/sightings/:id" element={<NewSightingStub />} />
+        </Routes>
       </MemoryRouter>
     </MockedProvider>,
   )
@@ -290,6 +320,7 @@ function renderWithFakeDatabase(
         <Routes>
           <Route path="/" element={<SearchPage />} />
           <Route path="/submit" element={<SubmitSightingPage />} />
+          <Route path="/sightings/:id" element={<NewSightingStub />} />
         </Routes>
       </MemoryRouter>
     </ApolloProvider>,
@@ -329,9 +360,7 @@ describe('SubmitSightingPage', () => {
       target: { value: 'teardrop' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Sighting submitted' }),
-    ).toBeInTheDocument()
+    expect(await findNewSighting()).toBeInTheDocument()
   })
 
   it('can submit with fallback shapes when the shapes query fails', async () => {
@@ -354,9 +383,7 @@ describe('SubmitSightingPage', () => {
     )
     expect(screen.getByRole('option', { name: 'circle' })).toBeInTheDocument()
     fillForm()
-    expect(
-      await screen.findByRole('heading', { name: 'Sighting submitted' }),
-    ).toBeInTheDocument()
+    expect(await findNewSighting()).toBeInTheDocument()
   })
 
   it('uses fallback shapes when the API returns no shapes', async () => {
@@ -380,15 +407,11 @@ describe('SubmitSightingPage', () => {
     expect(document.title).toBe('Report a sighting · UFOund it')
     fillForm()
 
-    expect(
-      await screen.findByRole('heading', { name: 'Sighting submitted' }),
-    ).toBeInTheDocument()
-    await waitFor(() =>
-      expect(document.title).toBe('Sighting submitted · UFOund it'),
+    // The form opens the new sighting and asks it to show the message.
+    expect(await findNewSighting()).toHaveTextContent('New sighting 90001')
+    expect(screen.getByTestId('navigation-state')).toHaveTextContent(
+      '{"sightingAdded":true}',
     )
-    expect(
-      screen.getByRole('link', { name: 'View your sighting' }),
-    ).toHaveAttribute('href', '/sightings/90001')
   })
 
   it('drops the cached sighting lists and map groups so the new one shows up', async () => {
@@ -419,7 +442,7 @@ describe('SubmitSightingPage', () => {
 
     fillForm()
 
-    await screen.findByRole('heading', { name: 'Sighting submitted' })
+    await findNewSighting()
     expect(cache.extract().ROOT_QUERY).not.toHaveProperty('sightings')
     expect(cache.readQuery(map)).toBeNull()
   })
@@ -490,7 +513,7 @@ describe('SubmitSightingPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
 
-    await screen.findByRole('heading', { name: 'Sighting submitted' })
+    await findNewSighting()
   })
 
   describe('place search', () => {
@@ -796,19 +819,12 @@ describe('SubmitSightingPage', () => {
       expect(screen.getByLabelText('Shape *')).toHaveFocus()
     })
 
-    it('moves focus to the heading when the form is swapped for the confirmation and back', async () => {
+    it('leaves focus where it is when the form opens, so the page starts at the top', () => {
       renderWithFakeDatabase()
-      fillForm()
 
-      const confirmation = await screen.findByRole('heading', {
-        name: 'Sighting submitted',
-      })
-      expect(confirmation).toHaveFocus()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Submit another' }))
       expect(
         screen.getByRole('heading', { name: 'Report a sighting' }),
-      ).toHaveFocus()
+      ).not.toHaveFocus()
     })
 
     it('suggests country names for the country field', () => {
@@ -857,9 +873,7 @@ describe('SubmitSightingPage', () => {
       })
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
     })
 
     it('does not send a hidden state after the country changes', async () => {
@@ -880,9 +894,7 @@ describe('SubmitSightingPage', () => {
       fireEvent.change(country, { target: { value: 'Norway' } })
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
     })
 
     it('sends nothing and explains when the country is not known', async () => {
@@ -929,9 +941,7 @@ describe('SubmitSightingPage', () => {
       fireEvent.click(button)
       fireEvent.click(button)
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
       expect(operations).toEqual(['Me', 'CreateSighting'])
     })
 
@@ -940,9 +950,7 @@ describe('SubmitSightingPage', () => {
 
       fillForm()
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
       expect(operations).toEqual([
         'Me',
         'CreateAnonymousUser',
@@ -980,9 +988,7 @@ describe('SubmitSightingPage', () => {
       fireEvent.click(button)
       fireEvent.click(button)
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
       expect(operations).toEqual(['CreateAnonymousUser', 'CreateSighting'])
       expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
@@ -994,9 +1000,7 @@ describe('SubmitSightingPage', () => {
 
       fillForm()
 
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
       expect(operations).toEqual(['CreateAnonymousUser', 'CreateSighting'])
       expect(localStorageAuthStorage.getKey()).toBe('new-test-auth-key')
     })
@@ -1008,7 +1012,7 @@ describe('SubmitSightingPage', () => {
 
       fireEvent.click(screen.getByRole('link', { name: 'Report a sighting' }))
       fillForm()
-      await screen.findByRole('heading', { name: 'Sighting submitted' })
+      await findNewSighting()
 
       fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
 
@@ -1041,7 +1045,7 @@ describe('SubmitSightingPage', () => {
         target: { value: 'Sweden' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'Submit sighting' }))
-      await screen.findByRole('heading', { name: 'Sighting submitted' })
+      await findNewSighting()
 
       fireEvent.click(screen.getByRole('link', { name: 'Back to sightings' }))
 
@@ -1194,9 +1198,7 @@ describe('SubmitSightingPage', () => {
         ),
       ).toBeInTheDocument()
       fillForm()
-      expect(
-        await screen.findByRole('heading', { name: 'Sighting submitted' }),
-      ).toBeInTheDocument()
+      expect(await findNewSighting()).toBeInTheDocument()
     })
 
     it('empties the fields and asks the user to fill them in where no place is found', async () => {

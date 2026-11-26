@@ -28,7 +28,7 @@ function ErrorMessage({ id, text }: { id: string; text: string }) {
  * too, so the state is not only a colour.
  */
 export function FavoriteButton({ sighting, describedBy }: FavoriteButtonProps) {
-  const { setFavorited, failed } = useFavorite(sighting.id)
+  const { setFavorited, failure } = useFavorite(sighting.id)
   const errorId = useId()
   const saved = sighting.favoritedByMe
 
@@ -39,7 +39,7 @@ export function FavoriteButton({ sighting, describedBy }: FavoriteButtonProps) {
         className="favorite-button"
         aria-pressed={saved}
         aria-describedby={
-          [describedBy, failed && errorId].filter(Boolean).join(' ') ||
+          [describedBy, failure && errorId].filter(Boolean).join(' ') ||
           undefined
         }
         onClick={() => void setFavorited(!saved)}
@@ -51,10 +51,14 @@ export function FavoriteButton({ sighting, describedBy }: FavoriteButtonProps) {
         />{' '}
         Favorite
       </button>
-      {failed && (
+      {failure && (
         <ErrorMessage
           id={errorId}
-          text="Could not save the favorite. Try again."
+          text={
+            failure === 'storage-blocked'
+              ? 'Your browser blocks site data, which favorites need. Allow it for this site to save favorites.'
+              : 'Could not save the favorite. Try again.'
+          }
         />
       )}
     </>

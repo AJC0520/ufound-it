@@ -1,7 +1,7 @@
-import { test } from 'vitest'
-import { expect } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { ApolloLink, gql, Observable } from '@apollo/client'
 import {
+  canStoreAuthKey,
   createAuthLink,
   localStorageAuthStorage,
   type AuthStorage,
@@ -87,4 +87,64 @@ test('localStorageAuthStorage.clear() removes the stored key', () => {
   localStorageAuthStorage.setKey('test-key')
   localStorageAuthStorage.clear()
   expect(localStorageAuthStorage.getKey()).toBeNull()
+})
+
+test('localStorageAuthStorage works without a key when storage throws', () => {
+  // Some privacy settings make every storage call throw.
+  const blocked = () => {
+    throw new DOMException('The operation is insecure.', 'SecurityError')
+  }
+  const spies = [
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked),
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked),
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(blocked),
+  ]
+  try {
+    expect(() => localStorageAuthStorage.setKey('test-key')).not.toThrow()
+    expect(localStorageAuthStorage.getKey()).toBeNull()
+    expect(() => localStorageAuthStorage.clear()).not.toThrow()
+    expect(canStoreAuthKey()).toBe(false)
+  } finally {
+    spies.forEach((spy) => spy.mockRestore())
+  }
+})
+
+test('auth link sends requests without a key when storage throws', async () => {
+  const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('The operation is insecure.', 'SecurityError')
+  })
+  try {
+    const link = ApolloLink.from([
+      createAuthLink(),
+      new ApolloLink(
+        (operation) =>
+          new Observable((observer) => {
+            observer.next({ data: { headers: operation.getContext().headers } })
+            observer.complete()
+          }),
+      ),
+    ])
+    const result = await new Promise((resolve, reject) => {
+      ApolloLink.execute(
+        link,
+        {
+          query: gql`
+            query {
+              health
+            }
+          `,
+        },
+        { client: {} as never },
+      ).subscribe({ next: resolve, error: reject })
+    })
+    expect(result).toEqual({ data: { headers: undefined } })
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test('canStoreAuthKey() is true where storage works, and leaves nothing behind', () => {
+  const before = window.localStorage.length
+  expect(canStoreAuthKey()).toBe(true)
+  expect(window.localStorage.length).toBe(before)
 })
