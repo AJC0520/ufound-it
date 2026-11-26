@@ -19,6 +19,11 @@ spellings.
   - **Filters:** shapes, countries, state, dates (`dateFrom`, `dateTo`) and
     `bounds`, an area on the map. A sighting must match one of the chosen
     shapes, one of the chosen countries, and every other filter.
+  - **Dates** are real days written as `YYYY-MM-DD`, and both ends are
+    included. Anything else, such as `not-a-date`, `2020-02-30` or an empty
+    string, fails with `BAD_USER_INPUT` and a message that names the field.
+    Leave a date out, or send `null`, for no limit. The same goes for
+    `sightingClusters`.
   - **Sort:** newest (`DATE_DESC`, default), oldest (`DATE_ASC`), recently
     submitted (`POSTED_DESC`), city (`CITY_ASC`) or shape (`SHAPE_ASC`).
   - **Paging:** `first` is the page size, 20 by default and at most 100.

@@ -12,6 +12,7 @@ import {
   resetBetweenTests,
   resetCalls,
   run,
+  server,
   sightingRow,
 } from './helpers.ts'
 
@@ -638,5 +639,51 @@ describe('sighting', () => {
 
     assert.equal(sighting, null)
     assert.equal(calls.length, 0)
+  })
+})
+
+// A date that is not a real day used to reach MySQL and fail there as an
+// internal error (#309).
+describe('date filter', () => {
+  const queries = {
+    sightings: `query ($filter: SightingFilter) {
+      sightings(filter: $filter) { totalCount }
+    }`,
+    sightingClusters: `query ($filter: SightingFilter) {
+      sightingClusters(filter: $filter, zoom: 3) { count }
+    }`,
+  }
+
+  for (const [name, query] of Object.entries(queries)) {
+    for (const field of ['dateFrom', 'dateTo']) {
+      for (const value of ['not-a-date', '2020-02-30', '2005-1-31', '']) {
+        it(`${name} rejects ${field} ${JSON.stringify(value)} as the user's error`, async () => {
+          fakeDatabase([])
+          const response = await server.executeOperation({
+            query,
+            variables: { filter: { [field]: value } },
+          })
+          assert.equal(response.body.kind, 'single')
+          const [error] = response.body.singleResult.errors ?? []
+          assert.equal(error?.extensions?.code, 'BAD_USER_INPUT')
+          assert.match(
+            error.message,
+            new RegExp(`^${field} must be a real date`),
+          )
+          assert.equal(calls.length, 0)
+        })
+      }
+    }
+  }
+
+  it('accepts real dates, including a leap day', async () => {
+    fakeDatabase([])
+    await run(queries.sightings, {
+      filter: { dateFrom: '2020-02-29', dateTo: '2020-12-31' },
+    })
+
+    const count = calls.find((call) => call.sql.includes('AS total'))!
+    assert.ok(count.params.includes('2020-02-29'))
+    assert.ok(count.params.includes('2020-12-31'))
   })
 })
