@@ -121,3 +121,34 @@ test('keeps every letter when typing fast', async ({ page }) => {
   await expect(search).toHaveValue('the bright light over trondheim norway')
   await expect(page).toHaveURL(/[?&]q=the\+bright\+light\+over\+trondheim/)
 })
+
+// The name is not focusable, and a click on it used to move focus out of
+// the filter, which closed it before the click reached the checkbox.
+for (const viewport of [
+  { label: 'desktop', width: 1280, height: 800 },
+  { label: 'phone', width: 375, height: 812 },
+]) {
+  test(`clicking a country's name selects and deselects it (${viewport.label})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    // Small screens hide the filters behind a toggle.
+    const toggle = page.getByRole('button', { name: 'Filters', exact: true })
+    if (await toggle.isVisible()) await toggle.click()
+    const country = page.getByRole('button', { name: /^Country / })
+    await country.click()
+    // The count after the name changes with the other filters.
+    const norway = page.getByRole('checkbox', { name: /^Norway \(\d+\)$/ })
+    const name = page.getByText(/^Norway \(\d+\)$/)
+
+    await name.click()
+    await expect(norway).toBeChecked()
+    await expect(country).toHaveAttribute('aria-expanded', 'true')
+    await expect(page).toHaveURL(/[?&]country=no/)
+
+    await name.click()
+    await expect(norway).not.toBeChecked()
+    await expect(country).toHaveAttribute('aria-expanded', 'true')
+    await expect(page).not.toHaveURL(/[?&]country=/)
+  })
+}

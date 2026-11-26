@@ -104,11 +104,13 @@
   border: 0;
 }
 
-.search-filters__option-search {
+/* Prefixed like the rules below, to win over the field labels in
+   SearchBar.css, since this label is inside a field too. */
+.search-filters__choice .search-filters__option-search {
   display: grid;
   grid-area: auto;
   gap: 4px;
-  padding: 4px 8px 8px;
+  padding: 4px 8px 14px;
   color: var(--text);
   font-size: 14px;
 }
