@@ -16,10 +16,12 @@ import { resolvers, typeDefs } from './schema.ts'
 //  npx tsx --env-file=.env --test src/schema.db.test.ts
 const hasDatabase = Boolean(process.env.DB_NAME)
 
-// Spain has 77 sightings, 5 of them without a shape: enough for 11 pages of 7
-// with missing values on the last ones, and still few enough to compare
-// exactly with SQL.
+// Spain has 77 sightings, 5 of them without a shape: 16 pages of 5, few
+// enough to compare exactly with SQL. The shapes are missing on rows 73-77,
+// so a page ends on a missing shape (row 75) and the next page has to start
+// after it, which is a separate case in the cursor (afterCursor).
 const FIXTURE_COUNTRY = 'es'
+const FIXTURE_PAGE_SIZE = 5
 
 type Node = {
   id: string
@@ -219,19 +221,25 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
       )
       // If the data changes, fail here rather than pass without testing the
       // paging or the missing values.
-      assert.ok(expected.length > 7, 'the fixture should span several pages')
-      if (sort === 'SHAPE_ASC') {
-        assert.ok(
-          expected.some((row) => row.shape === null),
-          'the fixture should have sightings without a shape',
-        )
-      }
+      assert.ok(
+        expected.length > FIXTURE_PAGE_SIZE,
+        'the fixture should span several pages',
+      )
 
       const pages = await loadPages({
         sort,
         filter: { country: [FIXTURE_COUNTRY] },
-        first: 7,
+        first: FIXTURE_PAGE_SIZE,
       })
+      // No sighting is missing a city, so only the shape sort can check this.
+      if (sort === 'SHAPE_ASC') {
+        assert.ok(
+          pages
+            .slice(0, -1)
+            .some((page) => page.edges.at(-1)?.node.shape === null),
+          'a page should end on a sighting without a shape',
+        )
+      }
       assert.deepEqual(
         allNodes(pages).map(({ id, city, shape, comments }) => ({
           id,
