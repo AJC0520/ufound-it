@@ -11,12 +11,13 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 3. [Project Description](#project-description)
 4. [Functionality](#functionality)
 5. [GraphQL API Design](#graphql-api-design)
-6. [Database Schema](#database-schema)
-7. [Stored User-Generated Data](#stored-user-generated-data)
-8. [Accessibility](#accessibility)
-9. [Sustainability](#sustainability)
-10. [Technology Choices](#technology-choices)
-11. [AI Usage](#ai-usage)
+6. [State Management](#state-management)
+7. [Database Schema](#database-schema)
+8. [Stored User-Generated Data](#stored-user-generated-data)
+9. [Accessibility](#accessibility)
+10. [Sustainability](#sustainability)
+11. [Technology Choices](#technology-choices)
+12. [AI Usage](#ai-usage)
 
 More details are in `docs/`:
 
@@ -110,6 +111,7 @@ so Vite forwards requests to the correct backend port.
 | `npm run test`          | Frontend and backend tests. No backend or database needed.    |
 | `npm run test:e2e`      | Playwright tests in a real browser, with GraphQL mocked.      |
 | `npm run test:e2e:real` | A few Playwright tests against the real backend and database. |
+| `npm run test:coverage` | The tests, with how much of the code they run (below).        |
 
 The API tests that run against the real database are described in
 [AGENTS.md](AGENTS.md#commands).
@@ -162,6 +164,29 @@ database settings from `backend/.env`, or from the file `E2E_DB_ENV_FILE`
 names, and skips itself without them. The other tests only read. CI runs them
 all against the live site after every deploy
 (see [docs/ci-cd.md](docs/ci-cd.md#end-to-end-tests-against-the-live-site)).
+
+### Test coverage
+
+`npm run test:coverage` runs the frontend and backend tests and prints how
+much of the code they run, file by file. The frontend uses Vitest's v8
+coverage, the backend Node's built-in coverage. Only the app's own code
+counts, not the tests.
+
+| Part     | Lines | Branches | Functions |
+| -------- | ----: | -------: | --------: |
+| Frontend |  73 % |     75 % |      70 % |
+| Backend  |  96 % |     97 % |      96 % |
+
+Measured on 26 November 2026. The least covered files are mostly tested in
+other ways that these numbers leave out:
+
+- **Frontend:** `App.tsx`, `ClusterList.tsx` and the start page animation
+  (`SplashScene.tsx`, `splash-track.ts`) at 0 %, `MapControls.tsx` at 40 %
+  and `HomeSplash.tsx` at 64 %. They need a real browser with a map or an
+  animation, so the end-to-end tests cover them, which are not counted.
+- **Backend:** `on-this-day.ts` at 42 % and `locations.ts` at 73 %. Their
+  SQL is tested against the real database (`schema.db.test.ts` and
+  `locations.test.ts`), which is skipped without one, so it is not counted.
 
 The tests for the Python import script are described in
 [docs/database.md](docs/database.md#testing-the-import).
@@ -235,6 +260,8 @@ more" button fetches the next page. Long comments are cut at three lines; the
 full text is on the detail page. Clicking anywhere on a sighting opens its
 detail page.
 
+![The list view searching for "triangle": 8,612 results, each with a small map picture whose pin shows a triangle, the place, dates, shape, duration and comment. The first is a user-submitted sighting from Oslo.](assets/screenshot-list.webp)
+
 **Map view.** A Map button shows the same search and filters on a world map.
 Sightings that are close together are grouped into one circle with a count,
 and pressing a group zooms in on it. A group whose sightings are all at the
@@ -242,9 +269,13 @@ same spot opens them as a list instead, and a single sighting shows a
 preview card. A list of the largest groups in view under the map does the
 same for keyboard and screen reader users.
 
+![The map view of the whole world, with green circles showing how many sightings are in each area, from 36k in the eastern United States to single sightings in the oceans. 79,999 sightings in this area.](assets/screenshot-map.webp)
+
 **Detail view.** Each sighting has its own page with a larger map that can be
 dragged and zoomed, along with all the information about the report. The page
 has its own URL, so a sighting can be shared or bookmarked.
+
+![The detail page of a sighting in Phoenix, Arizona on 27 November 2013: the witness report "Amber-Orange triangle of 3 lights southeast of Phoenix, AZ.", shape, duration, report date and coordinates, next to a street map with a pin on Phoenix.](assets/screenshot-detail.webp)
 
 **Sorting.** Results can be sorted by newest or oldest first, by when the
 report was submitted ("Recently submitted"), or alphabetically by city or
@@ -260,6 +291,8 @@ as coordinates. If a place search finds nothing, the form suggests a
 corrected spelling ("Did you mean Trondheim, Norway?"). The server validates the input, and the sighting is stored in
 the database and shown alongside the ones from the dataset, with a "User
 submitted" label in the list and on its detail page.
+
+![The "Report a sighting" form, with fields for the date and time, shape and duration, and a section for where it happened with a place search.](assets/screenshot-submit.webp)
 
 **Your sightings and favorites.** The profile page lists the sightings you
 have reported from this browser, and the ones you have saved with the
@@ -306,6 +339,37 @@ Pages use keyset cursors behind a "Load more" button, so for the date sorts
 every page is as fast as the first, and the count stops at 10,000 so it stays
 fast for broad searches. Why, and how search uses the indexes, with measurements, is in
 [docs/api.md](docs/api.md).
+
+## State Management
+
+Each kind of state is kept where it fits best, so there is no global store:
+
+| State                                                     | Where            | Why                                                                       |
+| --------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------- |
+| Results, pages, the user's sightings and favorites        | Apollo cache     | It is data from the server, and Apollo already keeps and updates it       |
+| Search, filters, sort, list or map, map position and area | URL              | A search can be shared, bookmarked, reloaded and reached with Back        |
+| Form fields, open menus and dialogs                       | Component state  | Only one component needs it, and it can be forgotten when the page closes |
+| The user's key and the theme                              | `localStorage`   | They belong to this browser and must survive closing it                   |
+| Where the search page was scrolled to                     | `sessionStorage` | So Back from a sighting returns to the same place, for this tab only      |
+
+**Apollo cache.** [frontend/src/graphql/client.ts](frontend/src/graphql/client.ts)
+has type policies that keep one list per search, filter and sort, so every
+"Load more" page is added to the same list, and going back to a search
+needs no new request. A favorite is shown as saved at once, before the
+server answers, and is put back if the server refuses
+([frontend/src/hooks/use-favorite.ts](frontend/src/hooks/use-favorite.ts)).
+Adding, editing or deleting a sighting updates or drops the cached lists
+it is in, so the search, map and profile show the change.
+
+**URL.** [frontend/src/hooks/use-sighting-search.ts](frontend/src/hooks/use-sighting-search.ts)
+reads the search and filters from the URL and writes them back, so the
+URL is the only copy and the page and the address bar cannot disagree.
+
+**Why no Redux or similar.** Almost all shared state is server data,
+which Apollo already caches, and the rest is in the URL. A store like
+Redux or Zustand would hold a second copy of the same data that would
+have to be kept in step, and add a dependency to the bundle, which the
+sustainability goals say to avoid without a reason.
 
 ## Database Schema
 
@@ -413,31 +477,50 @@ The app only downloads and computes what the user sees:
   Nominatim, and CI caches and reuses what it has already done.
 - **Dark mode**, which uses less power on OLED screens.
 
-Measured on the deployed site on 14 November 2026, the first visit to the
-search page on desktop is 17 requests and 324 kB. Lighthouse Performance is
-94 on mobile and 100 on desktop. Everything we do, all measurements and the
+Measured on the deployed site on 26 November 2026, the first visit to the
+search page on desktop is 16 requests and 247 kB. Lighthouse Performance is
+100 on desktop and 73 on mobile, where the page shifts while it loads. Everything we do, all measurements and the
 known gaps are in
 [docs/sustainability.md](docs/sustainability.md).
 
 ## Technology Choices
 
-The frontend is built with React, TypeScript and Vite. React Router handles
-navigation between the search, detail, submit, edit and profile pages. Maps
-are made with Leaflet through react-leaflet, using map tiles from
-OpenStreetMap, which is free and needs no API key. Icons come from
-lucide-react, which only bundles the icons that are used.
+The frontend is React and TypeScript, built with Vite. The backend is a
+Node.js GraphQL server in TypeScript, with MySQL, run directly on the
+course VM. The main choices:
 
-The backend is a Node.js server written in TypeScript with a GraphQL API. We
-use Apollo Server on the backend and Apollo Client in the frontend, since
-Apollo is well documented and handles caching of query results for us. The data
-is stored in MySQL. The backend and database run directly on the course virtual machine.
+| Choice                                                                    | Instead of                        | Why                                                                                        | Cost                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| MySQL ([more](docs/database.md))                                          | A document database like MongoDB  | The data is relational, and search, filters and sorting need joins, indexes and `FULLTEXT` | —                                                                     |
+| Apollo Client and Server ([more](#state-management))                      | Plain `fetch`                     | The cache merges pages and updates lists after a change, so we need no store of our own    | About 32 kB gzipped on every page                                     |
+| Leaflet and OpenStreetMap ([more](docs/sustainability.md))                | Google Maps or Mapbox             | Free, no API key, and Leaflet only loads on pages with a map                               | Volunteer tile servers, so the list shows map pictures, not live maps |
+| Typo fixes on our server ([more](docs/sustainability.md))                 | Photon                            | No extra outside service without an uptime guarantee                                       | Only places with sightings can be suggested                           |
+| HashRouter                                                                | URLs without `#`                  | The site is static files on Apache, so normal URLs would 404 on reload                     | A `#` in the URL                                                      |
+| "Load more" ([more](docs/api.md#pagination-keyset-cursors-and-load-more)) | Page numbers or endless scrolling | Every page is as fast as the first, and the footer and keyboard use are not lost           | Cannot jump to a page                                                 |
+| Anonymous users ([more](#stored-user-generated-data))                     | Logins                            | No names, emails or passwords to protect, and no sign-up                                   | A profile belongs to one browser                                      |
+| Map grouped on the server ([more](docs/api.md#operations))                | Grouping in the browser           | Sends at most 1,000 groups instead of 80,000 positions                                     | A request for each zoom and move                                      |
 
-We test components with Vitest and React Testing Library, and the GraphQL API
-with Node's built-in test runner, both against a faked database and against the
-real one. Playwright runs end-to-end tests in a real browser against mocked
-GraphQL and geocoding responses, so they need no backend, database or network,
-and a few more against the real backend and database. ESLint and Prettier keep the
-code consistent, and every pull request is reviewed by another group member
+### Libraries
+
+| Library                           | What it does                                                            |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| React, React DOM                  | The user interface                                                      |
+| React Router                      | Pages and the URL (search, detail, submit, edit, profile)               |
+| Apollo Client, graphql, RxJS      | GraphQL requests and the cache. Apollo Client needs RxJS                |
+| Leaflet, react-leaflet            | The interactive maps, as React components                               |
+| lucide-react                      | Icons. Only the icons used are bundled                                  |
+| Apollo Server, graphql            | The GraphQL server                                                      |
+| mysql2                            | The backend's MySQL connection pool and queries                         |
+| Shapely (Python)                  | Finds countries from coordinates when importing the dataset             |
+| Vite, TypeScript, tsx             | Builds the frontend, checks types, runs the backend in development      |
+| Vitest, Testing Library, jsdom    | Component and hook tests, without a browser                             |
+| `@vitest/coverage-v8`             | How much of the frontend code the tests run                             |
+| Node's test runner                | Backend API tests, against a faked and against the real database        |
+| Playwright                        | End-to-end tests in a real browser, mocked and against the real backend |
+| axe-core (`@axe-core/playwright`) | Checks every page against WCAG 2.2 AA in the end-to-end tests           |
+| ESLint, Prettier                  | Linting and formatting, also in CI                                      |
+
+Every pull request is checked by CI and reviewed by another group member
 before it is merged into main.
 
 ## AI Usage

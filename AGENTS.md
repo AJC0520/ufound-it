@@ -61,6 +61,9 @@ npm run format:check
 # No running backend or database is needed; component tests mock Apollo.
 npm run test
 
+# The same tests, with how much of the code they run, file by file.
+npm run test:coverage
+
 # Run the API tests against the real MySQL database (needs backend/.env).
 # They only read, take a few seconds, and skip themselves when no database is
 # configured. They also check that "On this day" uses its index.
@@ -122,7 +125,7 @@ backend/          Node + TypeScript GraphQL server (Apollo Server 5)
 .github/workflows/  CI/CD (checks, then deploy on merge to main)
 deploy/           Apache, systemd and sudoers files for the VM
 docs/             api.md, database.md, ci-cd.md (CI, deploy, VM setup and rollback), sustainability.md, search-benchmark.md (with its results), ai-usage.md
-assets/           README banner
+assets/           README banner and screenshots (WebP, 1024 px wide)
 ```
 
 ## Code style

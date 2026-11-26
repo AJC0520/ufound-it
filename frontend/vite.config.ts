@@ -27,5 +27,18 @@ export default defineConfig({
     // e2e/ and e2e-real/ hold Playwright tests, run with `npm run test:e2e`
     // and `npm run test:e2e:real`.
     exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-real/**'],
+    // `npm run test:coverage`. Only the app's own code counts, not the
+    // tests or the files that only start the app.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/tests/**',
+        'src/setupTests.ts',
+        'src/main.tsx',
+        'src/vite-env.d.ts',
+      ],
+      reporter: ['text', 'text-summary'],
+    },
   },
 })
