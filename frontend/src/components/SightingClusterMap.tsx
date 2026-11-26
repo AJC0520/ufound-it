@@ -23,7 +23,7 @@ import {
   ViewportWatcher,
   ViewReporter,
   type Viewport,
-} from './map-controls'
+} from './MapControls'
 import MapLabel from './MapLabel'
 import SightingPreview from './SightingPreview'
 import 'leaflet/dist/leaflet.css'
