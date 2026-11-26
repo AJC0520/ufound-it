@@ -254,6 +254,16 @@ matches in brackets:
 "bright light" costs more because it now also finds sightings of the shape
 "light" with "bright" in the comments.
 
+**Why word by word.** Matching the whole search as one phrase could not
+combine fields, so "fireball texas" found 7 sightings and "oslo norway" 2.
+Word by word, each word can match its own field and country names work, so
+they find 24 and 8. It also makes searches more precise: "san fr" finds 225
+instead of 684, since every word has to match. The cost is more work for
+searches with several words, up to 5 times as long ("fireball texas", 15 to
+75 ms), but every search on the real data still takes under a second. At
+ten times the data it caused one regression, which is fixed (see
+[the search benchmark](search-benchmark.md)).
+
 ### Spelling suggestions
 
 When a search finds nothing, the server compares each unknown word of four
