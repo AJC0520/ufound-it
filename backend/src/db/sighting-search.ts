@@ -264,9 +264,14 @@ export async function findShapes(): Promise<string[]> {
   return rows.map((row) => row.value)
 }
 
+// Only countries with a sighting. A location outlives its sightings when
+// they are deleted, and its country would be a filter option that never
+// matches anything.
+export const COUNTRIES_SQL =
+  'SELECT DISTINCT l.COUNTRY AS value FROM LOCATIONS l WHERE l.COUNTRY IS NOT NULL AND EXISTS (SELECT 1 FROM UFO_SIGHTINGS s WHERE s.LOCATION_ID = l.LOCATION_ID) ORDER BY value ASC'
+
 export async function findCountries(): Promise<string[]> {
-  const [rows] = await pool.query<(RowDataPacket & { value: string })[]>(
-    'SELECT DISTINCT COUNTRY AS value FROM LOCATIONS WHERE COUNTRY IS NOT NULL ORDER BY COUNTRY ASC',
-  )
+  const [rows] =
+    await pool.query<(RowDataPacket & { value: string })[]>(COUNTRIES_SQL)
   return rows.map((row) => row.value)
 }

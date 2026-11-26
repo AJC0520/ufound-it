@@ -21,8 +21,9 @@ type FilterKey = keyof SearchFiltersValue
 
 interface SearchFiltersProps {
   filters: SearchFiltersValue
-  shapeCounts: { value: string; count: number }[]
-  countryCounts: { value: string; count: number }[]
+  /** Undefined until the first search has loaded. */
+  shapeCounts?: { value: string; count: number }[]
+  countryCounts?: { value: string; count: number }[]
   onChange: (key: FilterKey, value: string | string[]) => void
   onClear: () => void
 }
@@ -58,10 +59,10 @@ export default function SearchFilters({
     return () => document.removeEventListener('focusin', closeOnFocusOutside)
   }, [openFilter])
   const shapeCountByValue = new Map(
-    shapeCounts.map(({ value, count }) => [value, count]),
+    (shapeCounts ?? []).map(({ value, count }) => [value, count]),
   )
   const countryCountByValue = new Map(
-    countryCounts.map(({ value, count }) => [value, count]),
+    (countryCounts ?? []).map(({ value, count }) => [value, count]),
   )
   const shapes = [...new Set([...(data?.shapes ?? []), ...filters.shape])]
     .map((value) => ({
@@ -172,6 +173,7 @@ export default function SearchFilters({
             label="Shape"
             hintId="filter-shape-hint"
             options={shapes}
+            countsLoaded={shapeCounts !== undefined}
             selected={filters.shape}
             open={openFilter === 'shape'}
             onChange={(value) => onChange('shape', value)}
@@ -181,6 +183,7 @@ export default function SearchFilters({
             id="filter-country"
             label="Country"
             options={countries}
+            countsLoaded={countryCounts !== undefined}
             selected={filters.country}
             open={openFilter === 'country'}
             searchable
