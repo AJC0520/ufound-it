@@ -230,3 +230,51 @@ jobs:
           fi
 
           echo "Deployed and responding."
+
+  # The tests in frontend/e2e-real/, against the site that was just
+  # deployed. They are the only ones that use the real API and database
+  # together, which the mocked tests in `checks` can't. The site is already
+  # live when they run, so a failure means it may need a rollback (see
+  # docs/ci-cd.md).
+  e2e-live:
+    needs: deploy
+    runs-on: self-hosted
+    steps:
+      # The tests and Playwright, which the build artifact doesn't have.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefer-offline
+      - name: Install Playwright's Chromium
+        run: npx -w frontend playwright install chromium
+
+      # The report test deletes its anonymous user straight from the
+      # database, since no API can. Only root can read the backend's
+      # settings, and the sudoers file lets the runner read this one file
+      # (setup step 4). The copy is readable by the runner alone, and
+      # deleted at the end of the job.
+      - name: Copy the database settings
+        run: |
+          umask 077
+          sudo -n cat "$APP_DIR/backend/.env" > "$RUNNER_TEMP/backend.env"
+
+      # Through Apache on the VM, as visitors reach it.
+      - name: End-to-end tests against the live site
+        id: e2e
+        env:
+          E2E_BASE_URL: http://localhost/project2/
+          E2E_DB_ENV_FILE: ${{ runner.temp }}/backend.env
+        run: npm run test:e2e:real
+
+      - name: Delete the database settings
+        if: always()
+        run: rm -f "$RUNNER_TEMP/backend.env"
+
+      - name: Upload the e2e report
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report-live
+          path: frontend/playwright-report/
+          retention-days: 7

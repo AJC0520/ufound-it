@@ -31,8 +31,10 @@ The `checks` job runs these steps in order and stops at the first that fails:
 | Upload the e2e report         | Only when the e2e tests fail. Under _Artifacts_ on the run's page for 7 days.                 |
 | Upload the build for deploy   | Only on `main`. Hands the tested build to the `deploy` job, kept for a day.                   |
 
-CI does not run against a database: `backend/src/schema.db.test.ts` skips
-itself, and the Python import script is not tested in CI.
+The `checks` job does not run against a database: `backend/src/schema.db.test.ts`
+skips itself, and the Python import script is not tested in CI. The tests that
+use the real backend and database run after the deploy instead
+([below](#end-to-end-tests-against-the-live-site)).
 
 **Merging.** A pull request needs both a passing `checks` run and an approving
 review. If CI fails, open the failed step's log from the pull request, fix it
@@ -78,6 +80,28 @@ deploy, the live commit and the site.
 The backend runs from `/srv/ufound-it` because the next CI run wipes the
 runner's work folder. A second merge waits for the first deploy to finish.
 
+### End-to-end tests against the live site
+
+After `deploy`, the `e2e-live` job runs `npm run test:e2e:real` (the tests in
+`frontend/e2e-real/`) against <http://localhost/project2/> on the VM, through
+Apache, with the real backend and database. They are the only tests that use
+the frontend, API and database together. The site is already live when they
+run, so a failure here means looking at the site and maybe rolling back
+([below](#rolling-back-a-bad-deploy)). The report is attached to the run as
+`playwright-report-live`.
+
+| Step                          | What it does                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Checkout, Node.js, `npm ci`   | The tests and Playwright, which the build artifact doesn't have.                                                  |
+| Install Playwright's Chromium | As in `checks`.                                                                                                   |
+| Copy the database settings    | `sudo cat` of the backend's `.env` into the runner's temp folder, readable only by the runner (setup step 4).     |
+| End-to-end tests              | One test at a time. One submits, edits and deletes a sighting, then deletes its anonymous user from the database. |
+| Delete the database settings  | Always, also when the tests fail.                                                                                 |
+
+Each run creates and deletes one user and one sighting, which counts toward
+the per-address limits on new users and submissions (30 an hour each,
+`backend/src/rate-limit.ts`).
+
 ### The backend on the VM
 
 - **Status and logs:** `sudo systemctl status ufound-it-backend` and
@@ -120,9 +144,10 @@ use `<runner-user>`, the account the CI runner runs as. It must match the
    sudo systemctl enable ufound-it-backend
    ```
 
-4. **Permission for the runner to restart the service and read its
-   status,** and nothing else. Paste the line from `deploy/sudoers-ufound-it`;
-   `visudo` checks the syntax, so a typo cannot lock anyone out of `sudo`.
+4. **Permission for the runner to restart the service, read its status and
+   read its `.env`** (for the e2e tests' cleanup), and nothing else. Paste the
+   line from `deploy/sudoers-ufound-it`; `visudo` checks the syntax, so a typo
+   cannot lock anyone out of `sudo`. When the line changes, paste it again.
 
    ```bash
    sudo visudo -f /etc/sudoers.d/ufound-it
@@ -176,7 +201,8 @@ use `<runner-user>`, the account the CI runner runs as. It must match the
 ### If a deploy fails
 
 - **`sudo: a password is required`:** step 4 is missing, or the workflow's
-  command no longer matches the sudoers line exactly.
+  command no longer matches the sudoers line exactly. In `e2e-live`, the
+  sudoers line on the VM is probably older than the one in `deploy/`.
 - **The site check fails:** read the service status at the end of the log, or
   run `journalctl -u ufound-it-backend -n 50` on the VM. Usually `.env` is
   wrong or missing.

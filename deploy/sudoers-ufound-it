@@ -1,3 +1,4 @@
-# Lets the GitHub Actions runner restart the backend and nothing else.
+# Lets the GitHub Actions runner restart the backend, and read its settings
+# for the e2e tests against the live site, and nothing else.
 # Install with `sudo visudo -f /etc/sudoers.d/ufound-it`, see docs/ci-cd.md.
-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart ufound-it-backend, /usr/bin/systemctl status ufound-it-backend --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart ufound-it-backend, /usr/bin/systemctl status ufound-it-backend --no-pager, /usr/bin/cat /srv/ufound-it/backend/.env
