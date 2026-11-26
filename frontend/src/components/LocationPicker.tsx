@@ -8,6 +8,7 @@ import {
 import { useEffect } from 'react'
 import { markerIcon } from '../utils/marker-icon'
 import 'leaflet/dist/leaflet.css'
+import { CtrlScrollZoom } from './MapControls'
 import MapLabel from './MapLabel'
 import './LocationPicker.css'
 
@@ -51,7 +52,9 @@ function LocationPicker({
         center={[20, 0]}
         zoom={2}
         minZoom={2}
-        scrollWheelZoom
+        // Switched on while Ctrl is held, see CtrlScrollZoom, so scrolling
+        // down the form passes over the map.
+        scrollWheelZoom={false}
         keyboard
       >
         <TileLayer
@@ -59,6 +62,7 @@ function LocationPicker({
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MapLabel label="Choose sighting location on map" />
+        <CtrlScrollZoom />
         <MapClickHandler onPositionChange={onPositionChange} />
         {showPlace && <MapMover target={showPlace} />}
         {/* Clicking the marker does nothing, so it is not made a button. */}

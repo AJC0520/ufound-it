@@ -191,6 +191,35 @@ test('pinning a location fills in the city, state and country', async ({
   )
 })
 
+test('scrolling over the map scrolls the page, and Ctrl zooms the map', async ({
+  page,
+}) => {
+  const map = page.locator('.location-picker')
+  await map.scrollIntoViewIfNeeded()
+  const box = (await map.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const zoomOut = map.getByRole('button', { name: 'Zoom out' })
+  // It starts as far out as the map goes, where zooming out is disabled.
+  await expect(zoomOut).toBeDisabled()
+
+  // The wheel alone moves the page past the map and shows how to zoom it.
+  const scrolled = await page.evaluate(() => window.scrollY)
+  await page.mouse.wheel(0, 240)
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(scrolled)
+  await expect(page.getByText(/and scroll to zoom the map/)).toBeVisible()
+  await expect(zoomOut).toBeDisabled()
+
+  // The page moved, so the pointer is put back over the map.
+  const moved = (await map.boundingBox())!
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -240)
+  await expect(zoomOut).toBeEnabled()
+  await page.keyboard.up('Control')
+})
+
 test('a place can be found and set with the keyboard alone', async ({
   page,
 }) => {

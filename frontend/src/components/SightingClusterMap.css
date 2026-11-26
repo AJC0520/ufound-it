@@ -29,35 +29,6 @@
   }
 }
 
-/* Tells those who scroll over the map how to zoom it. It covers the map, so
-   it doesn't take the pointer, and it fades in and out. */
-.cluster-map__hint {
-  position: absolute;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  text-align: center;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--cream);
-  background: rgb(14 20 48 / 0.65);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s;
-
-  &[data-shown='true'] {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cluster-map__hint {
-    transition: none;
-  }
-}
-
 /* A group of sightings: a green disc with the count in it. The text colour
    is the one made for text on --accent. */
 .cluster-marker {
