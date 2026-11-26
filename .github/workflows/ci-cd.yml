@@ -212,4 +212,21 @@ jobs:
             exit 1
           fi
 
+          # Send the Accept header Apollo Client sends, so this checks the
+          # content type the app really gets back, not only plain JSON.
+          # Ask for a real page of results: Apache leaves a response of a
+          # few dozen bytes uncompressed, which would fail this check.
+          apollo_headers=$(curl -sS -D - -o /dev/null \
+            http://localhost/project2/graphql \
+            -H 'content-type: application/json' \
+            -H 'accept: application/graphql-response+json,application/json;q=0.9' \
+            -H 'accept-encoding: gzip' \
+            --data '{"query":"{ sightings(first: 10) { edges { node { id city shape comments } } } }"}' |
+            tr -d '\r')
+          if ! echo "$apollo_headers" | grep -Eiq '^Content-Encoding: gzip$'; then
+            echo "GraphQL responses to the app are not gzipped." >&2
+            echo "$apollo_headers" | grep -Ei '^(Content-Type|Content-Encoding):' >&2 || true
+            exit 1
+          fi
+
           echo "Deployed and responding."
