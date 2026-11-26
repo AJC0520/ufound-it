@@ -10,7 +10,12 @@ import type { UfoSighting } from '../types/ufo-sighting'
 import { useDocumentTitle } from '../hooks/use-document-title'
 import { useSightingForm } from '../hooks/use-sighting-form'
 import { SHAPE_HELP_REPORT } from '../utils/shape-help'
-import { durationUnits, type DurationUnit } from '../utils/sighting-form'
+import {
+  EARLIEST_DATETIME,
+  durationUnits,
+  nowForInput,
+  type DurationUnit,
+} from '../utils/sighting-form'
 import './SubmitSightingPage.css'
 
 // Shown when the shapes can't be loaded, so the form still works.
@@ -105,6 +110,11 @@ function SubmitSightingPage({ sighting }: { sighting?: UfoSighting } = {}) {
           <input
             {...fieldProps('sighting-datetime', errors.datetime)}
             type="datetime-local"
+            // Without a max, Chrome allows years up to 275760, so the year
+            // takes up to six digits before moving on to the time. These
+            // are the same limits the form and the server check.
+            min={EARLIEST_DATETIME}
+            max={nowForInput()}
             value={values.datetime}
             onChange={(event) =>
               form.updateValue('datetime', event.target.value)

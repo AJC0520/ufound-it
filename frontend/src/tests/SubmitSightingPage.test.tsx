@@ -700,6 +700,19 @@ describe('SubmitSightingPage', () => {
     })
   })
 
+  // Without a max, Chrome lets the year take up to six digits before it
+  // moves on to the time (#300).
+  it('limits the date to 1900 up to now, so the year has four digits', () => {
+    renderPage([])
+    const field = screen.getByLabelText('Date and time *')
+    const now = new Date()
+
+    expect(field).toHaveAttribute('min', '1900-01-01T00:00')
+    expect(field.getAttribute('max')).toMatch(
+      new RegExp(`^${now.getFullYear()}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$`),
+    )
+  })
+
   it('rejects years before 1900 when leaving the field', async () => {
     renderPage([])
     const field = screen.getByLabelText('Date and time *')
