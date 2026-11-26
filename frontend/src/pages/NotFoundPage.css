@@ -132,25 +132,26 @@
 }
 
 /* The saucer hovers, the beam hums, and the page drifts up into it and is
-   gone, then it starts again. Only for visitors who have not asked for less
-   motion. */
+   gone. It plays once and is still within 5 seconds, so it needs no pause
+   button (WCAG 2.2.2), and the page stays beamed up at the end. Only for
+   visitors who have not asked for less motion. */
 @media (prefers-reduced-motion: no-preference) {
   .not-found__ufo {
-    animation: not-found-hover 3.2s ease-in-out infinite;
+    animation: not-found-hover 3.2s ease-in-out;
   }
 
   .not-found__beam {
-    animation: not-found-hum 1.6s ease-in-out infinite;
+    animation: not-found-hum 1.6s ease-in-out 3;
   }
 
   .not-found__paper {
     transform-box: fill-box;
     transform-origin: center;
-    animation: not-found-abduct 4s ease-in infinite;
+    animation: not-found-abduct 4s ease-in both;
   }
 
   .not-found__stars circle {
-    animation: not-found-twinkle 2.4s ease-in-out infinite;
+    animation: not-found-twinkle 2.4s ease-in-out 2;
 
     &:nth-child(2n) {
       animation-delay: -1.2s;
