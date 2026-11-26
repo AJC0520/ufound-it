@@ -103,13 +103,14 @@ so Vite forwards requests to the correct backend port.
 
 ### Other commands
 
-| Command                | What it does                                               |
-| ---------------------- | ---------------------------------------------------------- |
-| `npm run build`        | Type-checks and builds the frontend and the backend.       |
-| `npm run lint`         | ESLint for the frontend and the backend.                   |
-| `npm run format:check` | Prettier check for the whole repository.                   |
-| `npm run test`         | Frontend and backend tests. No backend or database needed. |
-| `npm run test:e2e`     | Playwright tests in a real browser, with GraphQL mocked.   |
+| Command                 | What it does                                               |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run build`         | Type-checks and builds the frontend and the backend.       |
+| `npm run lint`          | ESLint for the frontend and the backend.                   |
+| `npm run format:check`  | Prettier check for the whole repository.                   |
+| `npm run test`          | Frontend and backend tests. No backend or database needed. |
+| `npm run test:e2e`      | Playwright tests in a real browser, with GraphQL mocked.   |
+| `npm run test:coverage` | The tests, with how much of the code they run (below).     |
 
 The API tests that run against the real database are described in
 [AGENTS.md](AGENTS.md#commands).
@@ -136,6 +137,29 @@ npm run test:e2e -- --headed
 
 CI runs them on every pull request and every push to `main`. When they fail there, the HTML report with
 screenshots and traces is attached to the run as `playwright-report`.
+
+### Test coverage
+
+`npm run test:coverage` runs the frontend and backend tests and prints how
+much of the code they run, file by file. The frontend uses Vitest's v8
+coverage, the backend Node's built-in coverage. Only the app's own code
+counts, not the tests.
+
+| Part     | Lines | Branches | Functions |
+| -------- | ----: | -------: | --------: |
+| Frontend |  73 % |     75 % |      70 % |
+| Backend  |  96 % |     97 % |      96 % |
+
+Measured on 26 November 2026. The least covered files are mostly tested in
+other ways that these numbers leave out:
+
+- **Frontend:** `App.tsx`, `ClusterList.tsx` and the start page animation
+  (`SplashScene.tsx`, `splash-track.ts`) at 0 %, `MapControls.tsx` at 40 %
+  and `HomeSplash.tsx` at 64 %. They need a real browser with a map or an
+  animation, so the end-to-end tests cover them, which are not counted.
+- **Backend:** `on-this-day.ts` at 42 % and `locations.ts` at 73 %. Their
+  SQL is tested against the real database (`schema.db.test.ts` and
+  `locations.test.ts`), which is skipped without one, so it is not counted.
 
 The tests for the Python import script are described in
 [docs/database.md](docs/database.md#testing-the-import).

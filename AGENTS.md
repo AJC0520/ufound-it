@@ -61,6 +61,9 @@ npm run format:check
 # No running backend or database is needed; component tests mock Apollo.
 npm run test
 
+# The same tests, with how much of the code they run, file by file.
+npm run test:coverage
+
 # Run the API tests against the real MySQL database (needs backend/.env).
 # They only read, take a few seconds, and skip themselves when no database is
 # configured. They also check that "On this day" uses its index.
