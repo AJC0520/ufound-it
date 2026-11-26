@@ -110,3 +110,14 @@ test('a backend error shows a message, and retrying recovers', async ({
   await expect(page.getByText('Showing 2 of 4 results')).toBeVisible()
   await expect(page.getByRole('alert')).toBeHidden()
 })
+
+// The URL follows the search box in a React transition, a moment later.
+// The box once showed the URL, so fast typing lost letters.
+test('keeps every letter when typing fast', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search sightings' })
+  await search.click()
+  await page.keyboard.type('the bright light over trondheim norway')
+
+  await expect(search).toHaveValue('the bright light over trondheim norway')
+  await expect(page).toHaveURL(/[?&]q=the\+bright\+light\+over\+trondheim/)
+})

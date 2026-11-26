@@ -1,6 +1,6 @@
 import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   SIGHTINGS_QUERY,
@@ -75,7 +75,24 @@ const PAGE_SIZE = 10
 export function useSightingSearch() {
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const query = searchParams.get('q') ?? ''
+  // The search box shows what is typed at once. The URL follows a moment
+  // later, since React Router updates it in a transition, so a box bound to
+  // the URL put back older text while typing fast. `typed` is the latest
+  // text, and `written` the texts sent to the URL that it may still pass
+  // through on the way there.
+  const urlQuery = searchParams.get('q') ?? ''
+  const [query, setQueryText] = useState(urlQuery)
+  const typed = useRef(urlQuery)
+  const written = useRef(new Set<string>())
+  useEffect(() => {
+    if (urlQuery === typed.current) {
+      written.current.clear()
+    } else if (!written.current.has(urlQuery)) {
+      // Changed by something else, such as the back button.
+      typed.current = urlQuery
+      setQueryText(urlQuery)
+    }
+  }, [urlQuery])
   const sortParam = searchParams.get('sort')
   const sort = isSightingSortOption(sortParam) ? sortParam : DEFAULT_SORT
   const filters = {
@@ -185,7 +202,12 @@ export function useSightingSearch() {
   const setView = (nextView: ResultsView) =>
     updateParam('view', nextView, 'list')
 
-  const setQuery = (nextQuery: string) => updateParam('q', nextQuery, '')
+  const setQuery = (nextQuery: string) => {
+    typed.current = nextQuery
+    written.current.add(nextQuery)
+    setQueryText(nextQuery)
+    updateParam('q', nextQuery, '')
+  }
   const setSort = (nextSort: SightingSortOption) =>
     updateParam('sort', nextSort, DEFAULT_SORT)
 
