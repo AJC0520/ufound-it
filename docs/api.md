@@ -7,6 +7,13 @@ creating, editing and deleting, `sighting-sql.ts` for the SQL and cursors
 they share, and `search-words.ts` for matching search words and suggesting
 spellings.
 
+**Errors.** The errors the API throws itself have a code, such as
+`BAD_USER_INPUT`, `FORBIDDEN` or `RATE_LIMITED`, and a message meant for
+users. Any other error, such as a failed database query, reaches the client
+as `INTERNAL_SERVER_ERROR` with a general message, since the original can
+name tables and columns. `formatError` in `schema.ts` does this, and logs the
+original error, so it shows in `journalctl -u ufound-it-backend` on the VM.
+
 ## Operations
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
