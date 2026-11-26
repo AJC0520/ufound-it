@@ -11,12 +11,13 @@ Group project from the NTNU course IT2810 (Web Development), autumn 2026.
 3. [Project Description](#project-description)
 4. [Functionality](#functionality)
 5. [GraphQL API Design](#graphql-api-design)
-6. [Database Schema](#database-schema)
-7. [Stored User-Generated Data](#stored-user-generated-data)
-8. [Accessibility](#accessibility)
-9. [Sustainability](#sustainability)
-10. [Technology Choices](#technology-choices)
-11. [AI Usage](#ai-usage)
+6. [State Management](#state-management)
+7. [Database Schema](#database-schema)
+8. [Stored User-Generated Data](#stored-user-generated-data)
+9. [Accessibility](#accessibility)
+10. [Sustainability](#sustainability)
+11. [Technology Choices](#technology-choices)
+12. [AI Usage](#ai-usage)
 
 More details are in `docs/`:
 
@@ -278,6 +279,37 @@ Pages use keyset cursors behind a "Load more" button, so for the date sorts
 every page is as fast as the first, and the count stops at 10,000 so it stays
 fast for broad searches. Why, and how search uses the indexes, with measurements, is in
 [docs/api.md](docs/api.md).
+
+## State Management
+
+Each kind of state is kept where it fits best, so there is no global store:
+
+| State                                                     | Where            | Why                                                                       |
+| --------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------- |
+| Results, pages, the user's sightings and favorites        | Apollo cache     | It is data from the server, and Apollo already keeps and updates it       |
+| Search, filters, sort, list or map, map position and area | URL              | A search can be shared, bookmarked, reloaded and reached with Back        |
+| Form fields, open menus and dialogs                       | Component state  | Only one component needs it, and it can be forgotten when the page closes |
+| The user's key and the theme                              | `localStorage`   | They belong to this browser and must survive closing it                   |
+| Where the search page was scrolled to                     | `sessionStorage` | So Back from a sighting returns to the same place, for this tab only      |
+
+**Apollo cache.** [frontend/src/graphql/client.ts](frontend/src/graphql/client.ts)
+has type policies that keep one list per search, filter and sort, so every
+"Load more" page is added to the same list, and going back to a search
+needs no new request. A favorite is shown as saved at once, before the
+server answers, and is put back if the server refuses
+([frontend/src/hooks/use-favorite.ts](frontend/src/hooks/use-favorite.ts)).
+Adding, editing or deleting a sighting updates or drops the cached lists
+it is in, so the search, map and profile show the change.
+
+**URL.** [frontend/src/hooks/use-sighting-search.ts](frontend/src/hooks/use-sighting-search.ts)
+reads the search and filters from the URL and writes them back, so the
+URL is the only copy and the page and the address bar cannot disagree.
+
+**Why no Redux or similar.** Almost all shared state is server data,
+which Apollo already caches, and the rest is in the URL. A store like
+Redux or Zustand would hold a second copy of the same data that would
+have to be kept in step, and add a dependency to the bundle, which the
+sustainability goals say to avoid without a reason.
 
 ## Database Schema
 
