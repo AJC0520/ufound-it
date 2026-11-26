@@ -23,7 +23,7 @@ test('favorites from the list and the detail page, and finds them on the profile
   })
   const results = page.locator('.sighting-list__item')
   const listTitle = (index: number) =>
-    results.nth(index).locator('h2').innerText()
+    results.nth(index).locator('h3').innerText()
   const firstTitle = await listTitle(0)
   const secondTitle = await listTitle(1)
 
@@ -91,8 +91,8 @@ test('removes a favorite from the profile with the keyboard, and focus stays on 
   page,
 }) => {
   const results = page.locator('.sighting-list__item')
-  const firstTitle = await results.nth(0).locator('h2').innerText()
-  const secondTitle = await results.nth(1).locator('h2').innerText()
+  const firstTitle = await results.nth(0).locator('h3').innerText()
+  const secondTitle = await results.nth(1).locator('h3').innerText()
   await favoriteButton(results.nth(0)).click()
   await favoriteButton(results.nth(1)).click()
   await expect(favoriteButton(results.nth(1))).toHaveAttribute(

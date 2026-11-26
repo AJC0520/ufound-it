@@ -124,7 +124,9 @@ function SearchPage() {
           />
         </Suspense>
       ) : (
+        // An h2, since the splash heading above is the page's h1.
         <SightingList
+          headingLevel={2}
           sightings={results}
           totalCount={totalCount}
           totalCountCapped={totalCountCapped}

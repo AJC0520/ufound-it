@@ -117,3 +117,15 @@
     transition: none;
   }
 }
+
+/* The results heading is an h2 under the splash heading, but it still
+   heads the page's main content, so it keeps the size of a page heading
+   instead of the smaller one lists on other pages get. */
+.splash ~ .sighting-results .sighting-results__header h2 {
+  font-size: 32px;
+  letter-spacing: -1.68px;
+
+  @media (max-width: 640px) {
+    font-size: 28px;
+  }
+}

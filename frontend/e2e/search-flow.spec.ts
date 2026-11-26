@@ -11,7 +11,7 @@ function locationOf(city: string) {
 
 // The result titles in the order the list shows them.
 function resultTitles(page: Page) {
-  return page.locator('.sighting-list__item h2')
+  return page.locator('.sighting-list__item h3')
 }
 
 test.beforeEach(async ({ page }) => {
