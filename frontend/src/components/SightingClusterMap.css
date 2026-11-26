@@ -1,6 +1,9 @@
 .cluster-map {
   /* The preview card of a sighting is placed in this box. */
   position: relative;
+  /* Leaflet's panes and controls use z-indexes up to 1000. Keeping them in
+     here stops them from covering the filter dropdowns above the map. */
+  isolation: isolate;
   height: clamp(360px, 70vh, 680px);
   border: 1px solid var(--border);
   border-radius: 12px;
