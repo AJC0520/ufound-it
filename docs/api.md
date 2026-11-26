@@ -1,7 +1,10 @@
 # GraphQL API
 
 The schema is in `backend/src/schema.ts`, and the database queries are in
-`backend/src/db/sightings.ts`.
+`backend/src/db/`: `sighting-search.ts` for the list and its filter
+counts, `sighting-clusters.ts` for the map, `sighting-writes.ts` for
+creating, editing and deleting, and `sighting-sql.ts` for the SQL and
+cursors they share.
 
 ## Operations
 

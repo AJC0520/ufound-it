@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { after, describe, it } from 'node:test'
 import type { RowDataPacket } from 'mysql2/promise'
 import { pool } from './pool.ts'
-import { findOrCreateLocation } from './sightings.ts'
+import { findOrCreateLocation } from './locations.ts'
 
 // Runs against the real database, since only MySQL's unique key can show
 // whether concurrent inserts end up as one row. It writes one test location

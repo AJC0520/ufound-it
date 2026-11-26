@@ -2,24 +2,28 @@ import { GraphQLError } from 'graphql'
 import {
   addFavorite,
   createFavoriteChecker,
+  findFavoriteSightings,
   removeFavorite,
   type FavoriteChecker,
 } from './db/favorites.ts'
+import { findOnThisDay } from './db/on-this-day.ts'
+import {
+  findSightingClusters,
+  type ClustersArgs,
+} from './db/sighting-clusters.ts'
 import {
   findCountries,
-  findFavoriteSightings,
-  findOnThisDay,
   findShapes,
   findSightingById,
-  findSightingClusters,
   findSightings,
   findSightingsByUserId,
+  type SightingsArgs,
+} from './db/sighting-search.ts'
+import {
+  deleteSightingById,
   insertSighting,
   updateSightingById,
-  deleteSightingById,
-  type ClustersArgs,
-  type SightingsArgs,
-} from './db/sightings.ts'
+} from './db/sighting-writes.ts'
 import { createAnonymousUser, type User } from './db/users.ts'
 import { enforceRateLimit, rateLimits } from './rate-limit.ts'
 import {

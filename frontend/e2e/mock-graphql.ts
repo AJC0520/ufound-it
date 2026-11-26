@@ -24,7 +24,7 @@ const sightingNodes = mockSightings.map((sighting) => ({
 export const MOCK_PAGE_SIZE = 2
 
 // MySQL's default InnoDB stopwords, which the backend's FULLTEXT search
-// skips (see backend/src/db/sightings.ts).
+// skips (see backend/src/db/sighting-sql.ts).
 const STOPWORDS = new Set(
   'a about an are as at be by com de en for from how i in is it la of on or that the this to was what when where who will with und www'.split(
     ' ',
