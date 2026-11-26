@@ -201,6 +201,8 @@ describe('map groups after saving a sighting', () => {
   function fakeMapAndSave() {
     let mapQueries = 0
     mock.method(pool, 'query', (sql: string) => {
+      if (sql.includes('FROM SHAPES'))
+        return Promise.resolve([[{ value: saved.shape }]])
       if (!sql.includes('pinRank')) return Promise.resolve([[saved]])
       mapQueries += 1
       return Promise.resolve([
@@ -212,7 +214,7 @@ describe('map groups after saving a sighting', () => {
       query: async (sql: string) => {
         if (sql.includes('FOR UPDATE')) return [[{ UFO_SIGHTING_ID: 1 }]]
         if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
-        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('SELECT SHAPE_ID')) return [[{ SHAPE_ID: 3 }]]
         if (sql.startsWith('INSERT INTO UFO_SIGHTINGS'))
           return [{ insertId: 1 }]
         if (sql.startsWith('UPDATE UFO_SIGHTINGS')) return [{ affectedRows: 1 }]

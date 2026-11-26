@@ -3,7 +3,12 @@ import { beforeEach, describe, it, mock } from 'node:test'
 import { pool } from '../db/pool.ts'
 import type { User } from '../db/users.ts'
 import { rateLimits } from '../rate-limit.ts'
-import { resetBetweenTests, server, sightingRow } from './helpers.ts'
+import {
+  fakeWriteDatabase,
+  resetBetweenTests,
+  server,
+  sightingRow,
+} from './helpers.ts'
 
 resetBetweenTests()
 
@@ -31,11 +36,13 @@ describe('rate limits', () => {
   let inserts: number
   beforeEach(() => {
     inserts = 0
+    // Answers the shapes lookup that validation does.
+    fakeWriteDatabase()
     mock.method(pool, 'getConnection', async () => ({
       beginTransaction: async () => {},
       query: async (sql: string) => {
         if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
-        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('SELECT SHAPE_ID')) return [[{ SHAPE_ID: 3 }]]
         if (sql.startsWith('INSERT INTO UFO_SIGHTINGS')) {
           inserts++
           return [{ insertId: 50 }]

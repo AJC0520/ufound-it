@@ -7,6 +7,8 @@ import {
 
 // Fixed clock so "not in the future" does not depend on when tests run.
 const now = new Date('2026-06-15T12:00:00Z')
+// What the shapes query would return from the database.
+const knownShapes = ['disk', 'light', 'triangle']
 
 const valid: CreateSightingInput = {
   datetime: '2024-03-10T21:15',
@@ -21,13 +23,13 @@ const valid: CreateSightingInput = {
 }
 
 function errorFields(input: CreateSightingInput): string[] {
-  const result = validateCreateSighting(input, now)
+  const result = validateCreateSighting(input, knownShapes, now)
   return result.ok ? [] : result.errors.map((error) => error.field)
 }
 
 describe('validateCreateSighting', () => {
   it('accepts valid input and normalizes it', () => {
-    const result = validateCreateSighting(valid, now)
+    const result = validateCreateSighting(valid, knownShapes, now)
     assert.deepEqual(result, {
       ok: true,
       value: {
@@ -119,6 +121,79 @@ describe('validateCreateSighting', () => {
     // 12:00 UTC is 23:00 in UTC+11, so this is the past for that observer.
     assert.deepEqual(
       errorFields({ ...valid, datetime: '2026-06-15T23:00' }),
+      [],
+    )
+  })
+
+  it('accepts only the country codes the form offers', () => {
+    for (const country of ['us', 'GB', ' se ']) {
+      assert.deepEqual(errorFields({ ...valid, country }), [], country)
+    }
+    // Names, made-up codes and codes that are not countries (EU, UN).
+    for (const country of ['Norway', 'xx', 'eu', 'un', 'nor', 'n']) {
+      assert.deepEqual(errorFields({ ...valid, country }), ['country'], country)
+    }
+  })
+
+  it('accepts only shapes that are already in the database', () => {
+    assert.deepEqual(errorFields({ ...valid, shape: 'TRIANGLE' }), [])
+    assert.deepEqual(errorFields({ ...valid, shape: 'teapot' }), ['shape'])
+  })
+
+  it('rejects every shape when the database has none', () => {
+    const result = validateCreateSighting(valid, [], now)
+    assert.equal(result.ok, false)
+  })
+
+  it('reports a too long shape once, not also as unknown', () => {
+    const result = validateCreateSighting(
+      { ...valid, shape: 'x'.repeat(101) },
+      knownShapes,
+      now,
+    )
+    assert.equal(result.ok, false)
+    if (result.ok) return
+    assert.equal(result.errors.length, 1)
+    assert.match(result.errors[0].message, /at most 100/)
+  })
+
+  it('accepts a state only in the United States', () => {
+    const result = validateCreateSighting(
+      { ...valid, country: 'us', state: ' TX ' },
+      knownShapes,
+      now,
+    )
+    assert.equal(result.ok && result.value.state, 'tx')
+    assert.deepEqual(errorFields({ ...valid, country: 'no', state: 'tx' }), [
+      'state',
+    ])
+    // An empty state means no state, which is fine anywhere.
+    assert.deepEqual(errorFields({ ...valid, country: 'no', state: '  ' }), [])
+    assert.deepEqual(errorFields({ ...valid, country: 'no', state: null }), [])
+  })
+
+  it('rejects a state longer than the database column', () => {
+    assert.deepEqual(
+      errorFields({ ...valid, country: 'us', state: 'x'.repeat(256) }),
+      ['state'],
+    )
+  })
+
+  it('rejects comments that are only whitespace', () => {
+    assert.deepEqual(errorFields({ ...valid, comments: ' \n\t ' }), [
+      'comments',
+    ])
+  })
+
+  it('accepts durations on the boundary', () => {
+    for (const durationSeconds of [1, 31_536_000]) {
+      assert.deepEqual(errorFields({ ...valid, durationSeconds }), [])
+    }
+  })
+
+  it('accepts the earliest allowed year', () => {
+    assert.deepEqual(
+      errorFields({ ...valid, datetime: '1900-01-01T00:00' }),
       [],
     )
   })

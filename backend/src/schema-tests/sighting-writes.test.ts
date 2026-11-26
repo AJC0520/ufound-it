@@ -5,6 +5,7 @@ import type { User } from '../db/users.ts'
 import {
   calls,
   fakeDatabase,
+  fakeWriteDatabase,
   listCall,
   resetBetweenTests,
   run,
@@ -146,7 +147,7 @@ describe('sighting edits', () => {
           return [owned ? [{ UFO_SIGHTING_ID: 1 }] : []]
         if (sql.startsWith('SELECT LOCATION_ID')) return [[]]
         if (sql.startsWith('INSERT INTO LOCATIONS')) return [{ insertId: 8 }]
-        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 9 }]
+        if (sql.startsWith('SELECT SHAPE_ID')) return [[{ SHAPE_ID: 9 }]]
         if (sql.startsWith('UPDATE UFO_SIGHTINGS')) {
           if (failUpdate) throw new Error('Write failed')
           return [{ affectedRows: 1 }]
@@ -178,7 +179,7 @@ describe('sighting edits', () => {
   }
 
   it('updates only the owned report and preserves ownership and submission date', async () => {
-    fakeDatabase([original])
+    fakeWriteDatabase([original])
     const state = fakeTransaction()
     const data = await run(mutation, { id: '1', input }, owner)
     assert.deepEqual(data.updateSighting, {
@@ -222,7 +223,7 @@ describe('sighting edits', () => {
     { name: 'a missing report', user: owner, rows: [] },
   ]) {
     it(`rejects ${scenario.name} with FORBIDDEN without starting a write`, async () => {
-      fakeDatabase(scenario.rows)
+      fakeWriteDatabase(scenario.rows)
       mock.method(pool, 'getConnection', async () => {
         assert.fail('Forbidden edit must not start a transaction')
       })
@@ -235,7 +236,7 @@ describe('sighting edits', () => {
   }
 
   it('returns the same field errors as creation for an owned report', async () => {
-    fakeDatabase([original])
+    fakeWriteDatabase([original])
     const error = await failure(owner, { ...input, comments: '' })
     assert.equal(error?.extensions.code, 'BAD_USER_INPUT')
     assert.deepEqual(error?.extensions.fieldErrors, [
@@ -244,7 +245,7 @@ describe('sighting edits', () => {
   })
 
   it('rechecks ownership under a lock before writing any location or shape', async () => {
-    fakeDatabase([original])
+    fakeWriteDatabase([original])
     const state = fakeTransaction({ owned: false })
     assert.equal((await failure(owner))?.extensions.code, 'FORBIDDEN')
     assert.equal(
@@ -259,7 +260,7 @@ describe('sighting edits', () => {
   })
 
   it('rolls back a failed edit and releases its connection', async () => {
-    fakeDatabase([original])
+    fakeWriteDatabase([original])
     const state = fakeTransaction({ failUpdate: true })
     assert.equal(
       (await failure(owner))?.extensions.code,
@@ -330,6 +331,7 @@ describe('sighting ownership', () => {
   }
 
   it('inserts the current user ID and returns an owned report', async () => {
+    fakeWriteDatabase()
     let committed = false
     let released = false
     mock.method(pool, 'getConnection', async () => ({
@@ -337,7 +339,7 @@ describe('sighting ownership', () => {
       query: async (sql: string, params: unknown[]) => {
         calls.push({ sql, params })
         if (sql.startsWith('SELECT LOCATION_ID')) return [[{ LOCATION_ID: 7 }]]
-        if (sql.startsWith('INSERT INTO SHAPES')) return [{ insertId: 3 }]
+        if (sql.startsWith('SELECT SHAPE_ID')) return [[{ SHAPE_ID: 3 }]]
         if (sql.startsWith('INSERT INTO UFO_SIGHTINGS'))
           return [{ insertId: 50 }]
         return [
@@ -385,6 +387,7 @@ describe('sighting ownership', () => {
   })
 
   it('still validates authenticated submissions before inserting', async () => {
+    fakeWriteDatabase()
     const response = await server.executeOperation(
       { query: create, variables: { input: { ...input, comments: '' } } },
       { contextValue: { user: owner } },
@@ -399,6 +402,10 @@ describe('sighting ownership', () => {
       response.body.singleResult.errors?.[0].extensions.fieldErrors,
       [{ field: 'comments', message: 'comments is required.' }],
     )
-    assert.equal(calls.length, 0)
+    // Only the shapes lookup, nothing is written.
+    assert.equal(
+      calls.every((call) => call.sql.includes('FROM SHAPES')),
+      true,
+    )
   })
 })

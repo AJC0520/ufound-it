@@ -142,8 +142,11 @@ export const typeDefs = `#graphql
     "Local time where it was seen, no timezone, e.g. 2005-01-01T00:30. Not in the future."
     datetime: String!
     city: String!
+    "Only for country us."
     state: String
+    "Lowercase ISO 3166-1 alpha-2 code, e.g. no."
     country: String!
+    "One of the values the shapes query returns."
     shape: String!
     "1 to 31536000 (one year)."
     durationSeconds: Int!
@@ -310,6 +313,20 @@ async function changeFavorite(id: string, context: Context, saved: boolean) {
   return sighting
 }
 
+/**
+ * The checked and trimmed input for createSighting and updateSighting.
+ * Fails with BAD_USER_INPUT and a `fieldErrors` list otherwise.
+ */
+async function validSighting(input: CreateSightingInput) {
+  const result = validateCreateSighting(input, await findShapes())
+  if (!result.ok) {
+    throw new GraphQLError('The sighting has invalid fields.', {
+      extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
+    })
+  }
+  return result.value
+}
+
 export const resolvers = {
   Query: {
     health: () => 'ok',
@@ -348,7 +365,7 @@ export const resolvers = {
     ) => favoriteChecker(context)(String(sighting.id)),
   },
   Mutation: {
-    createSighting: (
+    createSighting: async (
       _parent: unknown,
       { input }: { input: CreateSightingInput },
       context: { user?: User | null; clientIp?: string },
@@ -358,15 +375,10 @@ export const resolvers = {
           extensions: { code: 'UNAUTHENTICATED' },
         })
       }
-      const result = validateCreateSighting(input)
-      if (!result.ok) {
-        throw new GraphQLError('The sighting has invalid fields.', {
-          extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
-        })
-      }
+      const sighting = await validSighting(input)
       // Checked after validation, so fixing a rejected form costs nothing.
       enforceRateLimit(rateLimits.createSighting, context.clientIp)
-      return insertSighting(result.value, context.user.id)
+      return insertSighting(sighting, context.user.id)
     },
     updateSighting: async (
       _parent: unknown,
@@ -383,13 +395,8 @@ export const resolvers = {
           extensions: { code: 'FORBIDDEN' },
         })
       }
-      const result = validateCreateSighting(input)
-      if (!result.ok) {
-        throw new GraphQLError('The sighting has invalid fields.', {
-          extensions: { code: 'BAD_USER_INPUT', fieldErrors: result.errors },
-        })
-      }
-      return updateSightingById(id, result.value, context.user.id)
+      const sighting = await validSighting(input)
+      return updateSightingById(id, sighting, context.user.id)
     },
     favoriteSighting: (
       _parent: unknown,

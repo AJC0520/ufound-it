@@ -37,18 +37,40 @@ export function sightingRow(id: number) {
 export function fakeDatabase(
   rows: unknown[],
   total = rows.length,
-  facets: { shapes?: unknown[]; countries?: unknown[] } = {},
+  facets: {
+    shapes?: unknown[]
+    countries?: unknown[]
+    knownShapes?: string[]
+  } = {},
 ) {
   mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params })
     if (sql.includes('SELECT COUNT(*) AS total FROM'))
       return Promise.resolve([[{ total }]])
+    if (
+      facets.knownShapes &&
+      sql.includes('SELECT DISTINCT NAME AS value FROM SHAPES')
+    )
+      return Promise.resolve([facets.knownShapes.map((value) => ({ value }))])
     if (sql.includes('GROUP BY sh.NAME'))
       return Promise.resolve([facets.shapes ?? []])
     if (sql.includes('GROUP BY l.COUNTRY'))
       return Promise.resolve([facets.countries ?? []])
     return Promise.resolve([rows])
   })
+}
+
+/** The shapes the fake database has for writes, which validation accepts. */
+export const knownShapes = ['disk', 'light', 'triangle']
+
+/**
+ * A fake database for createSighting and updateSighting. It answers the
+ * shapes lookup that validation does with `knownShapes`, and any other
+ * query outside a transaction, such as the edit's ownership check, with
+ * `rows`.
+ */
+export function fakeWriteDatabase(rows: unknown[] = []) {
+  fakeDatabase(rows, rows.length, { knownShapes })
 }
 
 export const server = new ApolloServer({ typeDefs, resolvers })
