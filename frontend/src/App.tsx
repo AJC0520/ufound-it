@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import Banner from './components/Banner'
+import Footer from './components/Footer'
 import SkipLink from './components/SkipLink'
 import SearchPage from './pages/SearchPage'
 import './App.css'
@@ -30,6 +31,7 @@ function App() {
           </Routes>
         </Suspense>
       </main>
+      <Footer />
     </>
   )
 }

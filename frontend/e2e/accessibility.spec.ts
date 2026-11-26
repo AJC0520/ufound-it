@@ -70,7 +70,10 @@ const pages: {
         .getByRole('button', { name: 'Favorite', exact: true })
         .first()
         .click()
-      await page.getByRole('link', { name: 'Profile', exact: true }).click()
+      await page
+        .getByRole('banner')
+        .getByRole('link', { name: 'Profile', exact: true })
+        .click()
       await expect(
         page
           .getByRole('region', { name: 'Favorites' })
@@ -151,6 +154,17 @@ for (const { name, path, ready } of pages) {
       })
     }
   }
+
+  // A <footer> inside <main> or an <article> is not a landmark, so this
+  // only counts the page footer. Two would leave screen reader users
+  // unsure which one ends the page.
+  test(`${name} has one footer landmark`, async ({ page }) => {
+    await mockGraphql(page)
+    await page.goto(await pathOf(page))
+    await ready(page)
+
+    await expect(page.getByRole('contentinfo')).toHaveCount(1)
+  })
 
   // WCAG 1.4.10 (reflow): content must fit 320 CSS px without scrolling
   // sideways, which axe does not check.
