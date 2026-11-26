@@ -17,7 +17,7 @@ async function openLastSightingFromLongList(page: Page) {
   await loadMore.click()
   await expect(page.getByText('Showing 6 of 12 results')).toBeVisible()
 
-  const last = page.locator('.sighting-list__item h2 a').last()
+  const last = page.locator('.sighting-list__item h3 a').last()
   await last.scrollIntoViewIfNeeded()
   const scrollY = await page.evaluate(() => window.scrollY)
   expect(scrollY).toBeGreaterThan(300)

@@ -783,7 +783,7 @@ describe('SearchPage', () => {
       ).toBeInTheDocument()
       // The map the user pressed is gone, so focus goes to the results.
       expect(
-        screen.getByRole('heading', { name: 'Sightings', level: 1 }),
+        screen.getByRole('heading', { name: 'Sightings', level: 2 }),
       ).toHaveFocus()
     })
 

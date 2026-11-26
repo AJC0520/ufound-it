@@ -21,6 +21,11 @@ test('switches to the map and back, and keeps the choice in the URL', async ({
   await expect(
     page.getByRole('region', { name: /Map of sightings/ }),
   ).toBeVisible()
+  // The map's heading sits under the splash heading, the page's only h1.
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Sightings' }),
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
 
   await page.getByRole('button', { name: 'List' }).click()
 
@@ -132,7 +137,7 @@ test('opens the list for a group that cannot be split, and back to the map', asy
   // The list, for the area only, with a chip that says so.
   await expect(page).toHaveURL(/area=/)
   await expect(page).not.toHaveURL(/view=map/)
-  await expect(page.locator('.sighting-list__item h2')).toHaveText([
+  await expect(page.locator('.sighting-list__item h3')).toHaveText([
     'Oslo, Norway',
   ])
   const chip = page.getByRole('button', { name: 'Remove Map area' })
@@ -195,12 +200,12 @@ test('a keyboard user opens the sightings of a group through the list', async ({
   await page.keyboard.press('Enter')
 
   await expect(page).toHaveURL(/area=/)
-  await expect(page.locator('.sighting-list__item h2')).toHaveText([
+  await expect(page.locator('.sighting-list__item h3')).toHaveText([
     'Oslo, Norway',
   ])
   // Focus is on the results, not lost with the map.
   await expect(
-    page.getByRole('heading', { name: 'Sightings', level: 1 }),
+    page.getByRole('heading', { name: 'Sightings', level: 2 }),
   ).toBeFocused()
 })
 

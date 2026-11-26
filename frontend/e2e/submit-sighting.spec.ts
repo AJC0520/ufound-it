@@ -407,7 +407,7 @@ test('a new report about an old event comes first under "Recently submitted"', a
 
   // Seen in 1995, so by the date it was seen it is among the oldest.
   await page.goto('./')
-  const titles = page.locator('.sighting-list__item h2')
+  const titles = page.locator('.sighting-list__item h3')
   await expect(titles.first()).not.toHaveText('Hamar, Norway')
 
   await page
