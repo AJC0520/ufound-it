@@ -68,8 +68,20 @@ CREATE TABLE IF NOT EXISTS UFO_SIGHTINGS (
     -- rows imported from the NUFORC dataset. Kept separate from
     -- CREATED_BY_USER_ID because sightings can be submitted without login.
     IS_USER_SUBMITTED BOOLEAN NOT NULL DEFAULT FALSE,
+    -- The day of the year, for "On this day". MONTH() and DAY() of the date
+    -- can't use the date index, so the query filters on these instead.
+    -- Virtual, so they take space only in the index.
+    SIGHTING_MONTH TINYINT UNSIGNED
+        GENERATED ALWAYS AS (MONTH(SIGHTING_DATETIME)) VIRTUAL,
+    SIGHTING_DAY TINYINT UNSIGNED
+        GENERATED ALWAYS AS (DAY(SIGHTING_DATETIME)) VIRTUAL,
     PRIMARY KEY (UFO_SIGHTING_ID),
     KEY IDX_SIGHTINGS_DATETIME (SIGHTING_DATETIME),
+    -- Serves "On this day": the count reads only the index, and the date
+    -- after month and day gives the oldest sightings in order, so the query
+    -- stops after the first few. Existing databases get it from
+    -- migrations/010-add-month-day-index.sql.
+    KEY IDX_SIGHTINGS_MONTH_DAY (SIGHTING_MONTH, SIGHTING_DAY, SIGHTING_DATETIME),
     -- Serves the "Recently submitted" sort and its paging. InnoDB adds the
     -- primary key to every index, so it also orders ties by id. Existing
     -- databases get it from migrations/003-add-date-posted-index.sql.
