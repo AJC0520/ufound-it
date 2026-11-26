@@ -37,23 +37,11 @@ export function createCache() {
             // `after` only pick a page within that list, so they are left
             // out of the key and every page lands in the same entry.
             keyArgs: ['search', 'filter', 'sort'],
-            // The counts cover every page, and the backend may leave them
-            // out of a later page once its cache has expired, so keep the
-            // first page's counts.
             merge: (
               existing: SightingConnection | undefined,
               incoming: SightingConnection,
               options,
-            ) => {
-              const merged = appendPage(existing, incoming, options)
-              return merged === incoming || !existing
-                ? merged
-                : {
-                    ...merged,
-                    shapeCounts: existing.shapeCounts,
-                    countryCounts: existing.countryCounts,
-                  }
-            },
+            ) => appendPage(existing, incoming, options),
           },
         },
       },

@@ -118,7 +118,17 @@ async function suggestSearch(
   return found > 0 ? suggestion : null
 }
 
-export async function findSightings(args: SightingsArgs) {
+/**
+ * A page of sightings. The filter counts read every match, so they are the
+ * slowest part of a broad search, and only run when asked for:
+ * `shapeCounts` and `countryCounts` are functions, which GraphQL calls only
+ * when the query has the field. With `startCounts` they start at once,
+ * alongside the total, instead of after the page.
+ */
+export async function findSightings(
+  args: SightingsArgs,
+  { startCounts = false } = {},
+) {
   const first = pageSize(args.first)
   const sort = args.sort ?? 'DATE_DESC'
   const search = await searchSql(args.search)
@@ -140,20 +150,27 @@ export async function findSightings(args: SightingsArgs) {
     )
   }
 
-  // The total covers every page, so it ignores the cursor.
   const shapeFacet = facetQuery('sh.NAME', search, buildFilters(args, 'shape'))
   const countryFacet = facetQuery(
     'l.COUNTRY',
     search,
     buildFilters(args, 'country'),
   )
-  const [total, [shapeCounts, countryCounts]] = await Promise.all([
-    cursor?.total ?? countMatches(search, filters),
-    Promise.all([
-      findFacetCounts(shapeFacet, !cursor),
-      findFacetCounts(countryFacet, !cursor),
-    ]),
-  ])
+  let shapeCounts: Promise<SightingFacetCount[]> | undefined
+  let countryCounts: Promise<SightingFacetCount[]> | undefined
+  const loadShapeCounts = () =>
+    (shapeCounts ??= findFacetCounts(shapeFacet, !cursor))
+  const loadCountryCounts = () =>
+    (countryCounts ??= findFacetCounts(countryFacet, !cursor))
+  if (startCounts) {
+    // Started before anything awaits them, so a failure that ends the
+    // request first must not crash the process as an unhandled rejection.
+    loadShapeCounts().catch(() => {})
+    loadCountryCounts().catch(() => {})
+  }
+
+  // The total covers every page, so it ignores the cursor.
+  const total = cursor?.total ?? (await countMatches(search, filters))
   const capped = total > COUNT_LIMIT
   const suggestion =
     total === 0 && !cursor ? await suggestSearch(args.search, filters) : null
@@ -201,8 +218,8 @@ export async function findSightings(args: SightingsArgs) {
     ),
     totalCount: Math.min(total, COUNT_LIMIT),
     totalCountCapped: capped,
-    shapeCounts,
-    countryCounts,
+    shapeCounts: loadShapeCounts,
+    countryCounts: loadCountryCounts,
     suggestion,
   }
 }

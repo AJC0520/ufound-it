@@ -268,8 +268,9 @@ export function useSightingSearch() {
     setMapView,
     // The map starts at it when there is no map view in the URL.
     area,
-    // What the map needs to ask for the same sightings as the list.
-    mapSearch: {
+    // What the map and the filter counts need to ask for the same
+    // sightings as the list.
+    searchArgs: {
       search: debouncedQuery || undefined,
       ...(Object.keys(filter).length > 0 && { filter }),
     },
@@ -280,8 +281,6 @@ export function useSightingSearch() {
     filters: { ...filters, area: area ? formatArea(area) : '' },
     setFilter,
     clearFilters,
-    shapeCounts: shownData?.sightings.shapeCounts,
-    countryCounts: shownData?.sightings.countryCounts,
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
     totalCountCapped: shownData?.sightings.totalCountCapped ?? false,

@@ -27,7 +27,7 @@ function SearchPage() {
     mapView,
     setMapView,
     area,
-    mapSearch,
+    searchArgs,
     query,
     setQuery,
     sort,
@@ -35,8 +35,6 @@ function SearchPage() {
     filters,
     setFilter,
     clearFilters,
-    shapeCounts,
-    countryCounts,
     results,
     totalCount,
     totalCountCapped,
@@ -104,8 +102,7 @@ function SearchPage() {
         />
         <SearchFilters
           filters={filters}
-          shapeCounts={shapeCounts}
-          countryCounts={countryCounts}
+          searchArgs={searchArgs}
           onChange={setFilter}
           onClear={clearFilters}
         />
@@ -116,7 +113,7 @@ function SearchPage() {
           fallback={<p className="sighting-results__message">Loading map…</p>}
         >
           <SightingClusterMap
-            search={mapSearch}
+            search={searchArgs}
             initialView={mapView ?? undefined}
             initialArea={area ?? undefined}
             onViewChange={setMapView}
