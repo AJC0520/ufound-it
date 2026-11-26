@@ -426,22 +426,41 @@ known gaps are in
 
 ## Technology Choices
 
-The frontend is built with React, TypeScript and Vite. React Router handles
-navigation between the search, detail, submit, edit and profile pages. Maps
-are made with Leaflet through react-leaflet, using map tiles from
-OpenStreetMap, which is free and needs no API key. Icons come from
-lucide-react, which only bundles the icons that are used.
+The frontend is React and TypeScript, built with Vite. The backend is a
+Node.js GraphQL server in TypeScript, with MySQL, run directly on the
+course VM. The main choices:
 
-The backend is a Node.js server written in TypeScript with a GraphQL API. We
-use Apollo Server on the backend and Apollo Client in the frontend, since
-Apollo is well documented and handles caching of query results for us. The data
-is stored in MySQL. The backend and database run directly on the course virtual machine.
+| Choice                                                                    | Instead of                        | Why                                                                                        | Cost                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| MySQL ([more](docs/database.md))                                          | A document database like MongoDB  | The data is relational, and search, filters and sorting need joins, indexes and `FULLTEXT` | —                                                                     |
+| Apollo Client and Server ([more](#state-management))                      | Plain `fetch`                     | The cache merges pages and updates lists after a change, so we need no store of our own    | About 32 kB gzipped on every page                                     |
+| Leaflet and OpenStreetMap ([more](docs/sustainability.md))                | Google Maps or Mapbox             | Free, no API key, and Leaflet only loads on pages with a map                               | Volunteer tile servers, so the list shows map pictures, not live maps |
+| Typo fixes on our server ([more](docs/sustainability.md))                 | Photon                            | No extra outside service without an uptime guarantee                                       | Only places with sightings can be suggested                           |
+| HashRouter                                                                | URLs without `#`                  | The site is static files on Apache, so normal URLs would 404 on reload                     | A `#` in the URL                                                      |
+| "Load more" ([more](docs/api.md#pagination-keyset-cursors-and-load-more)) | Page numbers or endless scrolling | Every page is as fast as the first, and the footer and keyboard use are not lost           | Cannot jump to a page                                                 |
+| Anonymous users ([more](#stored-user-generated-data))                     | Logins                            | No names, emails or passwords to protect, and no sign-up                                   | A profile belongs to one browser                                      |
+| Map grouped on the server ([more](docs/api.md#operations))                | Grouping in the browser           | Sends at most 1,000 groups instead of 80,000 positions                                     | A request for each zoom and move                                      |
 
-We test components with Vitest and React Testing Library, and the GraphQL API
-with Node's built-in test runner, both against a faked database and against the
-real one. Playwright runs end-to-end tests in a real browser against mocked
-GraphQL and geocoding responses, so they need no backend, database or network. ESLint and Prettier keep the
-code consistent, and every pull request is reviewed by another group member
+### Libraries
+
+| Library                           | What it does                                                          |
+| --------------------------------- | --------------------------------------------------------------------- |
+| React, React DOM                  | The user interface                                                    |
+| React Router                      | Pages and the URL (search, detail, submit, edit, profile)             |
+| Apollo Client, graphql, RxJS      | GraphQL requests and the cache. Apollo Client needs RxJS              |
+| Leaflet, react-leaflet            | The interactive maps, as React components                             |
+| lucide-react                      | Icons. Only the icons used are bundled                                |
+| Apollo Server, graphql            | The GraphQL server                                                    |
+| mysql2                            | The backend's MySQL connection pool and queries                       |
+| Shapely (Python)                  | Finds countries from coordinates when importing the dataset           |
+| Vite, TypeScript, tsx             | Builds the frontend, checks types, runs the backend in development    |
+| Vitest, Testing Library, jsdom    | Component and hook tests, without a browser                           |
+| Node's test runner                | Backend API tests, against a faked and against the real database      |
+| Playwright                        | End-to-end tests in a real browser, with GraphQL and Nominatim mocked |
+| axe-core (`@axe-core/playwright`) | Checks every page against WCAG 2.2 AA in the end-to-end tests         |
+| ESLint, Prettier                  | Linting and formatting, also in CI                                    |
+
+Every pull request is checked by CI and reviewed by another group member
 before it is merged into main.
 
 ## AI Usage
