@@ -6,14 +6,23 @@ import { useMap } from 'react-leaflet'
  * focusable (for arrow-key panning) but gives it no role or name, and
  * MapContainer does not pass ARIA attributes on to that element.
  */
-function MapLabel({ label }: { label: string }) {
+function MapLabel({
+  label,
+  describedBy,
+}: {
+  label: string
+  /** The id of an element that explains how to use the map. */
+  describedBy?: string
+}) {
   const map = useMap()
 
   useEffect(() => {
     const container = map.getContainer()
     container.setAttribute('role', 'region')
     container.setAttribute('aria-label', label)
-  }, [map, label])
+    if (describedBy) container.setAttribute('aria-describedby', describedBy)
+    else container.removeAttribute('aria-describedby')
+  }, [map, label, describedBy])
 
   return null
 }

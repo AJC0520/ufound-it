@@ -2,7 +2,7 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { formatLocation } from '../utils/format-sighting'
 import { markerIcon } from '../utils/marker-icon'
-import { CtrlScrollZoom } from './MapControls'
+import { CtrlScrollZoom, KeyboardZoom } from './MapControls'
 import MapLabel from './MapLabel'
 import 'leaflet/dist/leaflet.css'
 import './SightingMap.css'
@@ -61,6 +61,7 @@ function SightingMap({
         />
         {interactive && <MapLabel label={`Map showing ${location}`} />}
         {interactive && <CtrlScrollZoom />}
+        {interactive && <KeyboardZoom />}
         <Marker position={position} icon={markerIcon} alt={location}>
           <Popup>{location}</Popup>
         </Marker>

@@ -34,6 +34,35 @@ async function tabTo(page: Page, target: Locator) {
   throw new Error('Could not reach the field with Tab')
 }
 
+/**
+ * Presses an arrow key on the focused map and waits until it stops moving.
+ * Leaflet ignores arrow keys while the map is still moving.
+ */
+async function panMap(page: Page, key: string) {
+  const pane = page.locator('.location-picker .leaflet-map-pane')
+  const before = await pane.evaluate((element) => element.style.transform)
+  await page.keyboard.press(key)
+  await expect
+    .poll(() => pane.evaluate((element) => element.style.transform))
+    .not.toBe(before)
+  // Still once the position is the same for a few frames in a row.
+  await pane.evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        let last = element.style.transform
+        let still = 0
+        const tick = () => {
+          const now = element.style.transform
+          still = now === last ? still + 1 : 0
+          last = now
+          if (still >= 5) resolve()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+}
+
 // Waits for the next createSighting request and returns what it sent.
 async function nextCreateInput(page: Page) {
   const request = await page.waitForRequest(
@@ -186,6 +215,48 @@ test('pinning a location fills in the city, state and country', async ({
     Number(await fields.longitude.inputValue()),
     2,
   )
+})
+
+test('the pin can be placed with the keyboard', async ({ page }) => {
+  const lookups = await mockGeocoding(page, {
+    city: 'Trondheim',
+    country_code: 'no',
+  })
+  const fields = form(page)
+  const map = page.getByRole('region', {
+    name: 'Choose sighting location on map',
+  })
+  const crosshair = page.locator('.location-picker__crosshair')
+  await expect(map).toHaveAccessibleDescription(/press Enter or Space/)
+  await expect(crosshair).toBeHidden()
+
+  await tabTo(page, map)
+  await expect(crosshair).toBeVisible()
+
+  // The map starts at 20° N, 0° E. Up and right move it north-east.
+  await panMap(page, 'ArrowUp')
+  await panMap(page, 'ArrowRight')
+  const scrolled = await page.evaluate(() => window.scrollY)
+  await page.keyboard.press(' ')
+
+  await expect(fields.city).toHaveValue('Trondheim')
+  await expect(fields.country).toHaveValue('Norway')
+  await expect(page.getByAltText('Selected location')).toBeVisible()
+  expect(Number(await fields.latitude.inputValue())).toBeGreaterThan(20)
+  expect(Number(await fields.longitude.inputValue())).toBeGreaterThan(0)
+  // Space placed the pin instead of scrolling the page.
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+  expect(lookups).toHaveLength(1)
+
+  // Enter works too, and focus stays on the map to try again. The same
+  // spot would not be looked up twice, so the map is moved first.
+  const latitude = await fields.latitude.inputValue()
+  await panMap(page, 'ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(fields.latitude).not.toHaveValue(latitude)
+  await expect.poll(() => lookups.length).toBe(2)
+  await expect(map).toBeFocused()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('a partial pin keeps the fields before the map on desktop', async ({
@@ -382,7 +453,7 @@ test('a place can be found and set with the keyboard alone', async ({
   ).toBeVisible()
   expect(queries).toEqual(['roswell'])
 
-  await page.keyboard.press('ArrowDown')
+  await panMap(page, 'ArrowDown')
   await page.keyboard.press('Enter')
 
   await expect(fields.city).toHaveValue('Roswell')

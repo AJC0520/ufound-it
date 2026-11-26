@@ -106,6 +106,64 @@ export function CtrlScrollZoom() {
   )
 }
 
+const ZOOM_KEYS: Record<string, number> = { '+': 1, '=': 1, '-': -1, _: -1 }
+
+/**
+ * Keyboard use of the zoom, on top of what Leaflet does.
+ *
+ * + and - zoom while the map has focus. Leaflet has these keys too, but it
+ * goes by key code, which differs between keyboard layouts and browsers,
+ * so on some (such as Norwegian in Chrome) they did nothing. This reads
+ * the character instead, and stops the event so Leaflet doesn't zoom
+ * twice where its codes do match.
+ *
+ * The zoom buttons keep focus when pressed with Enter or Space. Leaflet
+ * moves focus to the map after every click that has screen coordinates,
+ * meant for mouse clicks only, but Chrome gives keyboard clicks
+ * coordinates too, so a keyboard user had to Tab back after each press.
+ */
+export function KeyboardZoom() {
+  const map = useMap()
+
+  useEffect(() => {
+    const container = map.getContainer()
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Only the map itself, not a button or link inside it.
+      if (event.target !== container) return
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      const step = ZOOM_KEYS[event.key]
+      if (!step) return
+      event.preventDefault()
+      event.stopPropagation()
+      // setZoom keeps within the map's minimum and maximum zoom.
+      map.setZoom(map.getZoom() + step)
+    }
+
+    // Leaflet's own click listeners on the buttons run first, as they were
+    // added first, so focus is put back after Leaflet has moved it.
+    const buttons = Array.from(
+      map.zoomControl?.getContainer()?.querySelectorAll('a') ?? [],
+    )
+    const keepFocus = (event: MouseEvent) => {
+      // A click from Enter or Space has no click count.
+      if (event.detail === 0 && event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.focus()
+      }
+    }
+
+    container.addEventListener('keydown', onKeyDown)
+    buttons.forEach((button) => button.addEventListener('click', keepFocus))
+    return () => {
+      container.removeEventListener('keydown', onKeyDown)
+      buttons.forEach((button) =>
+        button.removeEventListener('click', keepFocus),
+      )
+    }
+  }, [map])
+
+  return null
+}
+
 /** Tells the page which part of the world is showing, now and after moves. */
 export function ViewportWatcher({
   onChange,

@@ -369,7 +369,10 @@ We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
   and screen readers, since the link next to them already names the place.
   The circles on the map view are not Tab stops; the list of the largest
   groups under the map does the same with buttons. The map on the detail
-  page can be focused and moved with the arrow keys.
+  page can be focused, moved with the arrow keys and zoomed with + and -. The
+  zoom buttons keep focus when pressed, so they can be pressed again. On the submit and edit
+  pages, a crosshair shows the middle of the focused map, and Enter or Space
+  places the pin there.
 - **Focus.** When content that has focus is replaced, focus moves to what
   replaced it: the first new result after "Load more", the first invalid field
   after a failed submit, and the heading when the form changes to its
@@ -391,10 +394,6 @@ light and dark mode, and the test fails on any violation. It also checks that ea
 using only the keyboard. Automated checks don't catch everything: axe can't
 work out the contrast of text that overlaps the maps and leaves it for manual
 review.
-
-**Known gaps.** The marker on the submit page's map can only be placed with a
-mouse or touch. Keyboard users search for the place by name or type the
-latitude and longitude instead.
 
 ## Sustainability
 
