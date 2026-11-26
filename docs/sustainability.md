@@ -35,7 +35,8 @@
   four tiles. Now each shows a small picture of the same size (240 × 180 px),
   made from the one to four tiles around the sighting, with a pin whose tip is
   exactly at its centre. The tile addresses are worked out from the latitude
-  and longitude (`src/utils/map-tile.ts`), so nothing is drawn or stored by us.
+  and longitude (`frontend/src/utils/map-tile.ts`), so nothing is drawn or
+  stored by us.
   The details:
   - A window centred on a position is cut from 3.3 tiles on average at
     240 × 180 px (2.25 at 128 × 128 and 4 at 256 × 256).
@@ -48,15 +49,13 @@
     in a trial fetched most of a page's tiles on the first screen. Phones show
     no pictures in the rows at all, so they load no tiles there.
   - Users who have asked for less data (`Save-Data`) get no pictures.
-  - Leaflet is no longer loaded on the search page, 44 kB less JavaScript
-    (gzipped) on screens wide enough to have shown maps before.
-  - The pictures are credited to OpenStreetMap under the list.
   - Every map and the pictures load tiles from one host,
     `tile.openstreetmap.org`, so a tile seen in one place is taken from the
     browser's cache in the next. The maps used to spread them over the a., b.
     and c. subdomains, which OpenStreetMap no longer recommends: each was its
     own cache entry and its own connection.
-  - The detail page keeps the interactive map.
+  - The detail page keeps the interactive map, and the pictures are credited
+    to OpenStreetMap under the list.
 - **Cache.** Apollo Client keeps each search, filter and sort in memory, and
   the browser keeps the files it has downloaded. Apache marks the build's
   fingerprinted files (their names change with their content) as immutable
@@ -65,12 +64,11 @@
   Data the browser already has is not sent again: going back from a detail
   page sends no requests at all, and a reload transfers 22 kB instead of
   324 kB.
-- **Compression.** Apache gzips the HTML, CSS and JavaScript files, and also GraphQL
-  responses. The JavaScript every page loads is 504 kB, but only 162 kB is sent, about 68 %
-  less data to transfer. GraphQL responses are also compressed: a page of 10 sightings
-  is 3,499 bytes as sent uncompressed and 1,168 bytes gzipped, 67 % less, and every
-  search, filter and "Load more" sends one. With compression enabled on
-  `/project2/graphql`, the download size is halved, reducing bandwidth and latency.
+- **Compression.** Apache gzips the HTML, CSS and JavaScript files and the
+  GraphQL responses. The JavaScript every page loads is 507 kB, but only
+  162 kB is sent, 68 % less. A page of 10 sightings is 3,499 bytes
+  uncompressed and 1,168 bytes gzipped, 67 % less, and every search, filter
+  and "Load more" sends one.
 - **Dark mode.** Follows the system setting, with a toggle in the header. On
   OLED screens, used in many phones, dark pixels use less power, so the
   battery lasts longer. In dark mode the map tiles are darkened with a CSS
@@ -111,9 +109,24 @@
 
 ## Measurements
 
-Measured on the deployed site, commit `08aaeb5`, on 14 November 2026. The site's `index.html` named the
-same files as `npm run build` at that commit, so the site ran exactly that
-code.
+Measured on the deployed site, commit `08aaeb5`, on 14 November 2026. The
+site's `index.html` named the same files as `npm run build` at that commit,
+so the site ran exactly that code.
+
+**Changed since then.** The numbers below were not measured again after two
+later changes. Both make the GraphQL rows differ from what the site sends
+now:
+
+- **GraphQL compression**
+  ([#250](https://github.com/AJC0520/ufound-it/issues/250)). The
+  GraphQL responses below were sent uncompressed. Gzipped they are about a
+  third of the size (see Compression above), so a first visit to the search
+  page now transfers roughly 14 kB less.
+- **"On this day" on phones**
+  ([#243](https://github.com/AJC0520/ufound-it/issues/243)). It was
+  hidden below 761 px, which is why the phone column has one GraphQL request
+  less. Phones now show it as short cards, which adds that request (about
+  1.7 kB uncompressed) to the phone column and to Lighthouse's mobile run.
 
 **How it was measured.** Sizes are as transferred (compressed, with
 headers), the way the DevTools Network tab counts them. Every first visit
@@ -147,14 +160,6 @@ each opened once in a new profile.
 No request went to any host other than the site itself and
 `tile.openstreetmap.org`. Nominatim is only used on the submit page, when a
 location is pinned or searched for, so none of these steps contacts it.
-
-The phone got one GraphQL request less because "On this day" was hidden
-below 761 px at `08aaeb5`. Since #243, phones show it as short cards (year
-and place, no description), so a phone's first visit also sends the
-`OnThisDay` request: one more request and about 1.7 kB (1,476 bytes of
-data and 214 of headers for 14 November), the same difference as between
-the desktop and phone columns above. These tables were not measured again
-after that change.
 
 **After the first visit**, on the search page (desktop):
 
@@ -220,24 +225,26 @@ its centre can't be made from one tile, since the position can be anywhere in
 its tile. An earlier version with one tile and a dot wherever it fell was
 cheaper (16 tiles, 464 kB at zoom 6), but the dot was often at the edge.
 
-**JavaScript bundle** (`npm run build` at `08aaeb5`). Vite names a chunk
-that several pages share after one of its modules, so `countries` is mostly
-Apollo Client.
+**JavaScript bundle** (`npm run build` at `101461d`, 26 November 2026,
+the build that is deployed). Vite names a chunk that several pages share
+after one of its modules, so `countries` is mostly Apollo Client.
 
-| File                                        | Loaded                   | Size     | Gzipped  |
-| ------------------------------------------- | ------------------------ | -------- | -------- |
-| `index` (React, Router, search page)        | On every page            | 373.3 kB | 116.9 kB |
-| `countries` (mostly Apollo Client)          | On every page            | 101.4 kB | 32.0 kB  |
-| `use-document-title`, `jsx-runtime`, others | On every page            | 29.6 kB  | 12.7 kB  |
-| Leaflet and react-leaflet                   | Map view, detail, submit | 152.9 kB | 44.9 kB  |
-| `SightingClusterMap`                        | Map view                 | 13.3 kB  | 5.8 kB   |
-| `SplashScene`                               | When the animation plays | 12.5 kB  | 4.5 kB   |
-| `SightingDetailPage`                        | Detail page              | 5.3 kB   | 2.1 kB   |
-| `SubmitSightingPage`                        | Submit and edit pages    | 19.3 kB  | 6.6 kB   |
-| `ProfilePage`                               | Profile page             | 5.1 kB   | 2.1 kB   |
+| File                                                                   | Loaded                   | Size     | Gzipped  |
+| ---------------------------------------------------------------------- | ------------------------ | -------- | -------- |
+| `index` (React, Router, search page)                                   | On every page            | 376.1 kB | 117.8 kB |
+| `countries` (mostly Apollo Client)                                     | On every page            | 101.4 kB | 32.0 kB  |
+| `use-document-title`, `jsx-runtime`, `SightingList`, `format-sighting` | On every page            | 29.7 kB  | 12.7 kB  |
+| Leaflet, react-leaflet and the marker icon                             | Map view, detail, submit | 159.1 kB | 48.8 kB  |
+| `SightingClusterMap`                                                   | Map view                 | 11.6 kB  | 5.2 kB   |
+| `SplashScene`                                                          | When the animation plays | 12.5 kB  | 4.5 kB   |
+| `SightingDetailPage`                                                   | Detail page              | 5.3 kB   | 2.1 kB   |
+| `SubmitSightingPage`                                                   | Submit and edit pages    | 19.4 kB  | 6.6 kB   |
+| `ProfilePage`                                                          | Profile page             | 5.1 kB   | 2.1 kB   |
 
-What every page loads went from 144.7 kB to 161.6 kB gzipped since
-29 October.
+What every page loads went from 144.7 kB gzipped on 29 October to
+161.6 kB on 14 November and 162.4 kB now. The small pieces (`BackLink`,
+`DeleteSightingButton`, `EditSightingPage`) are left out; together they are
+under 3 kB gzipped.
 
 **Lighthouse 13.5.0** in Chrome 157, median of 3 runs. Mobile simulates a
 mid-range phone on slow 4G. The VM has no HTTPS, and a new Chrome profile
@@ -255,8 +262,7 @@ Desktop runs add `--preset=desktop`.
 
 On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
 98 on desktop (456 KiB). The detail page scored 91 and 99, with 244 and
-366 KiB. Lighthouse's mobile run is a phone-sized screen, so after #243 the
-search page on mobile also includes the `OnThisDay` request.
+366 KiB.
 
 ## Known gaps
 
@@ -265,8 +271,8 @@ search page on mobile also includes the `OnThisDay` request.
   630 kB for scrolling through 20 results.
 - The JavaScript every page loads (162 kB gzipped) includes the search
   page, so someone who only opens a link to a detail page downloads it too.
-- A reload asks for every GraphQL query again (21 kB), since Apollo's cache
-  is only kept in memory. That keeps the results fresh.
+- A reload asks for every GraphQL query again (21 kB before compression),
+  since Apollo's cache is only kept in memory. That keeps the results fresh.
 - Apache adds `-gzip` to the ETag of a compressed `index.html`, but doesn't
   recognise that ETag when the browser sends it back. So a reload downloads
   `index.html` again (1.3 kB) instead of getting a `304 Not Modified`. Apache's

@@ -3,8 +3,9 @@
 The schema is in `backend/src/schema.ts`, and the database queries are in
 `backend/src/db/`: `sighting-search.ts` for the list and its filter
 counts, `sighting-clusters.ts` for the map, `sighting-writes.ts` for
-creating, editing and deleting, and `sighting-sql.ts` for the SQL and
-cursors they share.
+creating, editing and deleting, `sighting-sql.ts` for the SQL and cursors
+they share, and `search-words.ts` for matching search words and suggesting
+spellings.
 
 ## Operations
 
@@ -211,7 +212,10 @@ each part uses its own index and `UNION` joins the matches. With more than
 page is faster, so the server does that instead.
 
 Time on the VM database for a page and its count, with one `OR` and with
-the indexes:
+the indexes. This was measured when the search still matched the whole
+search as one phrase. The current word-by-word search is measured in the
+next section, and how it scales to ten times the data in
+[the search benchmark](search-benchmark.md).
 
 | Search                     | One `OR` | Indexes |
 | -------------------------- | -------- | ------- |
