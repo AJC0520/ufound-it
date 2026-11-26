@@ -2,6 +2,7 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import type { UfoSighting } from '../types/ufo-sighting'
 import { formatLocation } from '../utils/format-sighting'
 import { markerIcon } from '../utils/marker-icon'
+import { CtrlScrollZoom } from './MapControls'
 import MapLabel from './MapLabel'
 import 'leaflet/dist/leaflet.css'
 import './SightingMap.css'
@@ -42,8 +43,8 @@ function SightingMap({
       <MapContainer
         center={position}
         zoom={zoom}
-        // Scroll-wheel zoom stays off even when interactive so scrolling
-        // the page over the map doesn't get hijacked.
+        // Switched on while Ctrl is held when interactive, see
+        // CtrlScrollZoom, so scrolling the page over the map isn't caught.
         scrollWheelZoom={false}
         dragging={interactive}
         zoomControl={interactive}
@@ -59,6 +60,7 @@ function SightingMap({
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         {interactive && <MapLabel label={`Map showing ${location}`} />}
+        {interactive && <CtrlScrollZoom />}
         <Marker position={position} icon={markerIcon} alt={location}>
           <Popup>{location}</Popup>
         </Marker>
