@@ -72,13 +72,3 @@ export function useCreateAnonymousUser() {
     payload: data?.createAnonymousUser ?? null,
   }
 }
-
-/**
- * Hook to log out (clear the stored auth key).
- */
-export function useLogout() {
-  return () => {
-    clearAuthKey()
-    // Optionally reset Apollo cache here if needed
-  }
-}
