@@ -148,6 +148,14 @@ const pages: {
     },
   },
   {
+    name: 'page not found',
+    path: './#/no-such-page',
+    ready: (page) =>
+      expect(
+        page.getByRole('heading', { level: 1, name: 'Page not found' }),
+      ).toBeVisible(),
+  },
+  {
     // The suggestion adds a button with its own colours to the status line.
     name: 'submit page with a place suggestion',
     path: './#/submit',
