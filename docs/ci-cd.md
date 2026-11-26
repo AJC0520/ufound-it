@@ -68,15 +68,26 @@ tested, without installing or building again. It belongs to the GitHub
 environment `production`, so _Deployments_ on the repository page lists each
 deploy, the live commit and the site.
 
-| Step                        | What it does                                                                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `actions/download-artifact` | Gets the build into the runner's temp folder, which is emptied before every job.                                                       |
-| Deploy frontend             | Replaces `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                               |
-| Deploy backend              | Copies `backend/dist` to `/srv/ufound-it`, installs production dependencies, copies the Node binary CI used, and restarts the service. |
-| Check the deployed site     | Calls `health` through Apache, then a real `sightings` query (only that one reaches the database), then loads the start page.          |
+| Step                        | What it does                                                                                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actions/download-artifact` | Gets the build into the runner's temp folder, which is emptied before every job.                                                                                                         |
+| Deploy frontend             | Replaces `/var/www/html/project2` with `frontend/dist`. Apache serves it at `/project2`.                                                                                                 |
+| Deploy backend              | Copies `backend/dist` to `/srv/ufound-it`, installs production dependencies, copies the Node binary CI used, and restarts the service.                                                   |
+| Check the deployed site     | Calls `health` through Apache, then a real `sightings` query (only that one reaches the database), then loads the start page. It also checks the `Cache-Control` headers (setup step 5). |
 
 The backend runs from `/srv/ufound-it` because the next CI run wipes the
 runner's work folder. A second merge waits for the first deploy to finish.
+
+### The backend on the VM
+
+- **Status and logs:** `sudo systemctl status ufound-it-backend` and
+  `journalctl -u ufound-it-backend -n 50`.
+- **Settings:** `/srv/ufound-it/backend/.env`, readable with `sudo`. The
+  variables are listed in `backend/.env.example`. The database password is
+  also in `~/.config/project_2/mysql.cnf` for the account that ran the
+  install script.
+- **Start it by hand** instead of through the service:
+  `cd /srv/ufound-it/backend && /srv/ufound-it/node --env-file=.env dist/index.js`.
 
 ### One-time setup on the VM
 

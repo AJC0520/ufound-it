@@ -26,7 +26,11 @@ More details are in `docs/`:
 - [docs/sustainability.md](docs/sustainability.md): everything we do and
   the measurements
 - [docs/ci-cd.md](docs/ci-cd.md): CI, deployment, VM setup and rollback
+- [docs/search-benchmark.md](docs/search-benchmark.md): how the search
+  scales to ten times the data
 - [docs/ai-usage.md](docs/ai-usage.md): how we use AI, with examples
+- [CONTRIBUTING.md](CONTRIBUTING.md): branches, commits, pull requests and
+  review
 
 ## Running the Project
 
@@ -129,7 +133,7 @@ npm run test:e2e -- e2e/search-flow.spec.ts
 npm run test:e2e -- --headed
 ```
 
-CI runs them on every pull request. When they fail there, the HTML report with
+CI runs them on every pull request and every push to `main`. When they fail there, the HTML report with
 screenshots and traces is attached to the run as `playwright-report`.
 
 The tests for the Python import script are described in
@@ -137,42 +141,20 @@ The tests for the Python import script are described in
 
 ### Starting the backend on the VM
 
-Everything needed to start the backend is in this repository and on the VM:
-
-- The backend runs as the systemd service `ufound-it-backend` from
-  `/srv/ufound-it`, on port 3001. Apache forwards
-  `/project2/graphql` to it. Check it with
-  `sudo systemctl status ufound-it-backend` and
-  `journalctl -u ufound-it-backend -n 50`.
-- The database settings are in `/srv/ufound-it/backend/.env` (readable with
-  `sudo`). The variables are listed in `backend/.env.example`. The database
-  password is also in `~/.config/project_2/mysql.cnf` for the account that ran
-  the install script.
-- To start the backend by hand instead:
-  `cd /srv/ufound-it/backend && /srv/ufound-it/node --env-file=.env dist/index.js`.
-- How the VM is set up, and how every merge to `main` is deployed, is in
-  [docs/ci-cd.md](docs/ci-cd.md).
+On the VM, every merge to `main` is deployed automatically, and the backend
+runs as the systemd service `ufound-it-backend` from `/srv/ufound-it`, with
+its settings in `/srv/ufound-it/backend/.env`. Apache serves the frontend and
+forwards `/project2/graphql` to the backend. How the VM is set up, how to
+check the service, and how to roll back a bad deploy is in
+[docs/ci-cd.md](docs/ci-cd.md).
 
 ## Working in this repository
 
-`main` is protected — you cannot push to it directly. Work on a branch and
-open a pull request:
-
-```bash
-git checkout -b my-feature
-git push -u origin my-feature
-```
-
-Before a pull request can be merged:
-
-1. **A group member must approve it.** You cannot approve your own pull
-   request, and approvals from staff do not count — you review each other's
-   code.
-2. **Every review comment must be marked resolved.** Reply to each one, fix it
-   or explain why not, then click _Resolve conversation_.
-3. **Pushing new commits dismisses the approval**, so if you change something
-   after being approved, ask for another review. This is deliberate: what was
-   approved is what gets merged.
+`main` is protected, so all work happens on a branch named after its issue,
+for example `155-add-multi-select-filters-with-result-counts`, and is merged
+through a pull request. A pull request needs a passing CI run and an
+approval from another group member. Branch naming, the commit format and
+the review rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Project Description
 
@@ -201,14 +183,17 @@ the browser only loads what it shows.
 
 ## Functionality
 
-**Search.** A search field finds sightings by city, shape or words in the
-comment. The search is case insensitive and waits until the user stops typing
-before it runs, so it does not send a request for every keystroke. City and
-shape match from the start ("tri" finds triangle), while comments match whole
-words, and every word must be there ("bright light"). Comments use a MySQL
-`FULLTEXT` index, so a search does not read every row, and "ball" does not
-match "fireball". MySQL leaves words under three letters and common ones like
-"the" out of that index, so those only match city and shape.
+**Search.** A search field finds sightings by place, shape or words in the
+comment. Every word must match something, but each word on its own: in
+"fireball phoenix", "fireball" can be the shape and "phoenix" the city. Place
+and shape words match from the start of a word ("tri" finds triangle, "york"
+finds New York), country names work as well as codes ("norway" finds `no`),
+and comments match whole words ("ball" does not find "fireball"). Filler
+words like "the" are ignored. The search is case insensitive and waits until
+the user stops typing, so it does not send a request for every keystroke.
+When nothing matches, it suggests a spelling ("Did you mean trondheim?")
+instead of changing the search by itself. How it uses the indexes is in
+[docs/api.md](docs/api.md#search-uses-the-indexes).
 
 **Front page.** A short welcome, and "On this day": how many sightings were
 reported on today's date in other years, with the oldest three. Phones show
@@ -252,11 +237,13 @@ Favorite button. You can edit or delete your own sightings from their detail
 page. There is no sign-up; see
 [Stored User-Generated Data](#stored-user-generated-data).
 
-**Filtering.** Results can be filtered by shape, country and a date range,
-together with the search. The shape and country lists come from the API, and
-each active filter is shown as a chip that removes it, with a button that
-clears them all. Like the search and sort, the filters are kept in the URL and
-run in the database.
+**Filtering.** Results can be filtered by one or more shapes, one or more
+countries and a date range, together with the search. The shape and country
+lists come from the API, and each option shows how many results it would
+give. Opening a group on the map that cannot be split further filters the
+list to that map area. Each active filter is shown as a chip that removes
+it, with a button that clears them all. Like the search and sort, the
+filters are kept in the URL and run in the database.
 
 ## GraphQL API Design
 
@@ -264,8 +251,9 @@ The schema is in `backend/src/schema.ts`.
 
 - `sighting(id)` returns one sighting, or null if it does not exist.
 - `sightings(search, filter, sort, first, after)` returns a page of sightings
-  with `totalCount`, `totalCountCapped` and `pageInfo`. Search, filters and
-  sort all run in the database.
+  with `totalCount`, `totalCountCapped`, `pageInfo`, counts for the filter
+  options and a spelling `suggestion`. Search, filters and sort all run in
+  the database.
 - `sightingClusters(search, filter, zoom, bounds)` groups the same matches
   for the map.
 - `onThisDay(month, day)` returns the count and the oldest three sightings
@@ -381,8 +369,8 @@ The app only downloads and computes what the user sees:
 
 - **Less data over the network.** Search, filters, sort and paging run on the
   server, 10 sightings at a time. Search waits until the user stops typing.
-  HTML, CSS and JavaScript are gzipped, and Apollo Client and the browser
-  cache what has been loaded.
+  HTML, CSS, JavaScript and GraphQL responses are gzipped, and Apollo Client
+  and the browser cache what has been loaded.
 - **Less to download.** The detail, submit, profile and edit pages, the map
   view and Leaflet load only when needed. The results show small map pictures
   instead of maps, loaded only when they scroll into view (21 tiles instead
@@ -425,8 +413,7 @@ We use AI coding assistants, mainly Claude Code, as a help and not as the
 author. Everything it produces is read, understood and reviewed by a group
 member before it is merged, and decisions about architecture and scope are
 made by the group. When AI has contributed to a change, the pull request
-description says which tool was used and what it helped with, and commit
-messages say so too.
+description says which tool was used and what it helped with.
 
 How we use it, with concrete examples linked to the commits, is in
 [docs/ai-usage.md](docs/ai-usage.md).
