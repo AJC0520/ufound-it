@@ -21,6 +21,7 @@ function setup(initialEntry: string) {
             edges: [],
             totalCount: 0,
             totalCountCapped: false,
+            suggestion: null,
             shapeCounts: [],
             countryCounts: [],
             pageInfo: { hasNextPage: false, endCursor: null },

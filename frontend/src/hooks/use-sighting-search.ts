@@ -263,6 +263,9 @@ export function useSightingSearch() {
     results,
     totalCount: shownData?.sightings.totalCount ?? 0,
     totalCountCapped: shownData?.sightings.totalCountCapped ?? false,
+    // Only for the search just loaded, not kept while the next one loads,
+    // since it would suggest a fix for a search that is no longer there.
+    suggestion: data?.sightings.suggestion ?? null,
     loading: loading && !loadingMore,
     error,
     retry: createRetry(refetch),

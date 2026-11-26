@@ -53,6 +53,7 @@ function cachedReports() {
     countryCounts: [],
     totalCount: 2,
     totalCountCapped: false,
+    suggestion: null,
   }
   cache.writeQuery({ query: PROFILE_QUERY, data: { me: user } })
   cache.writeQuery({

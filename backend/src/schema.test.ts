@@ -34,12 +34,36 @@ function sightingRow(id: number) {
   }
 }
 
+// The places and shapes the search loads once to match words against.
+const PLACES = [
+  { id: 1, city: 'oslo', state: null, country: 'no' },
+  { id: 2, city: 'new york city', state: 'ny', country: 'us' },
+  { id: 3, city: 'st. louis', state: 'mo', country: 'us' },
+  { id: 4, city: 'peterborough (canada)', state: 'on', country: 'ca' },
+]
+const SHAPES = [
+  { id: 1, name: 'light' },
+  { id: 2, name: 'fireball' },
+]
+
+let placeLoads = 0
+
+function fakePlaces(sql: string) {
+  if (sql.startsWith('SELECT LOCATION_ID AS id, CITY')) {
+    placeLoads++
+    return Promise.resolve([PLACES])
+  }
+  if (sql.startsWith('SELECT SHAPE_ID AS id')) return Promise.resolve([SHAPES])
+}
+
 function fakeDatabase(
   rows: unknown[],
   total = rows.length,
   facets: { shapes?: unknown[]; countries?: unknown[] } = {},
 ) {
   mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+    const places = fakePlaces(sql)
+    if (places) return places
     calls.push({ sql, params })
     if (sql.includes('SELECT COUNT(*) AS total FROM'))
       return Promise.resolve([[{ total }]])
@@ -913,14 +937,7 @@ describe('sightings search', () => {
     )!
     assert.doesNotMatch(shapeFacet.sql, /sh\.NAME IN/)
     assert.match(shapeFacet.sql, /l\.COUNTRY IN \(\?, \?\)/)
-    assert.deepEqual(shapeFacet.params, [
-      'bright%',
-      'bright%',
-      '+bright',
-      'no',
-      'us',
-      '2000-01-01',
-    ])
+    assert.deepEqual(shapeFacet.params, ['+bright', 'no', 'us', '2000-01-01'])
 
     const countryFacet = calls.find((call) =>
       call.sql.includes('GROUP BY l.COUNTRY'),
@@ -928,8 +945,6 @@ describe('sightings search', () => {
     assert.doesNotMatch(countryFacet.sql, /l\.COUNTRY IN/)
     assert.match(countryFacet.sql, /sh\.NAME IN \(\?, \?\)/)
     assert.deepEqual(countryFacet.params, [
-      'bright%',
-      'bright%',
       '+bright',
       'light',
       'triangle',
@@ -962,16 +977,64 @@ describe('sightings search', () => {
     }
   })
 
-  it('matches the start of city and shape, and whole words in comments', async () => {
+  it('finds every word in the comments with one lookup', async () => {
     fakeDatabase([])
-    await run(SIGHTINGS, { search: '  Light ' })
+    await run(SIGHTINGS, { search: '  Bright LIGHT ' })
 
     const { sql, params } = listCall()
-    assert.match(sql, /WHERE l\.CITY LIKE \?/)
-    assert.match(sql, /WHERE sh\.NAME LIKE \?/)
-    assert.ok(sql.includes('MATCH(COMMENTS) AGAINST (? IN BOOLEAN MODE)'))
     assert.ok(sql.includes('matches ON matches.id = s.UFO_SIGHTING_ID'))
-    assert.deepEqual(params.slice(0, 3), ['Light%', 'Light%', '+light'])
+    assert.equal(params[0], '+bright +light')
+    // "light" is also a shape, so sightings of that shape with "bright" in
+    // the comments match too.
+    assert.ok(
+      sql.includes(
+        'WHERE (s.SHAPE_ID IN (?)) AND (MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
+      ),
+    )
+    assert.deepEqual(params.slice(1, 3), [1, '+bright'])
+  })
+
+  it('matches places by id, without searching the locations table', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'oslo norway' })
+
+    const { sql, params } = listCall()
+    assert.ok(sql.includes('s.LOCATION_ID IN (?)'))
+    assert.ok(!sql.includes('FROM LOCATIONS'))
+    assert.ok(!sql.includes('LIKE'))
+    // Oslo is place 1, and "norway" is its country.
+    assert.deepEqual(params, [
+      '+oslo +norway',
+      1,
+      1,
+      '+norway',
+      1,
+      1,
+      '+oslo',
+      21,
+    ])
+  })
+
+  for (const [search, place] of [
+    ['york', 2],
+    ['louis', 3],
+    ['canada', 4],
+    ['ny', 2],
+    ['united', 2],
+  ] as const) {
+    it(`matches "${search}" in the city, state or country`, async () => {
+      fakeDatabase([])
+      await run(SIGHTINGS, { search })
+      assert.ok(listCall().params.includes(place))
+    })
+  }
+
+  it('loads the places once, not for every search', async () => {
+    fakeDatabase([])
+    placeLoads = 0
+    await run(SIGHTINGS, { search: 'oslo' })
+    await run(SIGHTINGS, { search: 'york' })
+    assert.equal(placeLoads, 1)
   })
 
   it('uses the same search in the count', async () => {
@@ -979,9 +1042,9 @@ describe('sightings search', () => {
     await run(SIGHTINGS, { search: 'light' })
 
     const count = calls.find((call) => call.sql.includes('COUNT(*)'))!
-    assert.ok(count.sql.includes('MATCH(COMMENTS)'))
+    assert.ok(count.sql.includes('MATCH(s.COMMENTS)'))
     // The last param is the count limit.
-    assert.deepEqual(count.params, ['light%', 'light%', '+light', 10001])
+    assert.deepEqual(count.params, ['+light', 1, 10001])
   })
 
   it('finds a page by reading in date order when many sightings match', async () => {
@@ -991,11 +1054,11 @@ describe('sightings search', () => {
     const { sql, params } = listCall()
     assert.ok(
       sql.includes(
-        'WHERE (l.CITY LIKE ? OR sh.NAME LIKE ? OR MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
+        'WHERE ((s.SHAPE_ID IN (?)) OR MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
       ),
     )
     assert.ok(!sql.includes('UNION'))
-    assert.deepEqual(params, ['light%', 'light%', '+light', 21])
+    assert.deepEqual(params, [1, '+light', 21])
   })
 
   it('uses the indexes when few match or the sort is not by date', async () => {
@@ -1021,11 +1084,11 @@ describe('sightings search', () => {
     assert.ok(sql.includes('ORDER BY s.DATE_POSTED DESC'))
   })
 
-  it('requires every word and drops boolean mode operators', async () => {
+  it('keeps only letters and digits, so operators are text', async () => {
     fakeDatabase([])
-    await run(SIGHTINGS, { search: 'bright -light* "Tromsø"' })
+    await run(SIGHTINGS, { search: 'bright -light* "Tromsø" 100%_' })
 
-    assert.equal(listCall().params[2], '+bright +light +tromsø')
+    assert.equal(listCall().params[0], '+bright +light +tromsø +100')
   })
 
   it('puts the search params before the cursor and the limit', async () => {
@@ -1041,9 +1104,8 @@ describe('sightings search', () => {
 
     // The search join comes first in the SQL, then the cursor, then LIMIT.
     assert.deepEqual(listCall().params, [
-      'light%',
-      'light%',
       '+light',
+      1,
       '2005-01-01 00:30:00',
       '2005-01-01 00:30:00',
       1,
@@ -1051,31 +1113,96 @@ describe('sightings search', () => {
     ])
   })
 
-  it('leaves out words the index does not contain', async () => {
+  it('leaves out filler words, and comments for words the index lacks', async () => {
     fakeDatabase([])
     await run(SIGHTINGS, { search: 'the ufo in NY' })
 
-    assert.equal(listCall().params[2], '+ufo')
-  })
-
-  it('treats % and _ in the search as text', async () => {
-    fakeDatabase([])
-    await run(SIGHTINGS, { search: '100%_' })
-
-    assert.deepEqual(listCall().params.slice(0, 2), [
-      '100\\%\\_%',
-      '100\\%\\_%',
-    ])
-  })
-
-  it('only matches city and shape when no word can be searched', async () => {
-    fakeDatabase([])
-    await run(SIGHTINGS, { search: 'NY' })
-
+    // "ny" is too short for the comments, so it must be the state, and
+    // "ufo" must then be in the comments.
     const { sql, params } = listCall()
-    assert.ok(sql.includes('WHERE l.CITY LIKE ?'))
-    assert.ok(!sql.includes('MATCH'))
-    assert.deepEqual(params, ['NY%', 'NY%', 21])
+    assert.ok(
+      sql.includes(
+        'WHERE (s.LOCATION_ID IN (?)) AND (MATCH(s.COMMENTS) AGAINST (? IN BOOLEAN MODE))',
+      ),
+    )
+    assert.deepEqual(params, [2, '+ufo', 21])
+  })
+
+  it('searches filler words when the search is nothing else', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'on' })
+
+    // Peterborough is in the province ON.
+    assert.deepEqual(listCall().params, [4, 21])
+  })
+
+  it('finds nothing when a word matches nothing', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: 'oslo qq' })
+
+    const { sql } = listCall()
+    assert.ok(sql.includes('JOIN (SELECT NULL AS id) matches'))
+  })
+
+  describe('suggestion', () => {
+    const SUGGESTION = `
+      query ($search: String) {
+        sightings(search: $search) { totalCount suggestion }
+      }`
+
+    // Nothing matches, except searches for Oslo (place 1).
+    function fakeOnlyOslo() {
+      mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+        const places = fakePlaces(sql)
+        if (places) return places
+        calls.push({ sql, params })
+        if (sql.includes('SELECT COUNT(*) AS total FROM'))
+          return Promise.resolve([[{ total: params.includes(1) ? 3 : 0 }]])
+        return Promise.resolve([[]])
+      })
+    }
+
+    for (const [search, suggestion] of [
+      ['osllo', 'oslo'],
+      ['olso', 'oslo'],
+      ['OSLO', null],
+      ['fireball osllo', 'fireball oslo'],
+    ] as const) {
+      it(`suggests ${suggestion ?? 'nothing'} for "${search}"`, async () => {
+        fakeOnlyOslo()
+        const data = await run(SUGGESTION, { search })
+        assert.equal(data.sightings.suggestion, suggestion)
+      })
+    }
+
+    it('does not suggest a search that finds nothing either', async () => {
+      fakeDatabase([])
+      const data = await run(SUGGESTION, { search: 'osllo' })
+      assert.equal(data.sightings.suggestion, null)
+    })
+
+    it('does not look for a suggestion when the search found something', async () => {
+      fakeDatabase([], 3)
+      const data = await run(SUGGESTION, { search: 'osllo' })
+      assert.equal(data.sightings.suggestion, null)
+      const counts = calls.filter((call) =>
+        call.sql.includes('COUNT(*) AS total'),
+      )
+      assert.equal(counts.length, 1)
+    })
+
+    it('does not guess from words shorter than four letters', async () => {
+      fakeOnlyOslo()
+      const data = await run(SUGGESTION, { search: 'osl' })
+      assert.equal(data.sightings.suggestion, null)
+    })
+  })
+
+  it('does not filter when the search has no letters or digits', async () => {
+    fakeDatabase([])
+    await run(SIGHTINGS, { search: '%%' })
+
+    assert.doesNotMatch(listCall().sql, /WHERE/)
   })
 
   it('does not filter when the search is empty or blank', async () => {
@@ -1220,7 +1347,7 @@ describe('sightings pagination', () => {
       const first = await run(SIGHTINGS, { search: 'light', first: 1 })
       let sightings = first.sightings
       const count = calls.find((call) => call.sql.includes('SELECT COUNT(*)'))!
-      assert.deepEqual(count.params, ['light%', 'light%', '+light', 10001])
+      assert.deepEqual(count.params, ['+light', 1, 10001])
 
       for (const rows of [[sightingRow(2), sightingRow(3)], []]) {
         const after = sightings.edges[0].cursor
@@ -1533,6 +1660,8 @@ describe('sightingClusters', () => {
   // which fakeDatabase takes for the list's count query.
   function fakeClusters(rows: unknown[]) {
     mock.method(pool, 'query', (sql: string, params: unknown[] = []) => {
+      const places = fakePlaces(sql)
+      if (places) return places
       calls.push({ sql, params })
       return Promise.resolve([rows])
     })
@@ -1661,7 +1790,7 @@ describe('sightingClusters', () => {
     assert.match(sql, /sh\.NAME IN \(\?\)/)
     assert.match(sql, /l\.COUNTRY IN \(\?\)/)
     assert.ok(params.includes('light') && params.includes('no'))
-    assert.ok(params.includes('oslo%'))
+    assert.ok(params.includes(1))
   })
 
   it('rejects a negative zoom', async () => {

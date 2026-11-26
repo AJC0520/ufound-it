@@ -23,6 +23,7 @@ type Node = {
 type Page = {
   totalCount: number
   totalCountCapped: boolean
+  suggestion: string | null
   pageInfo: { hasNextPage: boolean; endCursor: string | null }
   edges: { node: Node }[]
 }
@@ -38,6 +39,7 @@ async function sightings(variables: Record<string, unknown>): Promise<Page> {
                   first: $first, after: $after) {
           totalCount
           totalCountCapped
+          suggestion
           pageInfo { hasNextPage endCursor }
           edges { node { id datetime datePosted city shape comments } }
         }
@@ -107,15 +109,31 @@ describe('sightings against the real database', { skip: !hasDatabase }, () => {
 
     assert.ok(page.totalCount > 0, 'the dataset should contain "ball"')
     for (const { node } of page.edges) {
-      const startsWithBall = (text: string | null) =>
-        Boolean(text?.toLowerCase().startsWith('ball'))
       assert.ok(
-        startsWithBall(node.city) ||
-          startsWithBall(node.shape) ||
+        /(^|[^\p{L}\p{N}])ball/iu.test(node.city ?? '') ||
+          /^ball/i.test(node.shape ?? '') ||
           /\bball\b/i.test(node.comments ?? ''),
         `sighting ${node.id} matched without the word "ball"`,
       )
     }
+  })
+
+  it('finds a city and a country named in the same search', async () => {
+    const page = await sightings({ search: 'oslo norway', first: 50 })
+
+    assert.ok(page.totalCount > 0, 'the dataset should contain Oslo')
+    for (const { node } of page.edges) {
+      assert.ok(
+        node.city === 'oslo' || /oslo/i.test(node.comments ?? ''),
+        `sighting ${node.id} matched without "oslo"`,
+      )
+    }
+  })
+
+  it('suggests the right spelling of a place when nothing matches', async () => {
+    const page = await sightings({ search: 'Tronheim', first: 1 })
+    assert.equal(page.totalCount, 0)
+    assert.equal(page.suggestion, 'trondheim')
   })
 
   it('returns fewer results when the search is narrower', async () => {

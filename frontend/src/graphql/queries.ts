@@ -163,6 +163,8 @@ export interface SightingsQueryData {
     totalCount: number
     /** True if the server stopped counting, so there are more than totalCount. */
     totalCountCapped: boolean
+    /** A corrected spelling of a search that found nothing, if it finds something. */
+    suggestion: string | null
   }
 }
 
@@ -236,6 +238,7 @@ export const SIGHTINGS_QUERY: TypedDocumentNode<
       }
       totalCount
       totalCountCapped
+      suggestion
       shapeCounts {
         value
         count

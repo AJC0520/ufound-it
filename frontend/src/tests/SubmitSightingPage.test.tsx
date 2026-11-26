@@ -275,6 +275,7 @@ function renderWithFakeDatabase(
           ),
           totalCount: database.length,
           totalCountCapped: false,
+          suggestion: null,
         },
       },
     }).pipe(delay(latencyMs))
@@ -403,6 +404,7 @@ describe('SubmitSightingPage', () => {
           countryCounts: [],
           totalCount: 0,
           totalCountCapped: false,
+          suggestion: null,
         },
       },
     })
