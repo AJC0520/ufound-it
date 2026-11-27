@@ -87,6 +87,35 @@ for (const width of [320, 800, 1280]) {
   })
 }
 
+// On wide screens the suggestion sits in the search column but reaches on
+// under the filters, so the sentence fits on one line (#341).
+for (const width of [1100, 1600]) {
+  test(`gives the spelling suggestion the whole bar at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await mockGraphql(page)
+    await page.goto('./')
+    await page
+      .getByRole('searchbox', { name: 'Search sightings' })
+      .fill('Roswll')
+
+    const suggestion = page.getByRole('button', { name: 'Roswell' })
+    await expect(suggestion).toBeVisible()
+    const bar = await page.locator('.search-page__controls').boundingBox()
+    const line = await page.locator('.search-bar__suggestion').boundingBox()
+    expect(line?.width).toBeCloseTo(bar?.width ?? 0, 0)
+    // One line of text: the pill is level with the start of the sentence.
+    const text = await page.locator('.search-bar__suggestion p').boundingBox()
+    expect(text?.height).toBeLessThan(30)
+    // The filters next to the search don't cover the pill.
+    await suggestion.click()
+    await expect(
+      page.getByRole('searchbox', { name: 'Search sightings' }),
+    ).toHaveValue('Roswell')
+  })
+}
+
 test('shows the filter fields without a toggle on wide screens', async ({
   page,
 }) => {

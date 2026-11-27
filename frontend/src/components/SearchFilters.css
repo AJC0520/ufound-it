@@ -35,25 +35,33 @@
   position: relative;
 }
 
+/* Laid out like the inputs and selects in the other fields (SearchBar.css):
+   the same 36px row, bottom padding and font size, so the values line up
+   in the joined bar. It fills the box, so the chevron sits at the right
+   edge like the sort's and the date fields' icons. */
 .search-filters__multi-select > button {
   display: flex;
+  width: 100%;
   min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   box-sizing: border-box;
-  padding: 4px 14px 6px;
-  color: var(--text-h);
-  font-size: 16px;
-  cursor: pointer;
+  padding: 0 14px 6px;
   border: 0;
   background: transparent;
   font: inherit;
+  /* After font, which would otherwise reset it to the page's size. */
+  font-size: 16px;
+  color: var(--text-h);
+  cursor: pointer;
 
   &::after {
     width: 6px;
     height: 6px;
     flex: 0 0 auto;
+    /* The same inset as the sort's chevron (::picker-icon). */
+    margin-right: 4px;
     border: solid var(--accent);
     border-width: 0 2px 2px 0;
     content: '';
