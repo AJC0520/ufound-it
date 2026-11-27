@@ -290,7 +290,10 @@ ten times the data it caused one regression, which is fixed (see
 When a search finds nothing, the server compares each unknown word of four
 letters or more with the place, shape and country names in memory, allowing
 one or two typos ("lihgt" → "light"). The corrected search is only suggested
-if it finds something. Words in the comments are not corrected.
+if it finds something. The filters are left out of that check, so a
+misspelled search with a filter still gets its correction, even if the
+corrected search and the filters together find nothing. Words in the
+comments are not corrected.
 
 `placeSuggestion` uses the same matching, but only with city and country
 names, so a place search for "circel" is not turned into the shape "circle".

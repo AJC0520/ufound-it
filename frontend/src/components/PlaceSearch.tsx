@@ -146,7 +146,7 @@ function PlaceSearch({ onSelect }: PlaceSearchProps) {
                 somewhere. */}
             <button
               type="button"
-              className="place-search__suggestion"
+              className="suggestion-button"
               onClick={() => searchSuggestion(suggestion)}
             >
               {suggestion}

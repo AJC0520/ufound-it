@@ -90,6 +90,12 @@
   inset-block-start: calc(100% + 6px);
   inset-inline-start: 0;
   width: min(340px, calc(100vw - 48px));
+
+  /* Set by MultiChoiceFilter.tsx when the list would go past the screen. */
+  &[data-align='end'] {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+  }
   max-height: min(360px, calc(100vh - 120px));
   box-sizing: border-box;
   overflow-y: auto;
@@ -141,11 +147,11 @@
   display: grid;
   gap: 2px;
 
-  > p {
+  > p,
+  .search-filters__no-options p {
     margin: 8px;
   }
 }
-
 .search-filters__choice .search-filters__option {
   display: flex;
   grid-area: auto;

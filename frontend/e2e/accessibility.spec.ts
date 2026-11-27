@@ -42,6 +42,21 @@ const pages: {
     },
   },
   {
+    // The country filter's list, open with a suggestion in its own colours.
+    // On phones it is the right-hand field, so its list must stay on screen.
+    name: 'search page with a country suggestion',
+    path: './',
+    ready: async (page) => {
+      await expect(page.getByText('Showing 2 of 12 results')).toBeVisible()
+      // Phones hide the filters behind a button.
+      const toggle = page.getByRole('button', { name: 'Filters' })
+      if (await toggle.isVisible()) await toggle.click()
+      await page.getByRole('button', { name: /^Country/ }).click()
+      await page.getByLabel('Find country').fill('nroway')
+      await expect(page.getByRole('button', { name: 'Norway' })).toBeVisible()
+    },
+  },
+  {
     name: 'search page as a map',
     path: './#/?view=map',
     ready: (page) =>

@@ -106,15 +106,17 @@ async function countMatches(
 
 /**
  * A corrected spelling of a search that found nothing, only if it finds
- * something with the same filters, so it never leads to another empty page.
+ * something. The filters are left out of that check, so a misspelled
+ * search still gets its correction while a filter is selected, even if the
+ * corrected search and the filters together find nothing.
  */
-async function suggestSearch(
-  search: string | null | undefined,
-  filters: ReturnType<typeof buildFilters>,
-) {
+async function suggestSearch(search: string | null | undefined) {
   const suggestion = await correctSpelling(search)
   if (!suggestion) return null
-  const found = await countMatches(await searchSql(suggestion), filters)
+  const found = await countMatches(
+    await searchSql(suggestion),
+    buildFilters({}),
+  )
   return found > 0 ? suggestion : null
 }
 
@@ -173,7 +175,7 @@ export async function findSightings(
   const total = cursor?.total ?? (await countMatches(search, filters))
   const capped = total > COUNT_LIMIT
   const suggestion =
-    total === 0 && !cursor ? await suggestSearch(args.search, filters) : null
+    total === 0 && !cursor ? await suggestSearch(args.search) : null
 
   // With many matches, the date sorts read in date order and stop after a
   // page. City and shape cannot be read in order, so they use the join.

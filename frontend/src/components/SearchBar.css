@@ -158,37 +158,6 @@ form.search-bar {
     margin-top: 3px;
     color: var(--accent);
   }
-
-  /* The corrected search, in the same pill style as the filter chips. */
-  button {
-    display: inline-block;
-    margin: 0 2px;
-    padding: 0 10px;
-    border: 1px solid var(--accent-border);
-    border-radius: 999px;
-    background: var(--accent-bg);
-    color: var(--accent-strong);
-    font: inherit;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-    transition: background-color 0.15s;
-
-    &:hover {
-      background: var(--accent-bg-strong);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .search-bar__suggestion button {
-    transition: none;
-  }
 }
 
 /* Browsers with the customizable <select> (Chrome and Edge for now) get

@@ -118,6 +118,36 @@ p {
   margin: 0;
 }
 
+/* The corrected spelling in every "Did you mean …?": under the search box,
+   in the country filter and in the place search on the submit page. */
+.suggestion-button {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background: var(--accent-bg-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 code {
   font-family: var(--mono);
   display: inline-flex;
