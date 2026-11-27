@@ -262,7 +262,8 @@ What every page loads went from 144.7 kB gzipped on 29 October to
 `EditSightingPage`, `FeedbackMessage`, `NotFoundPage`) are left out;
 together they are under 4 kB gzipped.
 
-**Lighthouse 13.5.0** in Chrome 158, median of 3 runs. Mobile simulates a
+**Lighthouse 13.5.0** in Chrome 158, median of 3 runs, on the deployed site
+at `6568e34` on 27 November 2026. Mobile simulates a
 mid-range phone on slow 4G. The VM has no HTTPS, and a new Chrome profile
 now tries HTTPS first, which makes Lighthouse fail with `NO_FCP`. So it was
 run with
@@ -271,29 +272,22 @@ Desktop runs add `--preset=desktop`.
 
 | Page   | Device  | Performance | LCP   | Total blocking time | Total size | Requests |
 | ------ | ------- | ----------- | ----- | ------------------- | ---------- | -------- |
-| Search | Mobile  | 73          | 2.4 s | 125 ms              | 184 KiB    | 15       |
+| Search | Mobile  | 95          | 2.4 s | 143 ms              | 185 KiB    | 15       |
 | Search | Desktop | 100         | 0.6 s | 0 ms                | 242 KiB    | 18       |
-| Detail | Mobile  | 91          | 3.2 s | 17 ms               | 285 KiB    | 28       |
+| Detail | Mobile  | 89          | 3.2 s | 51 ms               | 285 KiB    | 28       |
 | Detail | Desktop | 99          | 0.8 s | 0 ms                | 356 KiB    | 36       |
 
-The search page on mobile loads as fast as before, but loses points for
-layout shift: 0.57 in two of the three runs. The third run, with 0.06,
-scored 94. Two things change height after the page is first drawn and push
-the filters and results down: the "On this day" cards when they arrive, and
-the "Loading filter options..." line when it goes away. Whether that
-happens before or after the first paint depends on how fast the API
-answers, so it varies between runs. On 14 November it scored 94, before
-phones showed "On this day".
-
+On 26 November the search page scored 73 on mobile, with a layout shift of
+0.57. Two things changed height after the page was first drawn and pushed
+the filters and results down: the "On this day" cards when they arrived,
+and the "Loading filter options..." line when it went away.
 [#332](https://github.com/AJC0520/ufound-it/issues/332) reserves the
 space instead. The count under "On this day" always has its line, and on
 phones three empty cards hold the cards' place until they arrive. The filter
 loading text is only read by screen readers, and the Shape and Country lists
 say "Loading options..." while they are empty. While the results load, their
 message is a screen high, so the footer is not pushed off the screen either.
-On a local build, three mobile runs went from a layout shift of 0.57, 0.06
-and 0.06 (scores 70, 93, 93) to 0.003 in each (92, 93, 88). The table above
-is from before the fix and is measured again once it is deployed.
+The layout shift is now 0.002 in every run.
 
 On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
 98 on desktop (456 KiB). The detail page scored 91 and 99, with 244 and
@@ -305,8 +299,7 @@ On 29 October the search page scored 85 on mobile (LCP 3.8 s, 383 KiB) and
   page's first visit on desktop, almost a third of the detail page, and
   almost all of the 563 kB for scrolling through 20 results.
 - A search with fewer results than fill a screen still moves the footer up
-  once when they arrive, since a screen's height is kept free for them.
-- The JavaScript every page loads (161 kB gzipped) includes the search
+  once when they arrive, since a screen's height is kept free for them.- The JavaScript every page loads (161 kB gzipped) includes the search
   page, so someone who only opens a link to a detail page downloads it too.
 - A reload asks for every GraphQL query again (9.6 kB, 3.7 kB gzipped),
   since Apollo's cache is only kept in memory. That keeps the results fresh.
