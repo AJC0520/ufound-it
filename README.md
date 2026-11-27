@@ -436,7 +436,10 @@ We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA.
   page can be focused, moved with the arrow keys and zoomed with + and -. The
   zoom buttons keep focus when pressed, so they can be pressed again. On the submit and edit
   pages, a crosshair shows the middle of the focused map, and Enter or Space
-  places the pin there.
+  places the pin there. Shapes and countries that find nothing with the other
+  filters show "(0)" but can still be ticked, on purpose: a disabled checkbox
+  is skipped when tabbing and by some screen readers, ticking one does no
+  harm, and it can find results once the other filters change.
 - **Focus.** When content that has focus is replaced, focus moves to what
   replaced it: the first new result after "Load more", the first invalid field
   after a failed submit, and the heading when the form changes to its
