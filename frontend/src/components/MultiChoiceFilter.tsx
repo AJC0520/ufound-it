@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { closestMatch } from '../utils/closest-match'
 
 // Styled by SearchFilters.css, which the only user of this component loads.
 
@@ -39,6 +40,23 @@ export default function MultiChoiceFilter({
 }: MultiChoiceFilterProps) {
   const [search, setSearch] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLFieldSetElement>(null)
+
+  // The list opens from the field's left edge. On a phone, where two
+  // fields share a row, the right one's list would go past the screen, so
+  // it lines up with the field's right edge instead. Measured before the
+  // browser paints, so it never shows in the wrong place.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!open || !list) return
+    delete list.dataset.align
+    const pageWidth = document.documentElement.clientWidth
+    if (list.getBoundingClientRect().right > pageWidth) {
+      list.dataset.align = 'end'
+    }
+  }, [open])
+
   // What was selected when the list opened. Those options go first, and
   // stay where they are until it closes, so an option doesn't jump away
   // from the pointer or keyboard focus when it is (un)ticked.
@@ -67,6 +85,18 @@ export default function MultiChoiceFilter({
   const withoutResults = matching.filter(
     (option) => isEmpty(option) && !pinned.includes(option.value),
   )
+  // A misspelled name finds nothing, so suggest the closest one. The
+  // options are already here, so this needs no request. Of equally close
+  // names, the one with the most results wins.
+  const suggestion =
+    matching.length === 0 && query
+      ? closestMatch(
+          query,
+          [...options]
+            .sort((left, right) => right.count - left.count)
+            .map((option) => option.label),
+        )
+      : null
 
   function toggle(value: string) {
     onChange(
@@ -126,6 +156,7 @@ export default function MultiChoiceFilter({
             main element, outside the filter. The filter closes when focus
             leaves it (SearchFilters.tsx), before the click selects anything. */}
         <fieldset
+          ref={listRef}
           id={`${id}-options`}
           aria-label={`${label} options`}
           hidden={!open}
@@ -144,6 +175,7 @@ export default function MultiChoiceFilter({
             <label className="search-filters__option-search">
               Find {label.toLocaleLowerCase()}
               <input
+                ref={searchRef}
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -165,7 +197,38 @@ export default function MultiChoiceFilter({
               </div>
             )}
             {loading && <p>Loading options...</p>}
-            {!loading && matching.length === 0 && <p>No options found.</p>}
+            {/* Always there, so screen readers hear "No options found" and
+                the suggestion as they type. */}
+            <div className="search-filters__no-options" aria-live="polite">
+              {!loading && matching.length === 0 && (
+                <p>
+                  {/* With a suggestion, only the question, so it fits on one
+                      line in the list. The empty list already shows that
+                      nothing matched. */}
+                  {suggestion ? (
+                    <>
+                      Did you mean{' '}
+                      {/* It disappears once the search is filled in, so
+                          focus goes back to the search box, right above the
+                          option. */}
+                      <button
+                        type="button"
+                        className="suggestion-button"
+                        onClick={() => {
+                          setSearch(suggestion)
+                          searchRef.current?.focus()
+                        }}
+                      >
+                        {suggestion}
+                      </button>
+                      ?
+                    </>
+                  ) : (
+                    'No options found.'
+                  )}
+                </p>
+              )}
+            </div>
           </div>
         </fieldset>
       </div>

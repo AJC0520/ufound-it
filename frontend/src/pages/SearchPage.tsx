@@ -87,6 +87,7 @@ function SearchPage() {
                       box. */}
                   <button
                     type="button"
+                    className="suggestion-button"
                     onClick={() => {
                       setQuery(suggestion)
                       document.getElementById('sighting-search')?.focus()

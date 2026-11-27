@@ -35,6 +35,7 @@ function Filter({
       open={open}
       onChange={setSelected}
       onOpenChange={setOpen}
+      searchable
     />
   )
 }
@@ -47,6 +48,33 @@ function optionNames() {
 }
 
 describe('MultiChoiceFilter', () => {
+  it('suggests the closest name for a misspelled search, and fills it in', async () => {
+    const user = userEvent.setup()
+    render(<Filter />)
+
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
+    const find = screen.getByLabelText('Find country')
+    await user.type(find, 'nroway')
+    expect(screen.getByText(/Did you mean/)).toBeVisible()
+    expect(screen.queryByText(/No options found/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Norway' }))
+    expect(find).toHaveValue('Norway')
+    expect(find).toHaveFocus()
+    expect(optionNames()).toEqual(['Norway (4)'])
+    expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument()
+  })
+
+  it('suggests nothing when no name is close', async () => {
+    const user = userEvent.setup()
+    render(<Filter />)
+
+    await user.click(screen.getByRole('button', { name: 'Country All' }))
+    await user.type(screen.getByLabelText('Find country'), 'xyzzyq')
+    expect(screen.getByText('No options found.')).toBeVisible()
+    expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument()
+  })
+
   it('says the options are loading, rather than that there are none', async () => {
     const user = userEvent.setup()
     render(<Filter loading countsLoaded={false} />)
