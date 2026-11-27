@@ -2,6 +2,10 @@
    results start higher up. Narrower screens wrap them as separate boxes. */
 @media (min-width: 1025px) {
   .search-page__controls {
+    /* The columns' shares, which the suggestion uses to reach across both
+       (below). fr can't go in calc(), so the columns repeat them. */
+    --search-share: 2.4;
+    --filters-share: 4;
     display: grid;
     grid-template-columns: minmax(0, 2.4fr) minmax(0, 4fr);
   }
@@ -15,9 +19,17 @@
     gap: 0;
   }
 
-  /* After the sort, since the bar has no gap for it to take back. */
+  /* After the sort, since the bar has no gap for it to take back. It sits
+     in the search and sort column, but reaches on under the filters, so it
+     can use the whole width of the bar. The columns have no gap, so the
+     whole bar is the column's width times the sum of the shares over its
+     own. The form's height includes the line, so nothing sits under it. */
   .search-page__controls > .search-bar > .search-bar__suggestion {
     order: 1;
+    flex: none;
+    width: calc(
+      100% * (var(--search-share) + var(--filters-share)) / var(--search-share)
+    );
     margin-top: 0;
   }
 
@@ -25,7 +37,10 @@
     margin-top: 12px;
   }
 
+  /* Only as tall as its fields, so it doesn't cover the part of the
+     suggestion that reaches under it, and the pill there can be clicked. */
   .search-page__controls .search-filters {
+    align-self: start;
     margin: 0;
   }
 
